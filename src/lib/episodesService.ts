@@ -84,6 +84,16 @@ export async function getLatestEpisode(): Promise<PodcastEpisode | null> {
     return null;
   }
 
+  // Nur zählen, nicht den ganzen Text laden: zeigt, ob ein Transkript existiert.
+  const { count: transcriptCount, error: transcriptError } = await supabase
+    .from('episode_transcriptions')
+    .select('id', { count: 'exact', head: true })
+    .eq('episode_id', data.id);
+
+  if (transcriptError) {
+    console.error('Error checking transcription:', transcriptError);
+  }
+
   return {
     id: data.id,
     title: data.title,
@@ -98,7 +108,8 @@ export async function getLatestEpisode(): Promise<PodcastEpisode | null> {
     }),
     audioUrl: data.audio_url,
     coverImage: data.cover_image,
-    episodeUrl: data.episode_url
+    episodeUrl: data.episode_url,
+    hasTranscript: (transcriptCount ?? 0) > 0
   };
 }
 
