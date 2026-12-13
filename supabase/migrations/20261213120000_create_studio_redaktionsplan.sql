@@ -13,6 +13,9 @@
   - RLS auf allen Tabellen, nur is_admin()
   - Freigaben darf jede Person nur für sich selbst setzen
   - Verlauf kann niemand direkt schreiben oder ändern, nur der Trigger
+
+  Die Datei kann gefahrlos mehrfach ausgeführt werden: Sie entfernt nur
+  ihre eigenen Policies und Trigger und legt sie neu an; Daten bleiben erhalten.
 */
 
 -- 1. Mitglieder -----------------------------------------------------------
@@ -25,6 +28,7 @@ CREATE TABLE IF NOT EXISTS studio_members (
 
 ALTER TABLE studio_members ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Admins lesen Mitglieder" ON studio_members;
 CREATE POLICY "Admins lesen Mitglieder"
   ON studio_members FOR SELECT TO authenticated
   USING (is_admin());
@@ -67,9 +71,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS studio_topics_episode_number_key
 
 ALTER TABLE studio_topics ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Admins lesen Themen" ON studio_topics;
 CREATE POLICY "Admins lesen Themen"   ON studio_topics FOR SELECT TO authenticated USING (is_admin());
+DROP POLICY IF EXISTS "Admins legen Themen an" ON studio_topics;
 CREATE POLICY "Admins legen Themen an" ON studio_topics FOR INSERT TO authenticated WITH CHECK (is_admin());
+DROP POLICY IF EXISTS "Admins ändern Themen" ON studio_topics;
 CREATE POLICY "Admins ändern Themen"  ON studio_topics FOR UPDATE TO authenticated USING (is_admin()) WITH CHECK (is_admin());
+DROP POLICY IF EXISTS "Admins löschen Themen" ON studio_topics;
 CREATE POLICY "Admins löschen Themen" ON studio_topics FOR DELETE TO authenticated USING (is_admin());
 
 -- 3. Freigaben --------------------------------------------------------------
@@ -87,19 +95,23 @@ CREATE TABLE IF NOT EXISTS studio_approvals (
 
 ALTER TABLE studio_approvals ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Admins lesen Freigaben" ON studio_approvals;
 CREATE POLICY "Admins lesen Freigaben"
   ON studio_approvals FOR SELECT TO authenticated
   USING (is_admin());
 
+DROP POLICY IF EXISTS "Eigene Freigabe setzen" ON studio_approvals;
 CREATE POLICY "Eigene Freigabe setzen"
   ON studio_approvals FOR INSERT TO authenticated
   WITH CHECK (is_admin() AND member_id = studio_member_id());
 
+DROP POLICY IF EXISTS "Eigene Freigabe ändern" ON studio_approvals;
 CREATE POLICY "Eigene Freigabe ändern"
   ON studio_approvals FOR UPDATE TO authenticated
   USING (is_admin() AND member_id = studio_member_id())
   WITH CHECK (is_admin() AND member_id = studio_member_id());
 
+DROP POLICY IF EXISTS "Eigene Freigabe zurücknehmen" ON studio_approvals;
 CREATE POLICY "Eigene Freigabe zurücknehmen"
   ON studio_approvals FOR DELETE TO authenticated
   USING (is_admin() AND member_id = studio_member_id());
@@ -121,6 +133,7 @@ CREATE INDEX IF NOT EXISTS studio_topic_history_topic_idx
 
 ALTER TABLE studio_topic_history ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Admins lesen Verlauf" ON studio_topic_history;
 CREATE POLICY "Admins lesen Verlauf"
   ON studio_topic_history FOR SELECT TO authenticated
   USING (is_admin());
@@ -175,10 +188,12 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS studio_topics_set_updated ON studio_topics;
 CREATE TRIGGER studio_topics_set_updated
   BEFORE UPDATE ON studio_topics
   FOR EACH ROW EXECUTE FUNCTION studio_set_updated();
 
+DROP TRIGGER IF EXISTS studio_topics_history ON studio_topics;
 CREATE TRIGGER studio_topics_history
   AFTER INSERT OR UPDATE OR DELETE ON studio_topics
   FOR EACH ROW EXECUTE FUNCTION studio_log_topic_change();
@@ -207,6 +222,7 @@ BEGIN
 END;
 $$;
 
+DROP TRIGGER IF EXISTS studio_approvals_history ON studio_approvals;
 CREATE TRIGGER studio_approvals_history
   AFTER INSERT OR UPDATE OR DELETE ON studio_approvals
   FOR EACH ROW EXECUTE FUNCTION studio_log_approval_change();

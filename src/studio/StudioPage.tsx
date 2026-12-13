@@ -11,16 +11,16 @@ import {
   StudioMember,
   StudioTopic,
   summarizeApprovals,
-  TopicStatus,
+  View,
+  viewOf,
 } from './types';
 
-type View = 'planung' | 'ideen' | 'archiv' | 'alle';
-
-const VIEWS: { key: View; label: string; statuses: TopicStatus[] | null; numbered?: boolean }[] = [
-  { key: 'planung', label: 'Planung', statuses: ['vorschlag', 'angenommen', 'in_arbeit'], numbered: true },
-  { key: 'ideen', label: 'Themenideen', statuses: ['vorschlag'], numbered: false },
-  { key: 'archiv', label: 'Archiv', statuses: ['veroeffentlicht'] },
-  { key: 'alle', label: 'Alle', statuses: null },
+const VIEWS: { key: View; label: string }[] = [
+  { key: 'planung', label: 'Planung' },
+  { key: 'ideen', label: 'Themenideen' },
+  { key: 'archiv', label: 'Archiv' },
+  { key: 'abgelehnt', label: 'Abgelehnt' },
+  { key: 'alle', label: 'Alle' },
 ];
 
 const DOT: Record<ApprovalColor, string> = {
@@ -72,15 +72,13 @@ export default function StudioPage() {
   );
 
   const visible = useMemo(() => {
-    const v = VIEWS.find(x => x.key === view)!;
     const q = query.trim().toLowerCase();
     return topics
-      .filter(t => !v.statuses || v.statuses.includes(t.status))
-      .filter(t => v.numbered === undefined || (v.numbered ? t.episode_number !== null : t.episode_number === null))
+      .filter(t => view === 'alle' || viewOf(t) === view)
       .filter(t => !q || [t.title, t.summary, t.notes].some(x => x?.toLowerCase().includes(q)))
       .sort((a, b) =>
         view === 'planung'
-          ? (a.episode_number ?? 0) - (b.episode_number ?? 0)
+          ? (a.episode_number ?? Number.MAX_SAFE_INTEGER) - (b.episode_number ?? Number.MAX_SAFE_INTEGER)
           : (b.episode_number ?? -1) - (a.episode_number ?? -1) || a.title.localeCompare(b.title),
       );
   }, [topics, view, query]);

@@ -36,11 +36,18 @@ export async function searchEpisodes(searchTerm: string): Promise<PodcastEpisode
     return getAllEpisodes();
   }
 
+  // Zeichen entfernen, die in PostgREST-Filtern eine Bedeutung haben (Komma, Klammern,
+  // Platzhalter), damit der Suchbegriff den Filter nicht verändern kann.
+  const safeTerm = searchTerm.replace(/[,()%*\\"':]/g, ' ').trim().slice(0, 100);
+  if (!safeTerm) {
+    return getAllEpisodes();
+  }
+
   const { data, error } = await supabase
     .from('episodes')
     .select('*')
     .eq('is_preview', false)
-    .or(`title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%`)
+    .or(`title.ilike.%${safeTerm}%,description.ilike.%${safeTerm}%`)
     .order('published_date', { ascending: false });
 
   if (error) {
