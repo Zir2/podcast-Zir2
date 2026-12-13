@@ -8,24 +8,41 @@ import {
   TopicDraft,
 } from './types';
 
+const PAGE_SIZE = 1000;
+
+/**
+ * Lädt alle Zeilen einer Tabelle seitenweise. Supabase liefert pro Abfrage
+ * standardmäßig höchstens 1000 Zeilen; ohne Seiten würden Daten fehlen.
+ */
+export async function fetchAllRows<T>(
+  table: string,
+  columns = '*',
+  orderColumn = 'created_at',
+): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from(table)
+      .select(columns)
+      .order(orderColumn, { ascending: true })
+      .range(from, from + PAGE_SIZE - 1);
+    if (error) throw error;
+    rows.push(...((data ?? []) as T[]));
+    if (!data || data.length < PAGE_SIZE) return rows;
+  }
+}
+
 export async function loadStudio(): Promise<{
   topics: StudioTopic[];
   members: StudioMember[];
   approvals: StudioApproval[];
 }> {
   const [topics, members, approvals] = await Promise.all([
-    supabase.from('studio_topics').select('*').order('episode_number', { ascending: false, nullsFirst: false }),
-    supabase.from('studio_members').select('id, email, name').order('name'),
-    supabase.from('studio_approvals').select('*'),
+    fetchAllRows<StudioTopic>('studio_topics'),
+    fetchAllRows<StudioMember>('studio_members', 'id, email, name', 'name'),
+    fetchAllRows<StudioApproval>('studio_approvals', '*', 'updated_at'),
   ]);
-  if (topics.error) throw topics.error;
-  if (members.error) throw members.error;
-  if (approvals.error) throw approvals.error;
-  return {
-    topics: topics.data as StudioTopic[],
-    members: members.data as StudioMember[],
-    approvals: approvals.data as StudioApproval[],
-  };
+  return { topics, members, approvals };
 }
 
 function clean(draft: TopicDraft): TopicDraft {
@@ -114,13 +131,20 @@ export async function loadHistory(topicId: string): Promise<HistoryEntry[]> {
 
 /** Vollständige Sicherung aller Studio-Tabellen. */
 export async function exportAll(): Promise<Record<string, unknown>> {
-  const tables = ['studio_members', 'studio_topics', 'studio_approvals', 'studio_topic_history'] as const;
+  const tables: [string, string][] = [
+    ['studio_members', 'created_at'],
+    ['studio_topics', 'created_at'],
+    ['studio_approvals', 'updated_at'],
+    ['studio_topic_history', 'id'],
+  ];
   const result: Record<string, unknown> = { exported_at: new Date().toISOString() };
-  for (const t of tables) {
-    const { data, error } = await supabase.from(t).select('*');
-    if (error) throw error;
-    result[t] = data;
+  const counts: Record<string, number> = {};
+  for (const [t, order] of tables) {
+    const rows = await fetchAllRows(t, '*', order);
+    result[t] = rows;
+    counts[t] = rows.length;
   }
+  result.row_counts = counts;
   return result;
 }
 

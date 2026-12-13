@@ -16,3 +16,7 @@ Internes Modul unter `/admin/studio`. Nur für Konten in `admin_users`.
   freigegeben erst, wenn alle auf Grün stehen; jede Person kann nur ihre eigene Spalte setzen (RLS)
 - Versionsverlauf pro Thema, automatisch per Datenbank-Trigger
 - Export als CSV und vollständige Sicherung als JSON
+
+## Tests
+
+`npm test` prüft Freigabe-Logik, Ansichten, Export und die Datenbank-Regeln (PGlite).

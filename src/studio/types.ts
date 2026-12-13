@@ -88,3 +88,13 @@ export const FIELD_LABELS: Record<string, string> = {
   transcript_state: 'Transkript',
   views_first_7_days: 'Abrufe erste 7 Tage',
 };
+
+export type View = 'planung' | 'ideen' | 'archiv' | 'abgelehnt' | 'alle';
+
+/** Jedes Thema landet genau in einer Ansicht (außer "Alle"). */
+export function viewOf(t: Pick<StudioTopic, 'status' | 'episode_number'>): Exclude<View, 'alle'> {
+  if (t.status === 'veroeffentlicht') return 'archiv';
+  if (t.status === 'abgelehnt') return 'abgelehnt';
+  if (t.status === 'vorschlag' && t.episode_number === null) return 'ideen';
+  return 'planung';
+}
