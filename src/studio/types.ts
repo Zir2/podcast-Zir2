@@ -1,0 +1,90 @@
+export type TopicStatus = 'vorschlag' | 'angenommen' | 'in_arbeit' | 'veroeffentlicht' | 'abgelehnt';
+export type ApprovalColor = 'gruen' | 'gelb' | 'rot';
+
+export const STATUS_LABELS: Record<TopicStatus, string> = {
+  vorschlag: 'Vorschlag',
+  angenommen: 'Angenommen',
+  in_arbeit: 'In Arbeit',
+  veroeffentlicht: 'Veröffentlicht',
+  abgelehnt: 'Abgelehnt',
+};
+
+export const COLOR_LABELS: Record<ApprovalColor, string> = {
+  gruen: 'Passt',
+  gelb: 'Änderung gewünscht',
+  rot: 'Nicht dieses Thema',
+};
+
+export interface StudioMember {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface StudioTopic {
+  id: string;
+  episode_number: number | null;
+  title: string;
+  status: TopicStatus;
+  recording_date: string | null;
+  publish_date: string | null;
+  summary: string | null;
+  notes: string | null;
+  duration_minutes: number | null;
+  transcript_state: string | null;
+  views_first_7_days: number | null;
+  source: 'team' | 'ki' | 'import';
+  created_at: string;
+  updated_at: string;
+  updated_by_email: string | null;
+}
+
+export type TopicDraft = Omit<StudioTopic, 'id' | 'source' | 'created_at' | 'updated_at' | 'updated_by_email'>;
+
+export interface StudioApproval {
+  topic_id: string;
+  member_id: string;
+  color: ApprovalColor;
+  comment: string | null;
+  updated_at: string;
+}
+
+export interface HistoryEntry {
+  id: number;
+  topic_id: string;
+  action: 'angelegt' | 'geaendert' | 'geloescht' | 'freigabe';
+  field: string | null;
+  old_value: string | null;
+  new_value: string | null;
+  changed_by_email: string | null;
+  changed_at: string;
+}
+
+export type ApprovalSummary = 'freigegeben' | 'klaeren' | 'offen';
+
+/** Freigegeben erst, wenn alle Mitglieder auf Grün stehen. */
+export function summarizeApprovals(
+  topicId: string,
+  members: StudioMember[],
+  approvals: StudioApproval[],
+): ApprovalSummary {
+  const forTopic = approvals.filter(a => a.topic_id === topicId);
+  if (forTopic.some(a => a.color !== 'gruen')) return 'klaeren';
+  if (members.length > 0 && members.every(m => forTopic.some(a => a.member_id === m.id && a.color === 'gruen'))) {
+    return 'freigegeben';
+  }
+  return 'offen';
+}
+
+export const FIELD_LABELS: Record<string, string> = {
+  episode_number: 'Nummer',
+  title: 'Titel',
+  status: 'Status',
+  recording_date: 'Aufnahme',
+  publish_date: 'Veröffentlichung',
+  summary: 'Worum es geht',
+  notes: 'Recherche-Notizen',
+  duration_minutes: 'Minuten',
+  transcript_state: 'Transkript',
+  views_first_7_days: 'Abrufe erste 7 Tage',
+};

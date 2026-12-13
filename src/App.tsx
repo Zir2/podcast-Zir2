@@ -9,6 +9,7 @@ import AdminDashboardPage from './pages/AdminDashboardPage';
 import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
+import StudioPage from './studio/StudioPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
 import { AuthProvider } from './contexts/AuthContext';
@@ -59,6 +60,14 @@ function App() {
           element={
             <ProtectedRoute>
               <SyncEpisodesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio"
+          element={
+            <ProtectedRoute>
+              <StudioPage />
             </ProtectedRoute>
           }
         />
