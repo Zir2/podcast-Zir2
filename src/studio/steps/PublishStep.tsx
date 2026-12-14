@@ -25,10 +25,12 @@ interface Props {
   spent: number;
   onSpentChanged: () => void;
   onChanged: () => void;
+  /** Fehlende oder widerrufene Gast-Einwilligung: sperrt Clips */
+  consentReason?: string | null;
 }
 
 /** Schritt 4: Shownotes, Kapitel, Clips und Schnittplan aus dem Text der Aufnahme. */
-export default function PublishStep({ topic, settings, spent, onSpentChanged, onChanged }: Props) {
+export default function PublishStep({ topic, settings, spent, onSpentChanged, onChanged, consentReason }: Props) {
   const [segments, setSegments] = useState<StoredSegment[]>([]);
   const [pkg, setPkg] = useState<Pkg>(null);
   const [clips, setClips] = useState<StudioClip[]>([]);
@@ -65,6 +67,11 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
 
   return (
     <div className="space-y-6">
+      {consentReason && (
+        <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" data-testid="consent-block">
+          Gesperrt: {consentReason} Im Schritt „Thema“ die Einwilligung eintragen.
+        </p>
+      )}
       <Notice error={error} notice={notice} />
       {noText && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">Erst im Schritt „Aufnahme“ den Text hochladen. Shownotes und Clips entstehen daraus.</p>}
 
@@ -112,7 +119,7 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
           <h2 className="text-lg font-semibold">Clips für Social Media</h2>
           <p className="text-sm text-slate-400">{clips.filter(c => c.status === 'freigegeben').length} von {clips.length} freigegeben</p>
         </div>
-        <RunControls label="Clips mit KI vorschlagen" settings={settings} spent={spent} disabled={noText} onError={setError}
+        <RunControls label="Clips mit KI vorschlagen" settings={settings} spent={spent} disabled={noText || !!consentReason} onError={setError}
           onSpentChanged={onSpentChanged} openLocalRun={openLocal('clips')}
           create={mode => createClipsRun(topic, segments, mode)}
           apply={async done => {
@@ -133,7 +140,7 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
                   </p>
                 </div>
                 <div className="flex gap-1">
-                  {c.status !== 'freigegeben' && (
+                  {c.status !== 'freigegeben' && !consentReason && (
                     <button disabled={busy} onClick={() => act(async () => { const u = await setClipStatus(c.id, 'freigegeben'); setClips(l => l.map(x => (x.id === u.id ? u : x))); })}
                       className="rounded-lg bg-emerald-500/20 border border-emerald-500/40 px-2 py-1 text-xs text-emerald-200 hover:bg-emerald-500/30">Nehmen</button>
                   )}

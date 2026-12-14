@@ -25,6 +25,9 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_transcript_segments: 'Studio: Transkript-Abschnitte',
   studio_clips: 'Studio: Clips',
   studio_social_posts: 'Studio: Social-Media-Beiträge',
+  studio_stats_daily: 'Studio: Tageswerte Spotify',
+  studio_guests: 'Studio: Gäste',
+  studio_appearances: 'Studio: Gastauftritte',
 };
 
 export default function AdminBackupPage() {

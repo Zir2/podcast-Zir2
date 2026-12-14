@@ -68,11 +68,13 @@ interface Props {
   onSpentChanged: () => void;
   onChanged: () => void;
   onTopicUpdated: (topic: StudioTopic) => void;
+  /** Fehlende oder widerrufene Gast-Einwilligung: sperrt die KI-Erstellung */
+  consentReason?: string | null;
 }
 
 /** Schritt 5: 9:16-Video-Prompts, Social-Media-Beiträge/Kalender und 7-Tage-Abrufe. */
 export default function SocialStep({
-  topic, archive, settings, spent, onSpentChanged, onChanged, onTopicUpdated,
+  topic, archive, settings, spent, onSpentChanged, onChanged, onTopicUpdated, consentReason,
 }: Props) {
   const [clips, setClips] = useState<StudioClip[]>([]);
   const [pkg, setPkg] = useState<Pkg>(null);
@@ -200,6 +202,11 @@ export default function SocialStep({
 
   return (
     <div className="space-y-6">
+      {consentReason && (
+        <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" data-testid="consent-block">
+          Gesperrt: {consentReason} Im Schritt „Thema“ die Einwilligung eintragen.
+        </p>
+      )}
       <Notice error={error} notice={notice} />
 
       {approvedClips.length === 0 && (
@@ -228,8 +235,8 @@ export default function SocialStep({
           label="Video-Prompts & Beiträge mit KI erstellen"
           settings={settings}
           spent={spent}
-          disabled={approvedClips.length === 0}
-          disabledHint="Erst im Schritt „Veröffentlichen“ mindestens einen Clip auf „Nehmen“ setzen."
+          disabled={approvedClips.length === 0 || !!consentReason}
+          disabledHint={consentReason ? 'Gesperrt bis zur Einwilligung des Gasts.' : 'Erst im Schritt „Veröffentlichen“ mindestens einen Clip auf „Nehmen“ setzen.'}
           openLocalRun={openLocalRun}
           onError={setError}
           onSpentChanged={onSpentChanged}

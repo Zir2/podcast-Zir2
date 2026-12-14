@@ -16,6 +16,8 @@ import TopicFinderPage from './studio/TopicFinderPage';
 import SocialCalendarPage from './studio/SocialCalendarPage';
 import EpisodePage from './studio/EpisodePage';
 import ReportPage from './studio/ReportPage';
+import AppearancesPage from './studio/AppearancesPage';
+import ConsentFormPage from './studio/ConsentFormPage';
 import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -76,6 +78,22 @@ function App() {
           element={
             <ProtectedRoute>
               <StudioPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/gastauftritte"
+          element={
+            <ProtectedRoute>
+              <AppearancesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/einwilligung/:guestId"
+          element={
+            <ProtectedRoute>
+              <ConsentFormPage />
             </ProtectedRoute>
           }
         />

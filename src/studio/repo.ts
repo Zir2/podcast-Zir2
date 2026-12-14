@@ -19,6 +19,11 @@ export interface Repo {
   rpc<T>(fn: string): Promise<T>;
   /** Ruft eine Edge Function auf; null = in dieser Umgebung nicht verfügbar */
   invoke(fn: string, body: Record<string, unknown>): Promise<{ error: string | null } | null>;
+  /** Datei in einen privaten Speicher-Bucket laden; null = hier nicht verfügbar */
+  uploadFile(bucket: string, path: string, file: File): Promise<string | null>;
+  /** Kurzlebiger Link (60 s) auf eine private Datei */
+  signedUrl(bucket: string, path: string): Promise<string>;
+  removeFile(bucket: string, path: string): Promise<void>;
   /** Abgemeldet oder lokal: E-Mail des angemeldeten Nutzers, sonst null */
   userEmail(): Promise<string | null>;
 }
@@ -100,6 +105,20 @@ export const supabaseRepo: Repo = {
     } catch {
       return { error: error.message };
     }
+  },
+  async uploadFile(bucket: string, path: string, file: File) {
+    const { error } = await supabase.storage.from(bucket).upload(path, file, { upsert: false, contentType: file.type || undefined });
+    if (error) throw error;
+    return path;
+  },
+  async signedUrl(bucket: string, path: string) {
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrl(path, 60);
+    if (error || !data) throw error ?? new Error('Link konnte nicht erzeugt werden');
+    return data.signedUrl;
+  },
+  async removeFile(bucket: string, path: string) {
+    const { error } = await supabase.storage.from(bucket).remove([path]);
+    if (error) throw error;
   },
   async userEmail() {
     const { data } = await supabase.auth.getUser();

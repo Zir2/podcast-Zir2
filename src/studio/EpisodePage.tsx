@@ -15,6 +15,8 @@ import RecordingStep from './steps/RecordingStep';
 import PublishStep from './steps/PublishStep';
 import SocialStep from './steps/SocialStep';
 import { errorText } from './steps/ui';
+import GuestsPanel from './steps/GuestsPanel';
+import { consentBlock, loadGuests, type StudioGuest } from './guests';
 import { firstOpenStep, STEPS, stepStates, type StepFacts, type StepKey, type StepState } from './steps/progress';
 
 const ICON: Record<StepState, JSX.Element> = {
@@ -37,14 +39,17 @@ export default function EpisodePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const currentMemberId = useCurrentMemberId(members);
+  const [guests, setGuests] = useState<StudioGuest[]>([]);
+  const block = useMemo(() => consentBlock(guests), [guests]);
 
   const topic = topics.find(t => t.id === topicId) ?? null;
   const archive = useMemo(() => topics.filter(t => t.status === 'veroeffentlicht'), [topics]);
 
   const refreshFacts = useCallback(async () => {
-    const [p, f, s, c, sp] = await Promise.all([
-      loadPackage(topicId), loadFacts(topicId), loadSegments(topicId), loadClips(topicId), loadSocialPosts(topicId),
+    const [p, f, s, c, sp, g] = await Promise.all([
+      loadPackage(topicId), loadFacts(topicId), loadSegments(topicId), loadClips(topicId), loadSocialPosts(topicId), loadGuests(topicId),
     ]);
+    setGuests(g);
     const pkg = p as (typeof p & Partial<PackageExtra>) | null;
     const approved = c.filter(x => x.status === 'freigegeben');
     setFacts({
@@ -77,8 +82,8 @@ export default function EpisodePage() {
   }, [refreshFacts]);
 
   const states = useMemo(() => (topic && facts ? stepStates({
-    ...facts, status: topic.status, approval: summarizeApprovals(topic.id, members, approvals),
-  }) : null), [topic, facts, members, approvals]);
+    ...facts, status: topic.status, approval: summarizeApprovals(topic.id, members, approvals), consentBlocked: block.blocked,
+  }) : null), [topic, facts, members, approvals, block.blocked]);
 
   const step = (params.get('schritt') as StepKey | null) ?? (states ? firstOpenStep(states) : 'thema');
   const go = (k: StepKey) => setParams({ schritt: k }, { replace: true });
@@ -120,7 +125,7 @@ export default function EpisodePage() {
             </ol>
           </nav>
 
-          {step === 'thema' && (
+          {step === 'thema' && (<>
             <TopicEditor topic={topic} members={members} approvals={approvals} currentMemberId={currentMemberId} archive={archive}
               onClose={() => navigate('/admin/studio')}
               onSaved={t => setTopics(l => l.map(x => (x.id === t.id ? t : x)))}
@@ -129,7 +134,8 @@ export default function EpisodePage() {
                 const rest = list.filter(a => !(a.topic_id === change.topic_id && a.member_id === change.member_id));
                 return 'removed' in change ? rest : [...rest, change];
               })} />
-          )}
+            <GuestsPanel topicId={topic.id} onChanged={setGuests} />
+          </>)}
           {step === 'vorbereitung' && (
             <PreparationStep topic={topic} archive={archive} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
           )}
@@ -137,7 +143,7 @@ export default function EpisodePage() {
             <RecordingStep topic={topic} speakers={members.length ? members.map(m => m.name) : ['Patrick', 'Tobias']} onChanged={refreshFacts} />
           )}
           {step === 'veroeffentlichen' && (
-            <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
+            <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} consentReason={block.reason} />
           )}
           {step === 'social' && (
             <SocialStep
@@ -148,6 +154,7 @@ export default function EpisodePage() {
               onSpentChanged={refreshSpent}
               onChanged={refreshFacts}
               onTopicUpdated={t => setTopics(l => l.map(x => (x.id === t.id ? t : x)))}
+              consentReason={block.reason}
             />
           )}
         </>)}

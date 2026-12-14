@@ -25,6 +25,8 @@ export interface StepFacts {
   clipsWithPrompt?: number;
   socialPosts?: number;
   socialScheduled?: number;
+  /** Ein Gast hat (noch) nicht eingewilligt */
+  consentBlocked?: boolean;
 }
 
 /** Wie weit ist ein Schritt? Reine Funktion, getestet. */
@@ -33,14 +35,14 @@ export function stepStates(f: StepFacts): Record<StepKey, StepState> {
   const withPrompt = f.clipsWithPrompt ?? 0;
   const posts = f.socialPosts ?? 0;
   const scheduled = f.socialScheduled ?? 0;
-  const socialDone = f.clipsApproved > 0 && withPrompt >= f.clipsApproved && scheduled > 0;
+  const socialDone = f.clipsApproved > 0 && withPrompt >= f.clipsApproved && scheduled > 0 && !f.consentBlocked;
   const socialStarted = withPrompt > 0 || posts > 0;
 
   return {
     thema: decided ? 'fertig' : f.approval === 'klaeren' ? 'angefangen' : 'offen',
     vorbereitung: f.hasGuide && f.facts > 0 && f.unchecked === 0 ? 'fertig' : f.hasGuide || f.facts > 0 ? 'angefangen' : 'offen',
     aufnahme: f.segments > 0 ? 'fertig' : 'offen',
-    veroeffentlichen: f.hasShownotes && f.clipsApproved > 0 ? 'fertig' : f.hasShownotes || f.clips > 0 ? 'angefangen' : 'offen',
+    veroeffentlichen: f.hasShownotes && f.clipsApproved > 0 && !f.consentBlocked ? 'fertig' : f.hasShownotes || f.clips > 0 ? 'angefangen' : 'offen',
     social: socialDone ? 'fertig' : socialStarted ? 'angefangen' : 'offen',
   };
 }

@@ -123,6 +123,7 @@ export default function StudioPage() {
                 <Link to="/admin/studio/kalender" className={menuItem}>Social-Media-Kalender</Link>
                 <Link to="/admin/studio/archiv" className={menuItem}>In alten Folgen suchen</Link>
                 <Link to="/admin/studio/bericht" className={menuItem}>Zahlen und Monatsbericht</Link>
+                <Link to="/admin/studio/gastauftritte" className={menuItem}>Gastauftritte</Link>
                 <button onClick={() => handleExport('csv')} className={menuItem}>Als Tabelle herunterladen (CSV)</button>
                 <button onClick={() => handleExport('json')} className={menuItem}>Sicherung herunterladen</button>
                 <Link to="/admin/studio/einstellungen" className={menuItem}>Einstellungen</Link>

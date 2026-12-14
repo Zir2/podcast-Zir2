@@ -31,6 +31,10 @@ export const BACKUP_TABLES = [
   'studio_clips',
   // Stufe 5: Social Media
   'studio_social_posts',
+  // Ergaenzungen: Tageswerte, Gaeste, Gastauftritte (Formulare liegen im Speicher, nicht im Backup)
+  'studio_stats_daily',
+  'studio_guests',
+  'studio_appearances',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
