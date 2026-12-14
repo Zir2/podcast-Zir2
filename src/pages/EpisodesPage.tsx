@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Search, X, Loader as Loader2 } from 'lucide-react';
+import { Search, X, Loader as Loader2, ArrowLeft } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
 import EpisodeListCard from '../components/EpisodeListCard';
 import GalaxyBackground from '../components/GalaxyBackground';
 import SEO from '../components/SEO';
@@ -14,6 +15,8 @@ export default function EpisodesPage() {
   const [error, setError] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm, 300);
+  // Nur wer über das Admin-Dashboard kommt, sieht den Zurück-Knopf
+  const fromAdmin = (useLocation().state as { fromAdmin?: boolean } | null)?.fromAdmin === true;
 
   useEffect(() => {
     const fetchEpisodes = async () => {
@@ -54,6 +57,15 @@ export default function EpisodesPage() {
         <GalaxyBackground />
 
       <div className="relative mx-auto w-full max-w-7xl px-6 md:px-8 pt-32 pb-20">
+        {fromAdmin && (
+          <Link
+            to="/admin"
+            className="mb-6 inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 transition-colors"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            Zurück zum Dashboard
+          </Link>
+        )}
         <div className="mb-12 text-center">
           <h1 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Alle Episoden
