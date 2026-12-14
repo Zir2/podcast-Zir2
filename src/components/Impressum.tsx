@@ -81,7 +81,7 @@ const Impressum: React.FC<ImpressumProps> = ({ isOpen, onClose }) => {
               <div>
                 <h4 className="font-semibold mb-2">Datenschutz</h4>
                 <p className="mb-2">
-                  Alle Daten werden ausschließlich auf unseren eigenen Servern (Supabase) gespeichert und
+                  Alle Daten werden ausschließlich auf einem von uns selbst betriebenen Server gespeichert und
                   niemals an Dritte weitergegeben. Es werden keine personenbezogenen Daten wie IP-Adressen
                   oder Namen gespeichert. Die Datenerfassung erfolgt komplett anonymisiert über eine zufällig
                   generierte Session-ID.
@@ -94,6 +94,12 @@ const Impressum: React.FC<ImpressumProps> = ({ isOpen, onClose }) => {
                   Wir verwenden einen Cookie mit dem Namen <code className="bg-slate-700 px-1 py-0.5 rounded">zir_session_id</code>,
                   der eine zufällig generierte Session-ID speichert. Dieser Cookie hat eine Laufzeit von 365 Tagen
                   und dient ausschließlich dazu, Besuche über mehrere Sitzungen hinweg zu erkennen.
+                </p>
+                <p className="mb-2">
+                  Nur wer sich im Admin-Bereich anmeldet, erhält zusätzlich den technisch notwendigen Cookie{' '}
+                  <code className="bg-slate-700 px-1 py-0.5 rounded">zir_session</code>. Er hält die Anmeldung
+                  aufrecht, läuft nach 7 Tagen ab und wird beim Abmelden gelöscht. Für Besucher der Website wird
+                  er nicht gesetzt.
                 </p>
               </div>
 

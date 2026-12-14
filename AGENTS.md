@@ -131,6 +131,8 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
   `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
 - **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1 MB (222 kB gzip).
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
-- **Datenschutztext im Impressum** nennt noch Supabase als Speicherort und
-  erwähnt das Admin-Login-Cookie `zir_session` nicht. Vor dem Go-live prüfen.
+- **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
+  das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
+  Dienste ändert, muss ihn mitpflegen. Offen: Google Fonts werden von Googles
+  Servern geladen und sind dort nicht erwähnt.
 - **`supabase/`** ist Altbestand und wird nach der Umstellung gelöscht.
