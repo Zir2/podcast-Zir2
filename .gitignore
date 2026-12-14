@@ -15,3 +15,7 @@ tsconfig.tsbuildinfo
 
 # Lokale Deploy-Konfiguration (Host, User)
 deploy/deploy.env
+
+# Persoenliche Editor-/Agent-Configs (enthalten lokale Pfade)
+.claude/settings.local.json
+.cursor/hooks.json
