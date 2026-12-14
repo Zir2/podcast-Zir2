@@ -17,6 +17,11 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_topics: 'Redaktionsplan: Themen',
   studio_approvals: 'Redaktionsplan: Freigaben',
   studio_topic_history: 'Redaktionsplan: Verlauf',
+  studio_ai_settings: 'Studio: KI-Einstellungen',
+  studio_prompt_templates: 'Studio: Prompt-Vorlagen',
+  studio_runs: 'Studio: KI-Aufträge',
+  studio_packages: 'Studio: Folgen-Pakete',
+  studio_facts: 'Studio: Fakten',
 };
 
 export default function AdminBackupPage() {

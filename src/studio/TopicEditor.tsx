@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Loader2, Save, Trash2, X } from 'lucide-react';
+import { Check, ClipboardCopy, Loader2, Package, Save, Trash2, X } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
   ApprovalColor,
   COLOR_LABELS,
@@ -182,6 +183,12 @@ export default function TopicEditor(props: Props) {
           {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <ClipboardCopy className="h-4 w-4" />}
           {copied ? 'Kopiert' : 'NotebookLM-Prompt'}
         </button>
+        {topic && (
+          <Link to={`/admin/studio/paket/${topic.id}`}
+            className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-cyan-400">
+            <Package className="h-4 w-4" /> Folgen-Paket
+          </Link>
+        )}
         <button onClick={props.onClose} className="text-slate-400 hover:text-white" aria-label="Schließen">
           <X className="h-5 w-5" />
         </button>

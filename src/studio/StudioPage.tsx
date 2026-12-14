@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, Plus, Search } from 'lucide-react';
+import { Download, Loader2, Plus, Search, Settings } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import AdminNav from '../components/AdminNav';
 import { useAuth } from '../contexts/AuthContext';
 import TopicEditor from './TopicEditor';
@@ -118,6 +119,10 @@ export default function StudioPage() {
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
               <Download className="h-4 w-4" /> CSV
             </button>
+            <Link to="/admin/studio/einstellungen"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
+              <Settings className="h-4 w-4" /> Einstellungen
+            </Link>
             <button onClick={() => handleExport('json')}
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
               <Download className="h-4 w-4" /> Sicherung

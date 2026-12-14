@@ -29,6 +29,25 @@ Die bestehende Webseite ändert sich für Besucher nicht.
 
 Fehlt Schritt 1, zeigt nur der Redaktionsplan eine Fehlermeldung; der Rest der Seite läuft normal.
 
+## Stufe 2: Folgen-Paket und KI (einmalig einrichten)
+
+1. **Migration:** `supabase/migrations/20261214130000_studio_stufe2_ki_paket.sql` im SQL-Editor ausführen
+   (legt Einstellungen, Vorlagen, KI-Aufträge, Pakete und Fakten an; mehrfach ausführbar).
+2. **OpenRouter:** Schlüssel auf openrouter.ai anlegen, dort ein **Ausgabenlimit am Schlüssel** setzen und in den
+   Datenschutz-Einstellungen Anbieter ausschließen, die Eingaben zum Training nutzen.
+3. **Secret:** Supabase-Dashboard → Edge Functions → Secrets: `OPENROUTER_API_KEY` eintragen.
+   Der Schlüssel gehört nie in `.env`, das Repo oder eine Tabelle.
+4. **Funktion deployen:** `supabase functions deploy studio-ai` (oder im Dashboard anlegen und
+   `supabase/functions/studio-ai/index.ts` plus `supabase/functions/_shared/studio-ai-core.ts` hochladen).
+5. **Modell wählen:** `/admin/studio/einstellungen` → Modell-Kennung von openrouter.ai/models eintragen,
+   Monatslimit (Standard 10 USD) und optional Websuche.
+
+Ohne Schritte 2–4 funktioniert der **lokale Modus** trotzdem: Im Folgen-Paket „Prompt kopieren“, in Claude oder
+Gemini einfügen, Antwort zurückkopieren. Das kostet nichts extra.
+
+Die Funktion arbeitet mit dem Login des Nutzers, nicht mit dem `service_role`-Schlüssel; Row Level Security gilt
+also auch dort. Jede Ausführung landet mit Kosten in `studio_runs`; das Monatslimit summiert diese Kosten.
+
 ## Prüfen
 
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,

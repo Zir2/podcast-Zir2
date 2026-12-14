@@ -1,0 +1,147 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Loader2, Save } from 'lucide-react';
+import AdminNav from '../components/AdminNav';
+import { AiSettings, loadSettings, loadTemplates, monthCostUsd, PromptTemplate, saveSettings, saveTemplate } from './ai';
+
+const input = 'w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400';
+const btn = 'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
+const label = 'block text-xs uppercase tracking-wide text-slate-400 mb-1';
+
+function errorText(e: unknown) {
+  return e && typeof e === 'object' && 'message' in e ? String((e as { message: string }).message) : 'Unbekannter Fehler';
+}
+
+function TemplateEditor({ tpl, onSaved }: { tpl: PromptTemplate; onSaved: (t: PromptTemplate) => void }) {
+  const [system, setSystem] = useState(tpl.system_prompt);
+  const [user, setUser] = useState(tpl.user_prompt);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const dirty = system !== tpl.system_prompt || user !== tpl.user_prompt;
+  const isVoice = tpl.key === 'stimmprofil';
+
+  return (
+    <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-semibold">{tpl.name}</h2>
+        <span className="text-xs text-slate-500">zuletzt geändert {new Date(tpl.updated_at).toLocaleString('de-DE')}</span>
+      </div>
+      {tpl.description && <p className="text-sm text-slate-400">{tpl.description}</p>}
+      {!isVoice && (
+        <div>
+          <label className={label}>Regeln für die KI (System-Prompt)</label>
+          <textarea rows={7} className={`${input} font-mono`} value={system} onChange={e => setSystem(e.target.value)} />
+        </div>
+      )}
+      <div>
+        <label className={label}>{isVoice ? 'Stimmprofil' : 'Auftrag (Platzhalter in doppelten geschweiften Klammern)'}</label>
+        <textarea rows={isVoice ? 12 : 14} className={`${input} font-mono`} value={user} onChange={e => setUser(e.target.value)} />
+      </div>
+      <div className="flex items-center gap-3">
+        <button disabled={busy || !dirty}
+          onClick={async () => {
+            setBusy(true); setMsg(null);
+            try { onSaved(await saveTemplate(tpl.id, { system_prompt: system, user_prompt: user })); setMsg('Gespeichert.'); }
+            catch (e) { setMsg(errorText(e)); }
+            finally { setBusy(false); }
+          }}
+          className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Speichern</button>
+        {msg && <span className="text-sm text-slate-300">{msg}</span>}
+      </div>
+    </section>
+  );
+}
+
+export default function SettingsPage() {
+  const [settings, setSettings] = useState<AiSettings | null>(null);
+  const [templates, setTemplates] = useState<PromptTemplate[]>([]);
+  const [spent, setSpent] = useState(0);
+  const [model, setModel] = useState('');
+  const [limit, setLimit] = useState('10');
+  const [web, setWeb] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const [s, t, c] = await Promise.all([loadSettings(), loadTemplates(), monthCostUsd()]);
+        setSettings(s);
+        setTemplates(t);
+        setSpent(c);
+        if (s) { setModel(s.model); setLimit(String(s.monthly_limit_usd)); setWeb(s.web_search); }
+      } catch (e) {
+        setMsg(errorText(e));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const save = async () => {
+    const l = Number(limit.replace(',', '.'));
+    if (!Number.isFinite(l) || l < 0) { setMsg('Bitte ein gültiges Limit eingeben (0 schaltet den Server-Modus aus).'); return; }
+    setBusy(true); setMsg(null);
+    try {
+      const s = await saveSettings({ model: model.trim(), monthly_limit_usd: l, web_search: web });
+      setSettings(s);
+      setMsg('Einstellungen gespeichert.');
+    } catch (e) {
+      setMsg(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="min-h-screen bg-page-bg flex items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>;
+  }
+
+  return (
+    <div className="min-h-screen bg-page-bg text-white">
+      <AdminNav />
+      <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
+        <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
+          <ArrowLeft className="h-4 w-4" /> Redaktionsplan
+        </Link>
+        <h1 className="text-2xl md:text-3xl font-bold">Studio-Einstellungen</h1>
+
+        <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 space-y-4">
+          <h2 className="text-lg font-semibold">KI über OpenRouter</h2>
+          <p className="text-sm text-slate-400">
+            Der Schlüssel steht nicht hier, sondern als Secret <code>OPENROUTER_API_KEY</code> bei der Supabase-Funktion
+            <code> studio-ai</code>. Setzt zusätzlich bei OpenRouter ein Ausgabenlimit am Schlüssel; das Limit hier ist die zweite Sicherung.
+          </p>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="md:col-span-2">
+              <label className={label} htmlFor="s-model">Modell (Kennung von openrouter.ai/models)</label>
+              <input id="s-model" className={input} placeholder="anbieter/modellname" value={model} onChange={e => setModel(e.target.value)} />
+            </div>
+            <div>
+              <label className={label} htmlFor="s-limit">Monatslimit in USD</label>
+              <input id="s-limit" className={input} inputMode="decimal" value={limit} onChange={e => setLimit(e.target.value)} />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={web} onChange={e => setWeb(e.target.checked)} />
+            Websuche einschalten (bessere Quellen, kostet pro Anfrage etwas extra)
+          </label>
+          <p className="text-sm text-slate-300">
+            Verbraucht in diesem Monat: <strong>{spent.toFixed(2)} USD</strong> von {Number(settings?.monthly_limit_usd ?? 0).toFixed(2)} USD
+          </p>
+          <div className="flex items-center gap-3">
+            <button onClick={save} disabled={busy} className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+              <Save className="h-4 w-4" /> Speichern
+            </button>
+            {msg && <span className="text-sm text-slate-300">{msg}</span>}
+          </div>
+        </section>
+
+        {templates.map(t => (
+          <TemplateEditor key={t.id} tpl={t} onSaved={u => setTemplates(list => list.map(x => (x.id === u.id ? u : x)))} />
+        ))}
+      </main>
+    </div>
+  );
+}

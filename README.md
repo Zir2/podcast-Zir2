@@ -34,7 +34,7 @@ Build-Artefakte.
 - **Backend:** Supabase Cloud — Postgres, Auth (Google OAuth), eine Edge Function, pg_cron
 - **Produktion:** statisches Bundle, ausgeliefert von nginx in einem Docker-Container auf Coolify
 
-Es gibt keinen eigenen Server-Code außer der Edge Function in `supabase/functions/`.
+Es gibt keinen eigenen Server-Code außer den Edge Functions in `supabase/functions/` (`sync-rss-feed`, `studio-ai`).
 
 ## Lokal starten
 
@@ -82,6 +82,8 @@ docker compose up --build   # http://localhost:8080
 | `/admin/sync-episodes` | RSS-Sync manuell anstoßen |
 | `/admin/analytics` | Auswertung des eigenen Trackings |
 | `/admin/studio` | Redaktionsplan mit Freigabe zu zweit (Modul in `src/studio/`, siehe [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md)) |
+| `/admin/studio/paket/:id` | Folgen-Paket: Gesprächsleitfaden, Fakten mit Quelle und Prüfstatus, KI über Server oder lokal |
+| `/admin/studio/einstellungen` | Modell, Monatslimit, Websuche, Prompt-Vorlagen und Stimmprofil |
 | `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 
 ### Woher die Episoden kommen

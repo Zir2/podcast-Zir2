@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { buildOpenRouterBody, limitError, parseOpenRouterResponse } from '../supabase/functions/_shared/studio-ai-core';
+import { localPromptText, parsePackageResult, renderTemplate, topicVars } from '../src/studio/ai';
+import { readFileSync } from 'fs';
+
+describe('OpenRouter-Anfrage', () => {
+  it('setzt System-Prompt, Auftrag und nur bei Bedarf die Websuche', () => {
+    const b = buildOpenRouterBody({ model: 'a/b', systemPrompt: 'Regeln', prompt: 'Tu das', webSearch: false });
+    expect(b).toEqual({ model: 'a/b', messages: [{ role: 'system', content: 'Regeln' }, { role: 'user', content: 'Tu das' }] });
+    const w = buildOpenRouterBody({ model: 'a/b', systemPrompt: '', prompt: 'x', webSearch: true });
+    expect(w.plugins).toEqual([{ id: 'web' }]);
+    expect((w.messages as unknown[]).length).toBe(1);
+  });
+
+  it('liest Text, Kosten, Tokens und nur http(s)-Quellen', () => {
+    const r = parseOpenRouterResponse({
+      choices: [{ message: { content: '{"leitfaden":"x"}', annotations: [
+        { type: 'url_citation', url_citation: { url: 'https://a.de/x', title: 'A' } },
+        { type: 'url_citation', url_citation: { url: 'https://a.de/x', title: 'doppelt' } },
+        { type: 'url_citation', url_citation: { url: 'javascript:alert(1)', title: 'böse' } },
+      ] } }],
+      usage: { prompt_tokens: 100, completion_tokens: 50, cost: 0.0123 },
+    });
+    expect(r).toEqual({ text: '{"leitfaden":"x"}', costUsd: 0.0123, tokensIn: 100, tokensOut: 50, citations: [{ url: 'https://a.de/x', title: 'A' }] });
+  });
+
+  it('meldet Fehler und leere Antworten', () => {
+    expect(() => parseOpenRouterResponse({ error: { message: 'No credits' } })).toThrow('No credits');
+    expect(() => parseOpenRouterResponse({ choices: [{ message: { content: '' } }] })).toThrow('leere Antwort');
+  });
+
+  it('stoppt beim Monatslimit', () => {
+    expect(limitError(2, 10)).toBeNull();
+    expect(limitError(10, 10)).toContain('Monatslimit erreicht');
+    expect(limitError(0, 0)).toContain('ausgeschaltet');
+  });
+});
+
+describe('Vorlagen und Paket-Ergebnis', () => {
+  it('ersetzt Platzhalter, unbekannte werden leer', () => {
+    expect(renderTemplate('A {{titel}} B {{ nummer }} C {{gibtsnicht}}', { titel: 'T', nummer: '#1 ' })).toBe('A T B #1  C ');
+  });
+
+  it('die Vorlage aus der Migration nutzt nur bekannte Platzhalter', () => {
+    const sql = readFileSync('supabase/migrations/20261214130000_studio_stufe2_ki_paket.sql', 'utf8');
+    const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
+    const known = Object.keys(topicVars({ episode_number: 1, title: 't', summary: null, notes: null, recording_date: null }, [], ''));
+    for (const k of used) expect(known).toContain(k);
+  });
+
+  it('liest JSON auch mit Code-Block und Text drumherum', () => {
+    const text = 'Hier ist das Paket:\n```json\n{"leitfaden":"# Leitfaden","fakten":[' +
+      '{"aussage":"42 % nutzen TikTok","quelle":"Studie X","url":"https://x.de","datum":"2026-03-01"},' +
+      '{"aussage":"ohne Link","quelle":"","url":"javascript:alert(1)","datum":"März 2026"},' +
+      '{"aussage":"  ","quelle":"leer"}]}\n```\nViel Spaß!';
+    const p = parsePackageResult(text);
+    expect(p.guide).toBe('# Leitfaden');
+    expect(p.facts).toEqual([
+      { claim: '42 % nutzen TikTok', source_title: 'Studie X', source_url: 'https://x.de', source_date: '2026-03-01' },
+      { claim: 'ohne Link', source_title: null, source_url: null, source_date: null },
+    ]);
+  });
+
+  it('übernimmt reinen Text als Leitfaden, wenn kein JSON kommt', () => {
+    expect(parsePackageResult('  Einfach ein Leitfaden {ohne json  ')).toEqual({ guide: 'Einfach ein Leitfaden {ohne json', facts: [] });
+  });
+
+  it('baut den Text für den lokalen Modus', () => {
+    expect(localPromptText('Regeln', 'Auftrag')).toBe('Regeln\n\n---\n\nAuftrag');
+    expect(localPromptText('', 'Auftrag')).toBe('Auftrag');
+  });
+});

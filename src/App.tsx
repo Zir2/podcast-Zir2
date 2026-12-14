@@ -10,6 +10,8 @@ import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import StudioPage from './studio/StudioPage';
+import PackagePage from './studio/PackagePage';
+import SettingsPage from './studio/SettingsPage';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -69,6 +71,22 @@ function App() {
           element={
             <ProtectedRoute>
               <StudioPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/paket/:topicId"
+          element={
+            <ProtectedRoute>
+              <PackagePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/einstellungen"
+          element={
+            <ProtectedRoute>
+              <SettingsPage />
             </ProtectedRoute>
           }
         />

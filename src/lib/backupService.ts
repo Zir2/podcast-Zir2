@@ -20,6 +20,12 @@ export const BACKUP_TABLES = [
   'studio_topics',
   'studio_approvals',
   'studio_topic_history',
+  // Stufe 2: KI-Schicht und Folgen-Paket (Auftraege vor Paketen und Fakten)
+  'studio_ai_settings',
+  'studio_prompt_templates',
+  'studio_runs',
+  'studio_packages',
+  'studio_facts',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];

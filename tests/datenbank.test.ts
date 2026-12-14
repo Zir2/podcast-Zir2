@@ -8,6 +8,7 @@ import { readFileSync } from 'fs';
 
 const migration = readFileSync('supabase/migrations/20261213120000_create_studio_redaktionsplan.sql', 'utf8');
 const migrationId = readFileSync('supabase/migrations/20261214120000_studio_approvals_id.sql', 'utf8');
+const migrationStufe2 = readFileSync('supabase/migrations/20261214130000_studio_stufe2_ki_paket.sql', 'utf8');
 const importSql = readFileSync('supabase/seed/studio_import_redaktionsplan.sql', 'utf8');
 const db = new PGlite();
 
@@ -39,6 +40,8 @@ beforeAll(async () => {
   await db.exec(migration); // muss wiederholbar sein
   await db.exec(migrationId);
   await db.exec(migrationId); // muss wiederholbar sein
+  await db.exec(migrationStufe2);
+  await db.exec(migrationStufe2); // muss wiederholbar sein
   await db.exec(`
     INSERT INTO admin_users VALUES ('p@x.de'), ('t@x.de');
     INSERT INTO studio_members (email, name) VALUES ('p@x.de', 'Patrick'), ('t@x.de', 'Tobias');
@@ -95,5 +98,32 @@ describe('Datenbank', () => {
       expect(r.rows.length, t).toBeGreaterThan(0);
       expect(r.rows[0].id, t).toBeTruthy();
     }
+  });
+
+  it('Stufe 2: Admins legen Aufträge, Pakete und Fakten an, andere nicht', async () => {
+    const run = await als('p@x.de', `INSERT INTO studio_runs (kind, topic_id, mode, prompt) VALUES ('paket', '${t33}', 'lokal', 'x') RETURNING id, created_by_email`);
+    expect(run.rows[0].created_by_email).toBe('p@x.de');
+    await als('p@x.de', `INSERT INTO studio_packages (topic_id, guide, run_id) VALUES ('${t33}', 'Leitfaden', '${run.rows[0].id}')`);
+    await als('p@x.de', `INSERT INTO studio_facts (topic_id, claim, source_url) VALUES ('${t33}', '42 % nutzen TikTok', 'https://example.org')`);
+    await expect(als('x@x.de', `INSERT INTO studio_runs (kind, mode, prompt) VALUES ('paket', 'lokal', 'x')`)).rejects.toThrow();
+    expect((await als('x@x.de', 'SELECT * FROM studio_facts')).rows).toHaveLength(0);
+    expect((await als('x@x.de', 'SELECT * FROM studio_prompt_templates')).rows).toHaveLength(0);
+  });
+
+  it('Stufe 2: Fakten nur mit http(s)-Links, Protokoll nicht löschbar', async () => {
+    await expect(als('p@x.de', `INSERT INTO studio_facts (topic_id, claim, source_url) VALUES ('${t33}', 'x', 'javascript:alert(1)')`)).rejects.toThrow();
+    await als('p@x.de', 'DELETE FROM studio_runs');
+    expect((await als('p@x.de', 'SELECT count(*)::int AS n FROM studio_runs')).rows[0].n).toBeGreaterThan(0);
+  });
+
+  it('Stufe 2: Vorlagen und Einstellungen sind angelegt, Monatskosten werden summiert', async () => {
+    const keys = (await als('p@x.de', 'SELECT key FROM studio_prompt_templates ORDER BY key')).rows.map(r => r.key);
+    expect(keys).toEqual(['paket', 'stimmprofil']);
+    const s = (await als('p@x.de', 'SELECT monthly_limit_usd::float AS l FROM studio_ai_settings')).rows;
+    expect(s).toEqual([{ l: 10 }]);
+    await als('p@x.de', `INSERT INTO studio_runs (kind, mode, prompt, cost_usd) VALUES ('paket', 'server', 'x', 0.25), ('paket', 'server', 'y', 0.5)`);
+    await db.exec(`INSERT INTO studio_runs (kind, mode, prompt, cost_usd, created_at) VALUES ('paket', 'server', 'alt', 99, now() - interval '40 days')`);
+    const cost = (await als('p@x.de', 'SELECT studio_month_cost_usd()::float AS c')).rows[0].c;
+    expect(cost).toBeCloseTo(0.75);
   });
 });
