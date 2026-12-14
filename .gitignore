@@ -22,3 +22,4 @@ deploy/deploy.env
 
 # Lokale Python-Umgebung des Transkriptions-Skripts
 tools/transkription/.venv/
+__pycache__/
