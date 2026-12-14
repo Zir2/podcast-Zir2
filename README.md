@@ -34,7 +34,7 @@ Build-Artefakte.
 - **Backend:** Supabase Cloud — Postgres, Auth (Google OAuth), eine Edge Function, pg_cron
 - **Produktion:** statisches Bundle, ausgeliefert von nginx in einem Docker-Container auf Coolify
 
-Es gibt keinen eigenen Server-Code außer den Edge Functions in `supabase/functions/` (`sync-rss-feed`, `studio-ai`).
+Es gibt keinen eigenen Server-Code außer den Edge Functions in `supabase/functions/` (`sync-rss-feed`, `studio-ai`, `studio-notify`).
 
 ## Lokal starten
 
@@ -85,7 +85,10 @@ docker compose up --build   # http://localhost:8080
 | `/admin/studio/einstellungen` | Modell, Monatslimit, Websuche, Prompt-Vorlagen und Stimmprofil |
 | `/admin/studio/archiv` | Volltextsuche über alle Transkripte |
 | `/admin/studio/themenfinder` | Themen suchen: Erfolgsmuster, häufige Begriffe, KI-Vorschläge |
-| `/admin/studio/kalender` | Folgenübergreifender Social-Media-Kalender (YouTube Shorts, Instagram, LinkedIn) |
+| `/admin/studio/kalender` | Folgenübergreifender Social-Media-Kalender (Kanäle in den Einstellungen wählbar) |
+| `/admin/studio/bericht` | Spotify-CSV hochladen, Ausreißer markieren, Monatsbericht |
+| `/admin/studio/gastauftritte` | Eigene Auftritte in anderen Podcasts |
+| `/admin/studio/einwilligung/:id` | Einwilligungsformular für einen Gast zum Drucken (Entwurf) |
 | `/admin/studio/folge/:id` | Fahrplan einer Folge in 5 Schritten: Thema, Vorbereitung, Aufnahme, Veröffentlichen, Social Media (alte Adressen `/paket/:id` und `/aufnahme/:id` leiten dorthin um) |
 | `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 
@@ -119,7 +122,7 @@ React den Inhalt wie bisher.
 | `newsletter_subscriptions` | Newsletter-Anmeldungen |
 | `analytics_sessions`, `analytics_page_views`, `analytics_events` | eigenes Tracking |
 | `rss_sync_log` | Protokoll der RSS-Syncs |
-| `studio_*` | Redaktionsplan: Themen, Freigaben, Versionsverlauf, Mitglieder |
+| `studio_*` | Studio: Themen, Freigaben, Verlauf, Mitglieder, KI-Aufträge, Pakete, Fakten, Transkripte, Clips, Social Media, Tageswerte, Gäste, Gastauftritte |
 
 Die Migrationen liegen in `supabase/migrations/`.
 

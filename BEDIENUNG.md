@@ -21,11 +21,11 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 
 | Schritt | Was ihr dort macht | Erledigt, wenn … |
 | --- | --- | --- |
-| 1. Thema | Titel, Termine, Notizen; jeder setzt seine Farbe. Ein Kasten zeigt ähnliche alte Folgen. | beide Grün oder Status „Angenommen“ |
+| 1. Thema | Titel, Termine, Notizen; jeder setzt seine Farbe. Ein Kasten zeigt ähnliche alte Folgen. Gäste mit Einwilligung eintragen. | beide Grün oder Status „Angenommen“ |
 | 2. Vorbereitung | „Mit KI erstellen“: Gesprächsleitfaden und Zahlen mit Quelle. Jede Zahl prüfen und auf „Geprüft“ stellen. | Leitfaden da, alle Zahlen geprüft |
 | 3. Aufnahme | Text der Aufnahme hochladen (eine Datei pro Person), Sprecher bei Bedarf korrigieren. | Text gespeichert |
-| 4. Veröffentlichen | Shownotes und Kapitel, Clips vorschlagen lassen, gute Clips „Nehmen“. | Shownotes da und mindestens ein Clip genommen |
-| 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für YouTube Shorts, Instagram und LinkedIn planen; nach 7 Tagen Abrufe eintragen. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
+| 4. Veröffentlichen | Shownotes und Kapitel, Clips vorschlagen lassen, gute Clips „Nehmen“. | Shownotes da, mindestens ein Clip genommen, alle Gäste eingewilligt |
+| 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für eure Kanäle planen (Standard: TikTok, Instagram, Facebook); nach dem Posten Aufrufe und Link eintragen, nach 7 Tagen die Abrufe der Folge. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
 
 ## Die KI-Knöpfe
 
@@ -34,6 +34,9 @@ Jeder KI-Knopf arbeitet auf eine von zwei Arten, ihr müsst nichts auswählen:
 - **Server eingerichtet:** Der Knopf erledigt alles selbst. Kosten werden mitgezählt; bei 10 USD im Monat ist Schluss.
 - **Kein Server:** Der Knopf kopiert einen Auftrag. Claude oder Gemini öffnen, einfügen (Strg+V), die ganze Antwort
   kopieren, zurück auf der Seite einfügen, „Übernehmen“.
+
+- **Mit Claude-Connector:** Statt einzufügen in Claude sagen „Erledige den offenen Studio-Auftrag“, dann hier
+  „Antwort vom Connector holen“ und „Übernehmen“.
 
 Alles, was die KI schreibt, ist ein Vorschlag. Zahlen gelten erst als belegt, wenn ihr sie geprüft habt.
 
@@ -45,8 +48,20 @@ Alles, was die KI schreibt, ist ein Vorschlag. Zahlen gelten erst als belegt, we
 
 Die Tonaufnahmen bleiben auf dem PC.
 
+## Gäste
+
+Im Schritt „Thema“ unter „Gäste“ eintragen. „Formular drucken“, unterschreiben lassen, Scan oder Foto hochladen: Dann steht
+die Einwilligung auf „Erteilt“. Solange ein Gast nicht eingewilligt hat, sind Clips und Social Media gesperrt. Widerruft
+jemand, auf „Widerrufen“ stellen; das Studio zeigt dann, was ihr von Hand entfernen müsst.
+
+## Zahlen und Monatsbericht
+
+„Mehr › Zahlen und Monatsbericht“. Einmal im Monat die Gesamt-Statistik aus Spotify for Creators als CSV hochladen.
+Auffällige Ausreißer werden markiert und nicht mitgezählt. „Als Text kopieren“ für Tobias oder die Notizen.
+
 ## Wenn etwas nicht klappt
 
 - **Rote Meldung oben im Schritt:** Sie sagt, was fehlt (z. B. „Erst den Text der Aufnahme hochladen“).
 - **Antwort aus dem Chat wird nicht übernommen:** Die komplette Antwort einfügen, auch die geschweiften Klammern.
 - **Seite zeigt alte Daten:** neu laden (F5).
+- **KI-Knopf gesperrt mit „Gesperrt bis zur Einwilligung“:** Im Schritt „Thema“ die Einwilligung des Gasts eintragen.

@@ -98,10 +98,34 @@ Ablauf im Studio: Thema öffnen → Schritt **Social Media** (und Übersicht unt
    in Schritt 5 eintragen. Die Seite vergleicht den Wert sofort mit dem Median der bisherigen Folgen und speist den
    Themenfinder aus Stufe 3.
 
+## Ergänzungen: Kanäle, Zahlen, Gäste, Hinweise, Sicherung, Connector (einmalig einrichten)
+
+1. **Migration:** `supabase/migrations/20261214170000_studio_ergaenzungen.sql` im SQL-Editor ausführen
+   (nach der Migration von Stufe 5; mehrfach ausführbar). Sie
+   - erweitert Social Media um TikTok und Facebook, Aufrufe und Link pro Beitrag,
+   - legt `studio_stats_daily`, `studio_guests`, `studio_appearances` an (RLS `is_admin()`),
+   - legt den privaten Speicher-Bucket `studio-einwilligungen` an (nur Admins, nur über 60-Sekunden-Links).
+   Reihenfolge aller Studio-Migrationen: `20261213120000`, `20261214120000`, `20261214130000`, `20261214140000`,
+   `20261214150000`, `20261214160000`, `20261214170000`.
+2. **Kanäle:** Studio › Einstellungen. Standard: TikTok, Instagram, Facebook. YouTube Shorts und LinkedIn zuschaltbar.
+3. **Zahlen (`/admin/studio/bericht`):** In Spotify for Creators die Gesamt-Statistik als CSV exportieren und hochladen.
+   Tage mit auffälligen Ausreißern (mindestens 20 und das Vierfache des Üblichen, nicht in der Woche nach einer neuen Folge)
+   werden markiert und im Monatsbericht nicht mitgezählt. Abrufe pro Folge nach 7 Tagen weiter von Hand eintragen.
+4. **Gäste:** Im Schritt „Thema“ Gäste eintragen. Ohne erteilte Einwilligung sind Clips und Social Media gesperrt.
+   Das Formular unter „Formular drucken“ ist ein **Entwurf** und muss vor dem ersten Einsatz rechtlich geprüft und um
+   Hosts-Anschrift, Kontakt-Mail und Link zur Datenschutzerklärung ergänzt werden. Bei Widerruf löscht das Studio nichts
+   selbst, sondern sperrt und zeigt eine Liste, was von Hand zu entfernen ist.
+5. **E-Mail-Hinweise (optional):** Bei resend.com Konto und Absender-Domain einrichten. In Supabase › Edge Functions ›
+   Secrets `RESEND_API_KEY`, `STUDIO_MAIL_FROM` (z. B. `Podcast-Studio <studio@eure-domain.de>`) und optional
+   `STUDIO_SITE_URL` setzen, dann `supabase functions deploy studio-notify`. In Studio › Einstellungen „E-Mail-Hinweise“
+   einschalten. Mail geht an das andere Mitglied bei Gelb/Rot und wenn ein Recherche-Paket fertig ist.
+6. **Automatische Sicherung (optional):** siehe [`tools/sicherung/README.md`](tools/sicherung/README.md).
+7. **Claude-Connector (optional):** siehe [`tools/mcp-studio/README.md`](tools/mcp-studio/README.md).
+
 ## Prüfen
 
-- `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,
-  Datenbank-Regeln gegen echtes Postgres im Speicher)
+- `npm test` – 83 automatische Tests (Freigabe-Logik, KI-Antworten, Transkripte, Social Media, Zahlen,
+  Gäste, Hinweise, Sicherung, Connector, Datenbank-Regeln gegen echtes Postgres im Speicher)
 - `npm run dev` – lokal starten, dann `http://localhost:5173/admin/studio`
 - `docker compose up --build` – produktionsnah auf `http://localhost:8080`, dann z. B.
   `/episode/1` aufrufen: muss 200 liefern, ohne Umleitung auf `/episode/1/`
