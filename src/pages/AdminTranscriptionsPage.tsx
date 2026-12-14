@@ -67,7 +67,7 @@ export default function AdminTranscriptionsPage() {
       setMessage({ type: 'success', text: 'Transkript erfolgreich gespeichert!' });
     } catch (error) {
       console.error('Failed to save transcription:', error);
-      setMessage({ type: 'error', text: 'Fehler beim Speichern. Bitte versuche es erneut.' });
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Fehler beim Speichern. Bitte versuche es erneut.' });
     } finally {
       setSaving(false);
     }

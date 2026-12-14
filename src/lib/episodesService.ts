@@ -204,6 +204,22 @@ export async function getEpisodeByNumber(episodeNumber: number): Promise<Episode
   };
 }
 
+/**
+ * Supabase meldet bei fehlender Berechtigung (RLS) für UPDATE keinen Fehler,
+ * sondern ändert einfach 0 Zeilen. Deshalb lassen wir uns die geänderten
+ * Zeilen zurückgeben und prüfen, ob wirklich etwas gespeichert wurde.
+ */
+export const NO_PERMISSION_MESSAGE =
+  'Nicht gespeichert: keine Schreibrechte. Bitte mit einem Admin-Konto anmelden (im Test-Modus ohne Login geht Speichern nicht).';
+
+function describeError(error: { code?: string; message?: string }): Error {
+  // 42501 = Zugriff verweigert durch Zeilen-Sicherheitsregel (RLS)
+  if (error.code === '42501' || /row-level security/i.test(error.message ?? '')) {
+    return new Error(NO_PERMISSION_MESSAGE);
+  }
+  return new Error(error.message || 'Unbekannter Fehler');
+}
+
 export async function saveTranscription(episodeId: string, transcriptionText: string): Promise<void> {
   const { data: existing } = await supabase
     .from('episode_transcriptions')
@@ -211,34 +227,41 @@ export async function saveTranscription(episodeId: string, transcriptionText: st
     .eq('episode_id', episodeId)
     .maybeSingle();
 
-  if (existing) {
-    const { error } = await supabase
-      .from('episode_transcriptions')
-      .update({
-        transcription_text: transcriptionText,
-        updated_at: new Date().toISOString()
-      })
-      .eq('episode_id', episodeId);
+  const { data, error } = existing
+    ? await supabase
+        .from('episode_transcriptions')
+        .update({
+          transcription_text: transcriptionText,
+          updated_at: new Date().toISOString()
+        })
+        .eq('episode_id', episodeId)
+        .select('id')
+    : await supabase
+        .from('episode_transcriptions')
+        .insert({
+          episode_id: episodeId,
+          transcription_text: transcriptionText
+        })
+        .select('id');
 
-    if (error) throw error;
-  } else {
-    const { error } = await supabase
-      .from('episode_transcriptions')
-      .insert({
-        episode_id: episodeId,
-        transcription_text: transcriptionText
-      });
-
-    if (error) throw error;
-  }
+  if (error) throw describeError(error);
+  if (!data || data.length === 0) throw new Error(NO_PERMISSION_MESSAGE);
 }
 
 export async function saveEpisodeLink(link: Omit<EpisodeLink, 'id' | 'created_at'>): Promise<void> {
-  const { error } = await supabase
-    .from('episode_links')
-    .insert(link);
+  await saveEpisodeLinks([link]);
+}
 
-  if (error) throw error;
+/** Speichert mehrere Links auf einmal (alles oder nichts). */
+export async function saveEpisodeLinks(links: Omit<EpisodeLink, 'id' | 'created_at'>[]): Promise<void> {
+  if (links.length === 0) return;
+  const { data, error } = await supabase
+    .from('episode_links')
+    .insert(links)
+    .select('id');
+
+  if (error) throw describeError(error);
+  if (!data || data.length === 0) throw new Error(NO_PERMISSION_MESSAGE);
 }
 
 export async function updateEpisodeLink(linkId: string, updates: Partial<EpisodeLink>): Promise<void> {
