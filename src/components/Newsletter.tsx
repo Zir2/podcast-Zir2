@@ -1,6 +1,17 @@
 import { useEffect } from 'react';
 import { Mail, ArrowRight } from 'lucide-react';
 
+// Konfiguration, die das Brevo-Formularskript (sibforms) auf window erwartet
+type BrevoWindow = typeof window & {
+  REQUIRED_CODE_ERROR_MESSAGE: string;
+  LOCALE: string;
+  EMAIL_INVALID_MESSAGE: string;
+  REQUIRED_ERROR_MESSAGE: string;
+  GENERIC_INVALID_MESSAGE: string;
+  translation: { common: Record<string, string> };
+  AUTOHIDE: boolean;
+};
+
 export default function Newsletter() {
   useEffect(() => {
     // Load Brevo form script
@@ -10,12 +21,13 @@ export default function Newsletter() {
     document.body.appendChild(script);
 
     // Set up Brevo configuration
-    (window as any).REQUIRED_CODE_ERROR_MESSAGE = 'Wähle bitte einen Ländervorwahl aus.';
-    (window as any).LOCALE = 'de';
-    (window as any).EMAIL_INVALID_MESSAGE = "Die eingegebenen Informationen sind nicht gültig. Bitte überprüfe das Feldformat und versuche es erneut.";
-    (window as any).REQUIRED_ERROR_MESSAGE = "Dieses Feld darf nicht leer sein. ";
-    (window as any).GENERIC_INVALID_MESSAGE = "Die eingegebenen Informationen sind nicht gültig. Bitte überprüfe das Feldformat und versuche es erneut.";
-    (window as any).translation = {
+    const brevo = window as BrevoWindow;
+    brevo.REQUIRED_CODE_ERROR_MESSAGE = 'Wähle bitte einen Ländervorwahl aus.';
+    brevo.LOCALE = 'de';
+    brevo.EMAIL_INVALID_MESSAGE = "Die eingegebenen Informationen sind nicht gültig. Bitte überprüfe das Feldformat und versuche es erneut.";
+    brevo.REQUIRED_ERROR_MESSAGE = "Dieses Feld darf nicht leer sein. ";
+    brevo.GENERIC_INVALID_MESSAGE = "Die eingegebenen Informationen sind nicht gültig. Bitte überprüfe das Feldformat und versuche es erneut.";
+    brevo.translation = {
       common: {
         selectedList: '{quantity} Liste ausgewählt',
         selectedLists: '{quantity} Listen ausgewählt',
@@ -23,7 +35,7 @@ export default function Newsletter() {
         selectedOptions: '{quantity} ausgewählt',
       }
     };
-    (window as any).AUTOHIDE = Boolean(0);
+    brevo.AUTOHIDE = Boolean(0);
 
     return () => {
       if (script.parentNode) {

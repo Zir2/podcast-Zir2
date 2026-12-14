@@ -5,7 +5,7 @@ import { trackPlatformClick } from '../lib/analytics';
 
 export default function PlatformLinks() {
   const getIcon = (iconName: string) => {
-    const Icon = Icons[iconName.charAt(0).toUpperCase() + iconName.slice(1) as keyof typeof Icons] as any;
+    const Icon = Icons[iconName.charAt(0).toUpperCase() + iconName.slice(1) as keyof typeof Icons] as Icons.LucideIcon | undefined;
     return Icon ? <Icon className="h-5 w-5 text-cyan-300" /> : null;
   };
 

@@ -10,6 +10,7 @@ import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import StudioPage from './studio/StudioPage';
+import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
 import { AuthProvider } from './contexts/AuthContext';
@@ -76,6 +77,14 @@ function App() {
           element={
             <ProtectedRoute>
               <AdminAnalyticsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/backup"
+          element={
+            <ProtectedRoute>
+              <AdminBackupPage />
             </ProtectedRoute>
           }
         />

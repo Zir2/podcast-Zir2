@@ -20,7 +20,7 @@ export interface EventSummary {
 export interface RecentEvent {
   id: string;
   event_type: string;
-  event_data: any;
+  event_data: Record<string, unknown> | null;
   created_at: string;
 }
 

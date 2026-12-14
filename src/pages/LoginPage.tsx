@@ -35,9 +35,9 @@ export default function LoginPage() {
 
     try {
       await signInWithEmail(email, password);
-    } catch (error: any) {
+    } catch (error) {
       console.error('Login failed:', error);
-      setError(error.message || 'Login fehlgeschlagen');
+      setError(error instanceof Error && error.message ? error.message : 'Login fehlgeschlagen');
     } finally {
       setIsLoading(false);
     }

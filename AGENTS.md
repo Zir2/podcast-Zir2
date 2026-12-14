@@ -25,6 +25,10 @@ Deployment: [deploy/README.md](deploy/README.md).
    Supabase abgesichert, nicht über den Key.
 5. **Datenbank nur über neue Migrationen** in `supabase/migrations/` ändern,
    bestehende Migrationsdateien nicht anfassen.
+6. **Neue Tabelle → auch ins Backup.** In `src/lib/backupService.ts` zu
+   `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
+   im Backup unter `/admin/backup`, ohne dass es jemand merkt. Die Tabelle
+   braucht dafür eine RLS-Policy, die Admins lesen lässt.
 
 ## Fallstricke
 
@@ -108,6 +112,7 @@ Zeile in dieser `map`.
 
 ```bash
 npm test                      # automatische Tests
+npm run lint                  # muss ohne Fehler durchlaufen
 npm run build                 # Typecheck (tsc -b) und Bundle
 docker compose up --build     # produktionsnah auf http://localhost:8080
 ```
@@ -117,8 +122,10 @@ muss 200 liefern, ohne Umleitung) und `/healthz` (muss `ok` liefern).
 
 ## Bekannte Baustellen
 
-- **`npm run lint` läuft nicht.** ESLint 9 ist installiert, aber es gibt keine
-  `eslint.config.js`.
+- **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
+  `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
+  `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
+  `supabase/functions` ist bewusst nicht gelintet (Deno-Runtime).
 - **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1,2 MB (262 kB gzip).
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
 - **Supabase nicht per CLI verlinkt.** Es gibt kein `supabase/config.toml`;

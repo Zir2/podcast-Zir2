@@ -46,8 +46,10 @@ interface Props {
 
 function toDraft(t: StudioTopic | null): TopicDraft {
   if (!t) return { ...EMPTY };
-  const { id: _id, source: _s, created_at: _c, updated_at: _u, updated_by_email: _b, ...rest } = t;
-  return rest;
+  // Felder entfernen, die nur die Datenbank setzt (ohne ungenutzte Variablen fuer ESLint)
+  const rest: Partial<StudioTopic> = { ...t };
+  for (const key of ['id', 'source', 'created_at', 'updated_at', 'updated_by_email'] as const) delete rest[key];
+  return rest as TopicDraft;
 }
 
 function errorText(e: unknown): string {
