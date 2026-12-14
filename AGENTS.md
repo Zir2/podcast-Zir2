@@ -67,6 +67,19 @@ Redirect genau dort.
 nicht mehr gibt. Und kein `expires` zusätzlich zu `add_header Cache-Control` —
 das ergibt zwei Header, und der Browser nimmt den ersten.
 
+### Vorgerenderte Seiten (Prerender)
+
+`scripts/prerender.ts` schreibt nach dem Bundle HTML-Dateien nach `dist/`
+(pro Folge, Übersicht, Startseite, `llms.txt`). Im Docker-Build läuft es als
+eigener, nicht fataler Schritt, weil `--ignore-scripts` das `postbuild`-Hook
+unterdrückt. Lokal läuft es über `postbuild` automatisch mit.
+
+In nginx muss es `try_files $uri $uri/index.html /index.html` bleiben, nicht
+`$uri/`: Sonst leitet nginx `/episode/12` per 301 auf `/episode/12/` um, und
+zwar auf `http://…:3000`, weil TLS und Port beim Proxy liegen. Die Seiten
+werden in `location /` ausgeliefert, deshalb stehen dort `Cache-Control:
+no-cache` und die Security-Header.
+
 ### Sitemap
 
 `scripts/generate-sitemap.ts` erzeugt `public/sitemap.xml` beim Build aus der
@@ -94,12 +107,13 @@ Zeile in dieser `map`.
 ## Vor dem Push prüfen
 
 ```bash
+npm test                      # automatische Tests
 npm run build                 # Typecheck (tsc -b) und Bundle
 docker compose up --build     # produktionsnah auf http://localhost:8080
 ```
 
 Im laufenden Container einen Deep-Link direkt aufrufen (z. B. `/episode/1`,
-muss 200 liefern) und `/healthz` (muss `ok` liefern).
+muss 200 liefern, ohne Umleitung) und `/healthz` (muss `ok` liefern).
 
 ## Bekannte Baustellen
 

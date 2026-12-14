@@ -33,6 +33,13 @@ RUN npm run generate-sitemap \
 # ein zweites Mal (und dann ohne Fallback) erzeugen wuerde.
 RUN npm run build --ignore-scripts
 
+# Vorgerenderte HTML-Seiten fuer Suchmaschinen und KI-Crawler (pro Folge,
+# Folgenuebersicht, Startseite, llms.txt). Laeuft hier explizit, weil
+# --ignore-scripts auch das postbuild-Hook unterdrueckt. Nicht fatal: ohne
+# Supabase bleibt dist/ unveraendert und die Seite laeuft als reine SPA.
+RUN npx tsx scripts/prerender.ts \
+    || echo ">>> WARNUNG: Prerender fehlgeschlagen - Seite laeuft ohne vorgerenderte Seiten"
+
 # ---------------------------------------------------------------------------
 # Runtime-Stage: nginx als reiner Fileserver
 # ---------------------------------------------------------------------------

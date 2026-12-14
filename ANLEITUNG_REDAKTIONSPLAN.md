@@ -17,10 +17,11 @@ Die bestehende Webseite ändert sich für Besucher nicht.
      kann gefahrlos mehrfach ausgeführt werden, ändert keine bestehenden Tabellen)
    - `supabase/seed/studio_members.example.sql` mit euren echten Login-E-Mails
    - `supabase/seed/studio_import_redaktionsplan.sql` (bisheriger Redaktionsplan, 53 Einträge)
-2. **Hosting:** Damit die Crawler-Seiten entstehen, muss beim Veröffentlichen `npm run build`
-   laufen und `VITE_SUPABASE_URL` sowie `VITE_SUPABASE_ANON_KEY` müssen gesetzt sein.
-   Wird stattdessen nur der committete Ordner `dist/` ausgeliefert, einmal lokal
-   `npm run build` ausführen und `dist/` committen.
+2. **Hosting:** Nichts zu tun. Der Docker-Build auf Coolify ruft `scripts/prerender.ts`
+   nach dem Bundle selbst auf und nutzt dafür die vorhandenen Build-Variablen
+   `VITE_SUPABASE_URL` und `VITE_SUPABASE_ANON_KEY`. Ist Supabase beim Build nicht
+   erreichbar, läuft die Seite wie bisher als reine React-App weiter.
+   nginx liefert die vorgerenderten Seiten direkt aus (`try_files $uri $uri/index.html`).
 
 Fehlt Schritt 1, zeigt nur der Redaktionsplan eine Fehlermeldung; der Rest der Seite läuft normal.
 
@@ -29,6 +30,8 @@ Fehlt Schritt 1, zeigt nur der Redaktionsplan eine Fehlermeldung; der Rest der S
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,
   Datenbank-Regeln gegen echtes Postgres im Speicher)
 - `npm run dev` – lokal starten, dann `http://localhost:5173/admin/studio`
+- `docker compose up --build` – produktionsnah auf `http://localhost:8080`, dann z. B.
+  `/episode/1` aufrufen: muss 200 liefern, ohne Umleitung auf `/episode/1/`
 
 ## Weitere Änderungen
 

@@ -63,6 +63,7 @@ docker compose up --build   # http://localhost:8080
 | `npm run build` | Sitemap aus Supabase erzeugen (`prebuild`), dann Typecheck und Bundle nach `dist/`. Braucht die `.env`. |
 | `npm run preview` | gebautes `dist/` lokal ausliefern |
 | `npm run generate-sitemap` | nur `public/sitemap.xml` neu erzeugen |
+| `npm test` | automatische Tests (Vitest): Redaktionsplan-Logik, Prerender, Datenbank-Regeln gegen Postgres im Speicher |
 | `npm run lint` | ⚠ läuft derzeit nicht, es fehlt eine `eslint.config.js` |
 
 ## Architektur
@@ -80,6 +81,7 @@ docker compose up --build   # http://localhost:8080
 | `/admin/links` | weiterführende Links pro Episode pflegen |
 | `/admin/sync-episodes` | RSS-Sync manuell anstoßen |
 | `/admin/analytics` | Auswertung des eigenen Trackings |
+| `/admin/studio` | Redaktionsplan mit Freigabe zu zweit (Modul in `src/studio/`, siehe [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md)) |
 
 ### Woher die Episoden kommen
 
@@ -89,7 +91,16 @@ Anchor-RSS-Feed
                                    oder manuell unter /admin/sync-episodes)
   → Tabelle episodes
   → Frontend, und beim Build die Sitemap
+    und die vorgerenderten Seiten (scripts/prerender.ts)
 ```
+
+### Vorgerenderte Seiten für Crawler
+
+Nach dem Bundle erzeugt `scripts/prerender.ts` fertige HTML-Seiten mit Titel,
+Beschreibung, Transkript und schema.org-Daten: `dist/episode/<nr>/index.html`,
+`dist/episoden/index.html`, die Startseite und `dist/llms.txt`. So sehen
+Suchmaschinen und KI-Crawler die Inhalte ohne JavaScript; für Besucher ersetzt
+React den Inhalt wie bisher.
 
 ### Tabellen
 
@@ -102,6 +113,7 @@ Anchor-RSS-Feed
 | `newsletter_subscriptions` | Newsletter-Anmeldungen |
 | `analytics_sessions`, `analytics_page_views`, `analytics_events` | eigenes Tracking |
 | `rss_sync_log` | Protokoll der RSS-Syncs |
+| `studio_*` | Redaktionsplan: Themen, Freigaben, Versionsverlauf, Mitglieder |
 
 Die Migrationen liegen in `supabase/migrations/`.
 
