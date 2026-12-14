@@ -47,7 +47,11 @@ Im selben Projekt und auf demselben Server wie die App:
 | `DATABASE_URL` | interne URL aus Schritt 1 | **nein** — wird zur Laufzeit gelesen |
 
 Das war's. Die früheren `VITE_SUPABASE_*`-Variablen werden nicht mehr gebraucht
-und können raus. Optional: `RSS_SYNC_SCHEDULE=off` schaltet den täglichen
+und können raus.
+
+**`DEV_ADMIN` hier nie setzen.** Die Variable legt einen Admin mit dem
+öffentlich bekannten Passwort aus der README an. Der Server verweigert das
+zwar bei einer nicht-lokalen Datenbank, aber darauf soll man sich nicht verlassen. Optional: `RSS_SYNC_SCHEDULE=off` schaltet den täglichen
 RSS-Sync ab (z. B. auf einer zweiten Testinstanz).
 
 ### 4. Domains

@@ -88,6 +88,22 @@ docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor
 | `npm run db:import -- <datei> [--replace]` | Backup-Datei einspielen |
 | `npm run admin:password -- <email>` | Passwort setzen oder ändern, legt den Admin bei Bedarf an |
 
+### Umgebungsvariablen
+
+Der Server liest sie zur Laufzeit; keine davon landet im Browser-Bundle.
+
+| Variable | Standard | Wofür |
+|---|---|---|
+| `DATABASE_URL` | — (Pflicht) | Postgres-Verbindung, z. B. `postgres://zir:zir@localhost:54329/zir` |
+| `PORT` | `3000` | Port des Servers (`npm run dev` nutzt 3001 für die API) |
+| `RSS_SYNC_SCHEDULE` | an | `off` schaltet den täglichen RSS-Sync ab |
+| `DEV_ADMIN` | aus | `1` legt den lokalen Admin `admin@zir.test` an — **nur lokal**, wirkt nur mit lokaler Datenbank |
+| `SERVE_STATIC` | an | `0` = nur API, kein Frontend (so läuft die API unter `npm run dev`) |
+| `STATIC_DIR` | `dist` | Ordner mit dem Vite-Bundle |
+| `MIGRATIONS_DIR` | `db/migrations` | Ordner mit den SQL-Migrationen |
+
+In Coolify wird nur `DATABASE_URL` gesetzt.
+
 ## Architektur
 
 ### Routen
