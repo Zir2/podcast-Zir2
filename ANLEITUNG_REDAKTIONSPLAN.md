@@ -34,8 +34,6 @@ Fehlt Schritt 1, zeigt nur der Redaktionsplan eine Fehlermeldung; der Rest der S
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,
   Datenbank-Regeln gegen echtes Postgres im Speicher)
 - `npm run dev` – lokal starten, dann `http://localhost:5173/admin/studio`
-- Ohne Login und ohne Datenbank ansehen: `VITE_STUDIO_DEMO=1` in die lokale `.env`, dann
-  `npm run dev` (Demo-Modus mit Beispieldaten, Änderungen nur im Browser)
 - `docker compose up --build` – produktionsnah auf `http://localhost:8080`, dann z. B.
   `/episode/1` aufrufen: muss 200 liefern, ohne Umleitung auf `/episode/1/`
 

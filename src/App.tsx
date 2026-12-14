@@ -10,7 +10,6 @@ import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import StudioPage from './studio/StudioPage';
-import { DEMO_MODE } from './studio/demo';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -68,14 +67,9 @@ function App() {
         <Route
           path="/admin/studio"
           element={
-            // Lokaler Demo-Modus (nur npm run dev + VITE_STUDIO_DEMO=1): ohne Login
-            DEMO_MODE ? (
+            <ProtectedRoute>
               <StudioPage />
-            ) : (
-              <ProtectedRoute>
-                <StudioPage />
-              </ProtectedRoute>
-            )
+            </ProtectedRoute>
           }
         />
         <Route

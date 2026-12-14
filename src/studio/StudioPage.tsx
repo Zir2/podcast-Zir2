@@ -4,7 +4,6 @@ import AdminNav from '../components/AdminNav';
 import { useAuth } from '../contexts/AuthContext';
 import TopicEditor from './TopicEditor';
 import { download, exportAll, loadStudio, topicsToCsv } from './studioService';
-import { DEMO_MODE, getDemoMemberId, resetDemo, setDemoMemberId } from './demo';
 import {
   ApprovalColor,
   STATUS_LABELS,
@@ -67,12 +66,9 @@ export default function StudioPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const [demoMember, setDemoMember] = useState(getDemoMemberId());
   const currentMemberId = useMemo(
-    () => DEMO_MODE
-      ? demoMember
-      : members.find(m => m.email.toLowerCase() === (user?.email ?? '').toLowerCase())?.id ?? null,
-    [members, user?.email, demoMember],
+    () => members.find(m => m.email.toLowerCase() === (user?.email ?? '').toLowerCase())?.id ?? null,
+    [members, user?.email],
   );
 
   const visible = useMemo(() => {
@@ -127,23 +123,6 @@ export default function StudioPage() {
             </button>
           </div>
         </div>
-
-        {DEMO_MODE && (
-          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
-            <span><strong>Demo-Modus:</strong> nur lokal, ohne Login. Beispieldaten aus dem bisherigen Redaktionsplan; Änderungen bleiben in diesem Browser, nichts geht an Supabase.</span>
-            <label className="ml-auto flex items-center gap-2">
-              Ich bin
-              <select value={demoMember} onChange={e => { setDemoMemberId(e.target.value); setDemoMember(e.target.value); }}
-                className="rounded bg-slate-800 border border-white/15 px-2 py-1 text-white">
-                {members.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </label>
-            <button onClick={() => { resetDemo(); window.location.reload(); }}
-              className="rounded border border-amber-400/40 px-2 py-1 hover:bg-amber-400/10">
-              Zurücksetzen
-            </button>
-          </div>
-        )}
 
         {error && <p className="mb-4 rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200">{error}</p>}
 
