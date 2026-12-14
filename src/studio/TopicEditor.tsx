@@ -34,6 +34,8 @@ const COLOR_CLASSES: Record<ApprovalColor, string> = {
 
 interface Props {
   topic: StudioTopic | null; // null = neues Thema
+  /** Vorbelegung für ein neues Thema, z. B. nächste freie Folgennummer in der Planung */
+  newDefaults?: Partial<TopicDraft>;
   members: StudioMember[];
   approvals: StudioApproval[];
   currentMemberId: string | null;
@@ -58,7 +60,8 @@ function errorText(e: unknown): string {
 
 export default function TopicEditor(props: Props) {
   const { topic, members, approvals, currentMemberId } = props;
-  const [draft, setDraft] = useState<TopicDraft>(toDraft(topic));
+  const initialDraft = () => (topic ? toDraft(topic) : { ...EMPTY, ...props.newDefaults });
+  const [draft, setDraft] = useState<TopicDraft>(initialDraft);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
@@ -69,7 +72,7 @@ export default function TopicEditor(props: Props) {
     : undefined;
 
   useEffect(() => {
-    setDraft(toDraft(topic));
+    setDraft(initialDraft());
     setError(null);
     setComment(myApproval?.comment ?? '');
     if (topic) loadHistory(topic.id).then(setHistory).catch(() => setHistory([]));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeApprovals, viewOf, StudioMember, StudioApproval, StudioTopic } from '../src/studio/types';
-import { approvalForStatus, allRejected } from '../src/studio/types';
+import { approvalForStatus, allRejected, nextEpisodeNumber } from '../src/studio/types';
 import { topicsToCsv } from '../src/studio/studioService';
 
 const members: StudioMember[] = [
@@ -68,5 +68,12 @@ describe('Beide auf Rot', () => {
     expect(allRejected('x', members, [a('p', 'rot'), a('t', 'gelb')])).toBe(false);
     expect(allRejected('x', members, [a('p', 'rot'), a('t', 'rot')])).toBe(true);
     expect(allRejected('x', [], [])).toBe(false);
+  });
+});
+
+describe('Neues Thema in der Planung', () => {
+  it('bekommt die nächste freie Folgennummer', () => {
+    expect(nextEpisodeNumber([{ episode_number: 38 }, { episode_number: null }, { episode_number: 32 }])).toBe(39);
+    expect(nextEpisodeNumber([])).toBe(1);
   });
 });

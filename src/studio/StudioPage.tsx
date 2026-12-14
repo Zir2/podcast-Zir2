@@ -11,6 +11,7 @@ import {
   StudioMember,
   StudioTopic,
   summarizeApprovals,
+  nextEpisodeNumber,
   View,
   viewOf,
 } from './types';
@@ -197,6 +198,7 @@ export default function StudioPage() {
               {(selected || creating) ? (
                 <TopicEditor
                   topic={creating ? null : selected}
+                  newDefaults={view === 'planung' ? { episode_number: nextEpisodeNumber(topics) } : undefined}
                   members={members}
                   approvals={approvals}
                   currentMemberId={currentMemberId}
@@ -205,6 +207,8 @@ export default function StudioPage() {
                     setTopics(list => (list.some(x => x.id === t.id) ? list.map(x => (x.id === t.id ? t : x)) : [t, ...list]));
                     setCreating(false);
                     setSelectedId(t.id);
+                    // Ansicht wechseln, falls das Thema jetzt in einem anderen Reiter steht
+                    setView(v => (v === 'alle' || v === viewOf(t) ? v : viewOf(t)));
                   }}
                   onDeleted={id => {
                     setTopics(list => list.filter(x => x.id !== id));

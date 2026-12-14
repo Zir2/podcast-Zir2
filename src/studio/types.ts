@@ -118,3 +118,8 @@ export function allRejected(topicId: string, members: StudioMember[], approvals:
   return members.length > 0 &&
     members.every(m => approvals.some(a => a.topic_id === topicId && a.member_id === m.id && a.color === 'rot'));
 }
+
+/** Nächste freie Folgennummer: höchste vergebene Nummer + 1. */
+export function nextEpisodeNumber(topics: Pick<StudioTopic, 'episode_number'>[]): number {
+  return Math.max(0, ...topics.map(t => t.episode_number ?? 0)) + 1;
+}
