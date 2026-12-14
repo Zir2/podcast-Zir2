@@ -23,3 +23,8 @@ deploy/deploy.env
 # Lokale Python-Umgebung des Transkriptions-Skripts
 tools/transkription/.venv/
 __pycache__/
+
+# Sicherung: Zugangsdaten und Sicherungsdateien nie ins Repo
+tools/sicherung/.env
+tools/sicherung/sicherungen/
+tools/sicherung/*.log
