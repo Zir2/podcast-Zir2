@@ -48,6 +48,23 @@ Gemini einfügen, Antwort zurückkopieren. Das kostet nichts extra.
 Die Funktion arbeitet mit dem Login des Nutzers, nicht mit dem `service_role`-Schlüssel; Row Level Security gilt
 also auch dort. Jede Ausführung landet mit Kosten in `studio_runs`; das Monatslimit summiert diese Kosten.
 
+## Stufe 3: Themenfinder und Archiv (einmalig einrichten)
+
+1. **Migration:** `supabase/migrations/20261214140000_studio_stufe3_themenfinder.sql` (Vorlage „themen“).
+2. **Fehlende Transkripte:** `supabase/seed/transkripte_fehlende_folgen.sql` im SQL-Editor ausführen. Legt die
+   Transkripte von #9, #10, #14, #19–#23 und #32 an (maschinell erkannt, ohne Sprecher); vorhandene Transkripte
+   werden nicht überschrieben. Danach erscheinen sie auch auf der Webseite und in den Crawler-Seiten.
+
+Danach im Redaktionsplan:
+- **Archivsuche** (`/admin/studio/archiv`): Volltextsuche über Titel, Beschreibung und alle Transkripte.
+- **Dopplungs-Check:** Im Thema zeigt ein Kasten ähnliche frühere Folgen, während man tippt.
+- **Themen suchen** (`/admin/studio/themenfinder`): Erfolgsmuster aus den Abrufen der ersten 7 Tage, Begriffe,
+  die oft vorkamen, aber nie eine eigene Folge hatten, und neue Vorschläge per Server oder lokal. Vorschläge
+  landen unter „Themenideen“ mit Quelle „KI“ und Begründung in den Notizen; doppelte Titel werden übersprungen.
+
+Die Suche läuft im Browser über die öffentlichen Tabellen `episodes` und `episode_transcriptions`; dafür ist
+keine Datenbankänderung nötig.
+
 ## Prüfen
 
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,

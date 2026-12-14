@@ -84,6 +84,8 @@ docker compose up --build   # http://localhost:8080
 | `/admin/studio` | Redaktionsplan mit Freigabe zu zweit (Modul in `src/studio/`, siehe [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md)) |
 | `/admin/studio/paket/:id` | Folgen-Paket: Gesprächsleitfaden, Fakten mit Quelle und Prüfstatus, KI über Server oder lokal |
 | `/admin/studio/einstellungen` | Modell, Monatslimit, Websuche, Prompt-Vorlagen und Stimmprofil |
+| `/admin/studio/archiv` | Volltextsuche über alle Transkripte |
+| `/admin/studio/themenfinder` | Themen suchen: Erfolgsmuster, häufige Begriffe, KI-Vorschläge |
 | `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 
 ### Woher die Episoden kommen

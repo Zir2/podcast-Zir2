@@ -58,10 +58,10 @@ function clean(draft: TopicDraft): TopicDraft {
   };
 }
 
-export async function createTopic(draft: TopicDraft): Promise<StudioTopic> {
+export async function createTopic(draft: TopicDraft, source: 'team' | 'ki' = 'team'): Promise<StudioTopic> {
   const { data, error } = await supabase
     .from('studio_topics')
-    .insert({ ...clean(draft), source: 'team' })
+    .insert({ ...clean(draft), source })
     .select('*')
     .single();
   if (error) throw error;

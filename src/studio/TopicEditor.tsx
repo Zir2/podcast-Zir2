@@ -13,6 +13,7 @@ import {
   TopicDraft,
   TopicStatus, approvalForStatus, allRejected } from './types';
 import { buildNotebookPrompt } from './prompt';
+import DuplicateCheck from './DuplicateCheck';
 import { clearApproval, createTopic, deleteTopic, loadHistory, setApproval, updateTopic } from './studioService';
 
 const EMPTY: TopicDraft = {
@@ -238,6 +239,11 @@ export default function TopicEditor(props: Props) {
           <textarea id="f-notes" rows={5} className={input} value={draft.notes ?? ''}
             onChange={e => set('notes', e.target.value)} />
         </div>
+        {draft.status !== 'veroeffentlicht' && (
+          <div className="sm:col-span-4">
+            <DuplicateCheck text={`${draft.title}\n${draft.summary ?? ''}\n${draft.notes ?? ''}`} exclude={draft.episode_number} />
+          </div>
+        )}
         <div>
           <label className={label} htmlFor="f-min">Minuten</label>
           <input id="f-min" className={input} inputMode="numeric" value={draft.duration_minutes ?? ''}

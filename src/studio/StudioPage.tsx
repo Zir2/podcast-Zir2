@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Loader2, Plus, Search, Settings } from 'lucide-react';
+import { Archive, Download, Loader2, Plus, Search, Settings, Sparkles } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AdminNav from '../components/AdminNav';
 import { useAuth } from '../contexts/AuthContext';
@@ -119,6 +119,14 @@ export default function StudioPage() {
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
               <Download className="h-4 w-4" /> CSV
             </button>
+            <Link to="/admin/studio/themenfinder"
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/50 px-3 py-2 text-cyan-200 hover:bg-cyan-400/10">
+              <Sparkles className="h-4 w-4" /> Themen suchen
+            </Link>
+            <Link to="/admin/studio/archiv"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
+              <Archive className="h-4 w-4" /> Archivsuche
+            </Link>
             <Link to="/admin/studio/einstellungen"
               className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
               <Settings className="h-4 w-4" /> Einstellungen

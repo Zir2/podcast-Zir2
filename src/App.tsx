@@ -12,6 +12,8 @@ import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import StudioPage from './studio/StudioPage';
 import PackagePage from './studio/PackagePage';
 import SettingsPage from './studio/SettingsPage';
+import ArchivePage from './studio/ArchivePage';
+import TopicFinderPage from './studio/TopicFinderPage';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -87,6 +89,22 @@ function App() {
           element={
             <ProtectedRoute>
               <SettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/archiv"
+          element={
+            <ProtectedRoute>
+              <ArchivePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/themenfinder"
+          element={
+            <ProtectedRoute>
+              <TopicFinderPage />
             </ProtectedRoute>
           }
         />
