@@ -85,6 +85,7 @@ docker compose up --build   # http://localhost:8080
 | `/admin/studio/einstellungen` | Modell, Monatslimit, Websuche, Prompt-Vorlagen und Stimmprofil |
 | `/admin/studio/archiv` | Volltextsuche über alle Transkripte |
 | `/admin/studio/themenfinder` | Themen suchen: Erfolgsmuster, häufige Begriffe, KI-Vorschläge |
+| `/admin/studio/kalender` | Folgenübergreifender Social-Media-Kalender (YouTube Shorts, Instagram, LinkedIn) |
 | `/admin/studio/folge/:id` | Fahrplan einer Folge in 5 Schritten: Thema, Vorbereitung, Aufnahme, Veröffentlichen, Social Media (alte Adressen `/paket/:id` und `/aufnahme/:id` leiten dorthin um) |
 | `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 

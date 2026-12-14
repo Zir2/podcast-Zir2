@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import {
+  addDaysIso,
+  applySocialRun,
+  evaluateViews7d,
+  formatPostForCopy,
+  isPostOverdue,
+  normalizePlatform,
+  parseSocialResult,
+  sortCalendarPosts,
+  type StudioSocialPost,
+} from '../src/studio/social';
+import { setRepo, supabaseRepo, type Repo } from '../src/studio/repo';
+import type { StudioClip } from '../src/studio/post';
+import type { StudioTopic } from '../src/studio/types';
+import type { StudioRun } from '../src/studio/ai';
+
+describe('Social Media (Stufe 5)', () => {
+  it('rechnet Veröffentlichungstage UTC-sicher auch über Monats- und Jahresgrenzen', () => {
+    expect(addDaysIso('2027-01-30', 2)).toBe('2027-02-01');
+    expect(addDaysIso('2026-12-30', 5)).toBe('2027-01-04');
+    expect(addDaysIso(null, 2)).toBeNull();
+    expect(addDaysIso('2027-02-30', 1)).toBeNull();
+  });
+
+  it('normalisiert Plattform-Bezeichnungen und weist unbekannte ab', () => {
+    expect(normalizePlatform('YouTube Shorts')).toBe('youtube_shorts');
+    expect(normalizePlatform('Instagram Reels')).toBe('instagram');
+    expect(normalizePlatform('linkedin')).toBe('linkedin');
+    expect(normalizePlatform('TikTok')).toBeNull();
+  });
+
+  it('liest KI-Antworten aus Markdown-Blöcken, mappt clip_nr und staffelt Termine', () => {
+    const raw = `Hier ist euer Paket:\n\`\`\`json\n{
+      "video_prompts": [
+        {"clip_nr": 1, "prompt": "9:16 Hook in den ersten 3s"},
+        {"clip_nr": 99, "prompt": "existiert nicht"}
+      ],
+      "posts": [
+        {"clip_nr": 1, "plattform": "linkedin", "tag_offset": 0, "aufhaenger": "Algorithmus-These", "text": "Kurze Einordnung", "hashtags": "#KI"},
+        {"clip_nr": 2, "plattform": "Instagram Reels", "tag_offset": 2, "aufhaenger": "Reel-Start", "text": "Speichern!", "hashtags": "#Podcast"},
+        {"clip_nr": 1, "plattform": "myspace", "tag_offset": 5, "aufhaenger": "Ignorieren", "text": "Ungültig"}
+      ]
+    }\n\`\`\``;
+    const parsed = parseSocialResult(raw, [{ id: 'clip-a' }, { id: 'clip-b' }], '2027-01-12');
+    expect(parsed.videoPrompts).toEqual([{ clipId: 'clip-a', prompt: '9:16 Hook in den ersten 3s' }]);
+    expect(parsed.posts).toEqual([
+      {
+        clip_id: 'clip-a',
+        platform: 'linkedin',
+        scheduled_date: '2027-01-12',
+        hook: 'Algorithmus-These',
+        body: 'Kurze Einordnung',
+        hashtags: '#KI',
+      },
+      {
+        clip_id: 'clip-b',
+        platform: 'instagram',
+        scheduled_date: '2027-01-14',
+        hook: 'Reel-Start',
+        body: 'Speichern!',
+        hashtags: '#Podcast',
+      },
+    ]);
+  });
+
+  it('schützt bei erneutem KI-Lauf geplante/veröffentlichte Posts und ausgefüllte Video-Prompts', async () => {
+    const updatedClips: Record<string, unknown>[] = [];
+    const removedIds: string[] = [];
+    const insertedPosts: Record<string, unknown>[] = [];
+
+    const mockRepo: Repo = {
+      ...supabaseRepo,
+      async update(_table, eq, patch) {
+        updatedClips.push({ eq, patch });
+        return {} as never;
+      },
+      async remove(_table, eq) {
+        removedIds.push(String(eq.id));
+      },
+      async insertMany(_table, rows) {
+        insertedPosts.push(...rows);
+      },
+    };
+    setRepo(mockRepo);
+    try {
+      const topic = { id: 't-33', publish_date: '2027-01-12' } as StudioTopic;
+      const clips = [
+        { id: 'c-1', video_prompt: 'Handgeschriebener Prompt bleibt!' },
+        { id: 'c-2', video_prompt: null },
+      ] as StudioClip[];
+      const existing = [
+        { id: 'p-draft', status: 'entwurf' },
+        { id: 'p-planned', status: 'geplant' },
+        { id: 'p-live', status: 'veroeffentlicht' },
+      ] as StudioSocialPost[];
+      const run = {
+        id: 'run-1',
+        status: 'fertig',
+        result: JSON.stringify({
+          video_prompts: [
+            { clip_nr: 1, prompt: 'KI wollte c-1 überschreiben' },
+            { clip_nr: 2, prompt: 'Neuer Prompt für c-2' },
+          ],
+          posts: [
+            { clip_nr: 2, plattform: 'youtube_shorts', tag_offset: 0, aufhaenger: 'Short-Titel', text: 'Beschreibung' },
+          ],
+        }),
+      } as StudioRun;
+
+      const summary = await applySocialRun(topic, run, clips, existing);
+      expect(summary).toEqual({ promptsSet: 1, promptsPreserved: 1, postsCreated: 1, postsPreserved: 2 });
+      expect(updatedClips).toEqual([{ eq: { id: 'c-2' }, patch: { video_prompt: 'Neuer Prompt für c-2' } }]);
+      expect(removedIds).toEqual(['p-draft']);
+      expect(insertedPosts).toHaveLength(1);
+      expect(insertedPosts[0]).toMatchObject({ topic_id: 't-33', clip_id: 'c-2', platform: 'youtube_shorts', status: 'entwurf' });
+    } finally {
+      setRepo(supabaseRepo);
+    }
+  });
+
+  it('bewertet 7-Tage-Abrufe gegen den Median und erkennt fällige Messungen', () => {
+    const archive = [{ views_first_7_days: 10 }, { views_first_7_days: 14 }, { views_first_7_days: 24 }, { views_first_7_days: null }];
+    const due = evaluateViews7d({ publish_date: '2027-01-12', views_first_7_days: null }, archive, '2027-01-19');
+    expect(due).toEqual({ median: 14, rating: null, dueReminder: true });
+
+    const notYet = evaluateViews7d({ publish_date: '2027-01-12', views_first_7_days: null }, archive, '2027-01-18');
+    expect(notYet.dueReminder).toBe(false);
+
+    const strong = evaluateViews7d({ publish_date: '2027-01-12', views_first_7_days: 22 }, archive, '2027-01-20');
+    expect(strong).toEqual({ median: 14, rating: 'pushen', dueReminder: false });
+  });
+
+  it('sortiert Kalender-Beiträge nach Datum, erkennt Überfälligkeit und formatiert Copy-Text', () => {
+    const list = [
+      { id: '1', scheduled_date: null, platform: 'linkedin' as const, status: 'entwurf' as const },
+      { id: '2', scheduled_date: '2027-01-14', platform: 'instagram' as const, status: 'geplant' as const },
+      { id: '3', scheduled_date: '2027-01-10', platform: 'youtube_shorts' as const, status: 'geplant' as const },
+    ];
+    expect(sortCalendarPosts(list).map(p => p.id)).toEqual(['3', '2', '1']);
+    expect(isPostOverdue(list[2], '2027-01-12')).toBe(true);
+    expect(isPostOverdue({ ...list[2], status: 'veroeffentlicht' }, '2027-01-12')).toBe(false);
+    expect(formatPostForCopy({ hook: 'These', body: 'Inhalt', hashtags: '#KI' })).toBe('These\n\nInhalt\n\n#KI');
+  });
+});

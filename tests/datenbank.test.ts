@@ -11,6 +11,7 @@ const migrationId = readFileSync('supabase/migrations/20261214120000_studio_appr
 const migrationStufe2 = readFileSync('supabase/migrations/20261214130000_studio_stufe2_ki_paket.sql', 'utf8');
 const migrationStufe3 = readFileSync('supabase/migrations/20261214140000_studio_stufe3_themenfinder.sql', 'utf8');
 const migrationStufe4 = readFileSync('supabase/migrations/20261214150000_studio_stufe4_nach_der_aufnahme.sql', 'utf8');
+const migrationStufe5 = readFileSync('supabase/migrations/20261214160000_studio_stufe5_social_media.sql', 'utf8');
 const importSql = readFileSync('supabase/seed/studio_import_redaktionsplan.sql', 'utf8');
 const db = new PGlite();
 
@@ -48,6 +49,8 @@ beforeAll(async () => {
   await db.exec(migrationStufe3);
   await db.exec(migrationStufe4);
   await db.exec(migrationStufe4);
+  await db.exec(migrationStufe5);
+  await db.exec(migrationStufe5); // muss wiederholbar sein
   await db.exec(`
     INSERT INTO admin_users VALUES ('p@x.de'), ('t@x.de');
     INSERT INTO studio_members (email, name) VALUES ('p@x.de', 'Patrick'), ('t@x.de', 'Tobias');
@@ -124,7 +127,7 @@ describe('Datenbank', () => {
 
   it('Stufe 2: Vorlagen und Einstellungen sind angelegt, Monatskosten werden summiert', async () => {
     const keys = (await als('p@x.de', 'SELECT key FROM studio_prompt_templates ORDER BY key')).rows.map(r => r.key);
-    expect(keys).toEqual(['clips', 'paket', 'shownotes', 'stimmprofil', 'themen']);
+    expect(keys).toEqual(['clips', 'paket', 'shownotes', 'social', 'stimmprofil', 'themen']);
     const s = (await als('p@x.de', 'SELECT monthly_limit_usd::float AS l FROM studio_ai_settings')).rows;
     expect(s).toEqual([{ l: 10 }]);
     await als('p@x.de', `INSERT INTO studio_runs (kind, mode, prompt, cost_usd) VALUES ('paket', 'server', 'x', 0.25), ('paket', 'server', 'y', 0.5)`);
@@ -143,5 +146,14 @@ describe('Datenbank', () => {
     for (const t of ['studio_transcript_segments', 'studio_clips']) {
       expect((await als('p@x.de', `SELECT id FROM ${t} ORDER BY id LIMIT 1`)).rows[0].id).toBeTruthy();
     }
+  });
+
+  it('Stufe 5: Social-Posts nur für Admins, Plattform/Status geprüft und im Backup lesbar', async () => {
+    await als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, scheduled_date, hook, body, status) VALUES ('${t33}', 'linkedin', '2027-01-12', 'These', 'Beitrag', 'geplant')`);
+    await expect(als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body) VALUES ('${t33}', 'myspace', 'x')`)).rejects.toThrow();
+    await expect(als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body, status) VALUES ('${t33}', 'instagram', 'x', 'ungueltig')`)).rejects.toThrow();
+    await expect(als('x@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body) VALUES ('${t33}', 'linkedin', 'x')`)).rejects.toThrow(/row-level security/);
+    expect((await als('x@x.de', 'SELECT * FROM studio_social_posts')).rows).toHaveLength(0);
+    expect((await als('p@x.de', 'SELECT id FROM studio_social_posts ORDER BY id LIMIT 1')).rows[0].id).toBeTruthy();
   });
 });

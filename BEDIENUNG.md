@@ -15,7 +15,7 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 - **Neues Thema:** In der Planung bekommt es automatisch die nächste freie Nummer.
 - **Themen suchen:** Die KI schlägt neue Themen vor, passend zu euren Abrufzahlen. Vorschläge landen unter
   „Themenideen“; nichts Bestehendes wird verändert.
-- **Mehr:** in alten Folgen suchen, Tabelle oder Sicherung herunterladen, Einstellungen.
+- **Mehr:** Social-Media-Kalender, in alten Folgen suchen, Tabelle oder Sicherung herunterladen, Einstellungen.
 
 ## Fahrplan einer Folge
 
@@ -25,7 +25,7 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 | 2. Vorbereitung | „Mit KI erstellen“: Gesprächsleitfaden und Zahlen mit Quelle. Jede Zahl prüfen und auf „Geprüft“ stellen. | Leitfaden da, alle Zahlen geprüft |
 | 3. Aufnahme | Text der Aufnahme hochladen (eine Datei pro Person), Sprecher bei Bedarf korrigieren. | Text gespeichert |
 | 4. Veröffentlichen | Shownotes und Kapitel, Clips vorschlagen lassen, gute Clips „Nehmen“. | Shownotes da und mindestens ein Clip genommen |
-| 5. Social Media | kommt mit der nächsten Stufe | – |
+| 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für YouTube Shorts, Instagram und LinkedIn planen; nach 7 Tagen Abrufe eintragen. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
 
 ## Die KI-Knöpfe
 

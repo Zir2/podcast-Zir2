@@ -29,6 +29,8 @@ export const BACKUP_TABLES = [
   // Stufe 4: Nach der Aufnahme
   'studio_transcript_segments',
   'studio_clips',
+  // Stufe 5: Social Media
+  'studio_social_posts',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];

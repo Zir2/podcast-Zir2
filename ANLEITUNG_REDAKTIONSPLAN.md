@@ -82,6 +82,22 @@ Ablauf im Studio: Thema öffnen → Schritt **Aufnahme** und **Veröffentlichen*
 
 Beides geht über den Server (OpenRouter) oder lokal per Prompt kopieren und Ergebnis einfügen.
 
+## Stufe 5: Social Media, Video-Prompts und Kalender (einmalig einrichten)
+
+1. **Migration:** `supabase/migrations/20261214160000_studio_stufe5_social_media.sql` im SQL-Editor ausführen
+   (legt `studio_social_posts` mit RLS `is_admin()` und die Vorlage „social“ an; mehrfach ausführbar).
+
+Ablauf im Studio: Thema öffnen → Schritt **Social Media** (und Übersicht unter `/admin/studio/kalender`)
+1. **Video-Prompts & Beiträge:** Ein Klick auf „Video-Prompts & Beiträge mit KI erstellen“ (Server oder lokal per
+   Kopieren & Einfügen) erzeugt aus den freigegebenen Clips für jeden Clip einen 9:16-Video-Prompt sowie zeitlich
+   gestaffelte Beiträge für YouTube Shorts, Instagram Reels und LinkedIn. Bereits ausgefüllte Video-Prompts sowie
+   geplante oder veröffentlichte Beiträge werden bei neuen Läufen nie überschrieben.
+2. **Social-Media-Kalender (`/admin/studio/kalender`):** Zeigt alle Beiträge über alle Folgen hinweg nach Termin
+   sortiert (inkl. Überfällig-Markierung, Kanal-Filter, 1-Klick-Kopieren und Direkt-Abhaken).
+3. **7-Tage-Abrufe:** Eine Woche nach Veröffentlichung die Abrufe der ersten 7 Tage aus Spotify for Creators direkt
+   in Schritt 5 eintragen. Die Seite vergleicht den Wert sofort mit dem Median der bisherigen Folgen und speist den
+   Themenfinder aus Stufe 3.
+
 ## Prüfen
 
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,

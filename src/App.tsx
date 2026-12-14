@@ -13,6 +13,7 @@ import StudioPage from './studio/StudioPage';
 import SettingsPage from './studio/SettingsPage';
 import ArchivePage from './studio/ArchivePage';
 import TopicFinderPage from './studio/TopicFinderPage';
+import SocialCalendarPage from './studio/SocialCalendarPage';
 import EpisodePage from './studio/EpisodePage';
 import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
 import AdminBackupPage from './pages/AdminBackupPage';
@@ -108,6 +109,14 @@ function App() {
           element={
             <ProtectedRoute>
               <TopicFinderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/kalender"
+          element={
+            <ProtectedRoute>
+              <SocialCalendarPage />
             </ProtectedRoute>
           }
         />

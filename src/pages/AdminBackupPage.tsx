@@ -24,6 +24,7 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_facts: 'Studio: Fakten',
   studio_transcript_segments: 'Studio: Transkript-Abschnitte',
   studio_clips: 'Studio: Clips',
+  studio_social_posts: 'Studio: Social-Media-Beiträge',
 };
 
 export default function AdminBackupPage() {

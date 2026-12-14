@@ -7,11 +7,13 @@ import { STATUS_LABELS, StudioApproval, StudioMember, StudioTopic, summarizeAppr
 import { AiSettings, loadFacts, loadPackage, loadSettings, monthCostUsd } from './ai';
 import { loadSegments } from './transcript';
 import { loadClips, PackageExtra } from './post';
+import { loadSocialPosts } from './social';
 import { useCurrentMemberId } from './useCurrentMember';
 import TopicEditor from './TopicEditor';
 import PreparationStep from './steps/PreparationStep';
 import RecordingStep from './steps/RecordingStep';
 import PublishStep from './steps/PublishStep';
+import SocialStep from './steps/SocialStep';
 import { errorText } from './steps/ui';
 import { firstOpenStep, STEPS, stepStates, type StepFacts, type StepKey, type StepState } from './steps/progress';
 
@@ -40,8 +42,11 @@ export default function EpisodePage() {
   const archive = useMemo(() => topics.filter(t => t.status === 'veroeffentlicht'), [topics]);
 
   const refreshFacts = useCallback(async () => {
-    const [p, f, s, c] = await Promise.all([loadPackage(topicId), loadFacts(topicId), loadSegments(topicId), loadClips(topicId)]);
+    const [p, f, s, c, sp] = await Promise.all([
+      loadPackage(topicId), loadFacts(topicId), loadSegments(topicId), loadClips(topicId), loadSocialPosts(topicId),
+    ]);
     const pkg = p as (typeof p & Partial<PackageExtra>) | null;
+    const approved = c.filter(x => x.status === 'freigegeben');
     setFacts({
       hasGuide: !!pkg?.guide?.trim(),
       facts: f.length,
@@ -49,7 +54,10 @@ export default function EpisodePage() {
       segments: s.length,
       hasShownotes: !!(pkg?.description?.trim() || pkg?.chapters?.trim()),
       clips: c.length,
-      clipsApproved: c.filter(x => x.status === 'freigegeben').length,
+      clipsApproved: approved.length,
+      clipsWithPrompt: approved.filter(x => !!x.video_prompt?.trim()).length,
+      socialPosts: sp.length,
+      socialScheduled: sp.filter(x => x.status === 'geplant' || x.status === 'veroeffentlicht').length,
     });
   }, [topicId]);
 
@@ -132,9 +140,15 @@ export default function EpisodePage() {
             <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
           )}
           {step === 'social' && (
-            <p className="rounded-2xl border border-dashed border-white/15 p-8 text-center text-slate-400">
-              Video-Prompts, Social-Media-Kalender und Abrufzahlen kommen mit der nächsten Stufe.
-            </p>
+            <SocialStep
+              topic={topic}
+              archive={archive}
+              settings={settings}
+              spent={spent}
+              onSpentChanged={refreshSpent}
+              onChanged={refreshFacts}
+              onTopicUpdated={t => setTopics(l => l.map(x => (x.id === t.id ? t : x)))}
+            />
           )}
         </>)}
       </main>
