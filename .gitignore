@@ -19,3 +19,6 @@ deploy/deploy.env
 # Persoenliche Editor-/Agent-Configs (enthalten lokale Pfade)
 .claude/settings.local.json
 .cursor/hooks.json
+
+# Lokale Python-Umgebung des Transkriptions-Skripts
+tools/transkription/.venv/

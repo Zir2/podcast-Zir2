@@ -65,6 +65,23 @@ Danach im Redaktionsplan:
 Die Suche läuft im Browser über die öffentlichen Tabellen `episodes` und `episode_transcriptions`; dafür ist
 keine Datenbankänderung nötig.
 
+## Stufe 4: Nach der Aufnahme (einmalig einrichten)
+
+1. **Migration:** `supabase/migrations/20261214150000_studio_stufe4_nach_der_aufnahme.sql`
+   (Transkript-Abschnitte, Clips, Shownotes-Felder, Vorlagen „shownotes“ und „clips“).
+2. **Lokale Spracherkennung:** siehe `tools/transkription/README.md`. Einzelspuren auf `Transkribieren.cmd`
+   ziehen; daneben entstehen `.srt`-Dateien. Die Audiodateien bleiben auf dem PC (entschieden am 14.12.2026).
+
+Ablauf im Studio: Thema öffnen → **Nach der Aufnahme**
+1. **Transkript:** pro Sprecher die SRT hochladen → Vorschau → „Zusammenführen und speichern“. Sprecher lassen
+   sich pro Zeile korrigieren. „Auf die Webseite übernehmen“ ersetzt das öffentliche Transkript der Folge.
+2. **Shownotes und Kapitel:** 3 Titel (max. 60 Zeichen), Beschreibung 120–180 Wörter, Kapitel ab 00:00, Tags.
+3. **Clips und Schnittplan:** 5–8 Clips mit Zeitmarken, Aufhänger, Überschrift, Zitat. Ob das Zitat wörtlich im
+   Transkript steht, prüft die Seite selbst. Clips freigeben oder verwerfen; freigegebene bleiben bei neuen
+   Läufen unangetastet.
+
+Beides geht über den Server (OpenRouter) oder lokal per Prompt kopieren und Ergebnis einfügen.
+
 ## Prüfen
 
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,

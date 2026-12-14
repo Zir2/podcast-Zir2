@@ -14,6 +14,7 @@ import PackagePage from './studio/PackagePage';
 import SettingsPage from './studio/SettingsPage';
 import ArchivePage from './studio/ArchivePage';
 import TopicFinderPage from './studio/TopicFinderPage';
+import PostProductionPage from './studio/PostProductionPage';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -105,6 +106,14 @@ function App() {
           element={
             <ProtectedRoute>
               <TopicFinderPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/aufnahme/:topicId"
+          element={
+            <ProtectedRoute>
+              <PostProductionPage />
             </ProtectedRoute>
           }
         />

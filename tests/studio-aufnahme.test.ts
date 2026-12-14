@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
+import {
+  fmtTime, mergeTracks, parseClock, parseSrt, quoteInTranscript, toTurns, transcriptForPrompt, transcriptForWebsite,
+} from '../src/studio/transcript';
+import { parseClips, parseShownotes } from '../src/studio/post';
+
+// Format wie die echten Spotify-SRT-Dateien (mehrzeilig, Leerzeichen am Zeilenende)
+const SPOTIFY = '1\n00:00:00,240 --> 00:00:01,760\nDu bist, ach so sind wir schon \nonline. \n\n2\n00:00:01,920 --> 00:00:06,400\nAch so, hey, hey. \nHey, willkommen zurück. \n\n';
+
+describe('Transkript', () => {
+  it('liest SRT mit mehrzeiligem Text, BOM, CRLF und WebVTT', () => {
+    const s = parseSrt('﻿' + SPOTIFY.replace(/\n/g, '\r\n'));
+    expect(s).toEqual([
+      { start_ms: 240, end_ms: 1760, speaker: null, text: 'Du bist, ach so sind wir schon online.' },
+      { start_ms: 1920, end_ms: 6400, speaker: null, text: 'Ach so, hey, hey. Hey, willkommen zurück.' },
+    ]);
+    const vtt = parseSrt('WEBVTT\n\n00:01:02.5 --> 00:01:04.000\n<v Tobias>Hallo</v>\n', 'Tobias');
+    expect(vtt).toEqual([{ start_ms: 62500, end_ms: 64000, speaker: 'Tobias', text: 'Hallo' }]);
+    expect(parseSrt('kein srt')).toEqual([]);
+  });
+
+  it('führt Einzelspuren zeitlich zusammen und fasst Redebeiträge zusammen', () => {
+    const p = parseSrt('1\n00:00:00,000 --> 00:00:02,000\nHey, hey, hey\n\n2\n00:00:05,000 --> 00:00:06,000\nGenau.\n', 'Patrick');
+    const t = parseSrt('1\n00:00:02,500 --> 00:00:04,000\nHallo Patrick\n\n2\n00:00:04,100 --> 00:00:04,900\nwie geht es?\n', 'Tobias');
+    const m = mergeTracks([p, t]);
+    expect(m.map(x => x.speaker)).toEqual(['Patrick', 'Tobias', 'Tobias', 'Patrick']);
+    expect(toTurns(m)).toHaveLength(3);
+    expect(transcriptForPrompt(m)).toBe('[00:00] Patrick: Hey, hey, hey\n[00:02] Tobias: Hallo Patrick wie geht es?\n[00:05] Patrick: Genau.');
+    expect(transcriptForWebsite(m)).toContain('Tobias: Hallo Patrick wie geht es?');
+    expect(transcriptForWebsite(parseSrt(SPOTIFY))).not.toContain(':  ');
+  });
+
+  it('Zeitformate', () => {
+    expect(fmtTime(3725004)).toBe('1:02:05');
+    expect(fmtTime(65000)).toBe('01:05');
+    expect(parseClock('12:34')).toBe(754000);
+    expect(parseClock('1:02:03')).toBe(3723000);
+    expect(parseClock(90)).toBe(90000);
+    expect(parseClock('abc')).toBeNull();
+  });
+
+  it('prüft Zitate wörtlich, Satzzeichen und Groß/klein egal', () => {
+    const s = parseSrt(SPOTIFY);
+    expect(quoteInTranscript('ach so, hey hey – hey willkommen zurück', s)).toBe(true);
+    expect(quoteInTranscript('Willkommen bei der Tagesschau', s)).toBe(false);
+  });
+});
+
+describe('Shownotes und Clips', () => {
+  it('liest Shownotes und sortiert Kapitel', () => {
+    const r = parseShownotes('```json\n{"titel":["A","B"],"beschreibung":"Text","kapitel":[{"zeit":"12:00","titel":"Mitte"},{"zeit":"00:00","titel":"Start"},{"zeit":"x","titel":"kaputt"}],"tags":["KI"," TikTok "]}\n```');
+    expect(r).toEqual({ titles: ['A', 'B'], description: 'Text', chapters: '00:00 Start\n12:00 Mitte', tags: 'KI, TikTok' });
+  });
+
+  it('liest Clips, prüft Zitat und verwirft unsinnige Zeiten', () => {
+    const segs = parseSrt(SPOTIFY);
+    const r = parseClips(JSON.stringify({
+      clips: [
+        { art: 'aktueller Moment', start: '00:01', ende: '00:06', aufhaenger: 'Live!', ueberschrift: 'Wir sind online', zitat: 'Hey, willkommen zurück.', warum: 'Einstieg', schluss: 'Ganze Folge' },
+        { art: 'x', start: '05:00', ende: '04:00', ueberschrift: 'Erfunden', zitat: 'Das hat niemand gesagt hier' },
+        {},
+      ],
+      schnittplan: '- 00:00 Intro',
+    }), segs);
+    expect(r.clips).toHaveLength(2);
+    expect(r.clips[0]).toMatchObject({ start_ms: 1000, end_ms: 6000, quote_verified: true });
+    expect(r.clips[1]).toMatchObject({ start_ms: 300000, end_ms: null, quote_verified: false });
+    expect(r.cutPlan).toBe('- 00:00 Intro');
+  });
+
+  it('Vorlagen nutzen nur bekannte Platzhalter', () => {
+    const sql = readFileSync('supabase/migrations/20261214150000_studio_stufe4_nach_der_aufnahme.sql', 'utf8');
+    const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
+    for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil']).toContain(k);
+  });
+});

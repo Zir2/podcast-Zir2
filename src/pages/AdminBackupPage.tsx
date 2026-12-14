@@ -22,6 +22,8 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_runs: 'Studio: KI-Aufträge',
   studio_packages: 'Studio: Folgen-Pakete',
   studio_facts: 'Studio: Fakten',
+  studio_transcript_segments: 'Studio: Transkript-Abschnitte',
+  studio_clips: 'Studio: Clips',
 };
 
 export default function AdminBackupPage() {

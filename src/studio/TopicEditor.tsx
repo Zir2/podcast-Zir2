@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Loader2, Package, Save, Trash2, X } from 'lucide-react';
+import { Check, ClipboardCopy, Loader2, Mic, Package, Save, Trash2, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   ApprovalColor,
@@ -177,7 +177,7 @@ export default function TopicEditor(props: Props) {
 
   return (
     <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 md:p-6" data-testid="topic-editor">
-      <div className="flex items-start justify-between gap-4 mb-5">
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
         <h2 className="text-xl font-semibold text-white">{topic ? 'Thema bearbeiten' : 'Neues Thema'}</h2>
         <button onClick={copyPrompt} type="button" title="Prompt für NotebookLM in die Zwischenablage kopieren"
           className="ml-auto inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/5">
@@ -188,6 +188,12 @@ export default function TopicEditor(props: Props) {
           <Link to={`/admin/studio/paket/${topic.id}`}
             className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-cyan-400">
             <Package className="h-4 w-4" /> Folgen-Paket
+          </Link>
+        )}
+        {topic && (
+          <Link to={`/admin/studio/aufnahme/${topic.id}`}
+            className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/5">
+            <Mic className="h-4 w-4" /> Nach der Aufnahme
           </Link>
         )}
         <button onClick={props.onClose} className="text-slate-400 hover:text-white" aria-label="Schließen">
