@@ -1,20 +1,25 @@
 import { repo } from './repo';
-import { loadTemplates, renderTemplate, type RunMode, type StudioRun } from './ai';
+import { loadSettings, loadTemplates, renderTemplate, type AiSettings, type RunMode, type StudioRun } from './ai';
 import type { StudioClip } from './post';
 import { fmtTime } from './transcript';
 import type { StudioTopic } from './types';
 
-/** Unterstützte Social-Media-Kanäle in Stufe 5. */
-export type SocialPlatform = 'youtube_shorts' | 'instagram' | 'linkedin';
+/** Unterstützte Social-Media-Kanäle; welche aktiv sind, steht in studio_ai_settings.active_platforms. */
+export type SocialPlatform = 'tiktok' | 'instagram' | 'facebook' | 'youtube_shorts' | 'linkedin';
 
 /** Veröffentlichungsstatus eines einzelnen Social-Media-Beitrags. */
 export type SocialStatus = 'entwurf' | 'geplant' | 'veroeffentlicht';
 
 export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
-  youtube_shorts: 'YouTube Shorts',
+  tiktok: 'TikTok',
   instagram: 'Instagram Reels',
+  facebook: 'Facebook',
+  youtube_shorts: 'YouTube Shorts',
   linkedin: 'LinkedIn',
 };
+
+export const ALL_PLATFORMS = Object.keys(PLATFORM_LABELS) as SocialPlatform[];
+export const DEFAULT_PLATFORMS: SocialPlatform[] = ['tiktok', 'instagram', 'facebook'];
 
 export const SOCIAL_STATUS_LABELS: Record<SocialStatus, string> = {
   entwurf: 'Entwurf',
@@ -32,6 +37,9 @@ export interface StudioSocialPost {
   body: string;
   hashtags: string | null;
   status: SocialStatus;
+  /** Abrufe des Beitrags, von Hand eingetragen */
+  views: number | null;
+  published_url: string | null;
   run_id: string | null;
   created_at: string;
   updated_at: string;
@@ -39,7 +47,7 @@ export interface StudioSocialPost {
 
 export interface ParsedSocialResult {
   videoPrompts: { clipId: string; prompt: string }[];
-  posts: Omit<StudioSocialPost, 'id' | 'topic_id' | 'status' | 'run_id' | 'created_at' | 'updated_at'>[];
+  posts: Omit<StudioSocialPost, 'id' | 'topic_id' | 'status' | 'run_id' | 'created_at' | 'updated_at' | 'views' | 'published_url'>[];
 }
 
 export interface Views7dEvaluation {
@@ -71,6 +79,8 @@ export function normalizePlatform(raw: unknown): SocialPlatform | null {
   if (key === 'youtube_shorts' || key === 'youtube' || key === 'shorts' || key === 'yt_shorts') return 'youtube_shorts';
   if (key === 'instagram' || key === 'instagram_reels' || key === 'reels' || key === 'insta') return 'instagram';
   if (key === 'linkedin') return 'linkedin';
+  if (key === 'tiktok' || key === 'tik_tok') return 'tiktok';
+  if (key === 'facebook' || key === 'fb' || key === 'facebook_reels') return 'facebook';
   return null;
 }
 
@@ -242,7 +252,7 @@ export async function createSocialPost(
 
 export async function updateSocialPost(
   id: string,
-  patch: Partial<Pick<StudioSocialPost, 'platform' | 'scheduled_date' | 'hook' | 'body' | 'hashtags' | 'status' | 'clip_id'>>,
+  patch: Partial<Pick<StudioSocialPost, 'platform' | 'scheduled_date' | 'hook' | 'body' | 'hashtags' | 'status' | 'clip_id' | 'views' | 'published_url'>>,
 ): Promise<StudioSocialPost> {
   const clean: Record<string, unknown> = { updated_at: new Date().toISOString() };
   if ('platform' in patch && patch.platform) clean.platform = patch.platform;
@@ -252,6 +262,17 @@ export async function updateSocialPost(
   if ('hashtags' in patch) clean.hashtags = patch.hashtags?.trim() || null;
   if ('status' in patch && patch.status) clean.status = patch.status;
   if ('clip_id' in patch) clean.clip_id = patch.clip_id ?? null;
+  if ('views' in patch) {
+    if (patch.views !== null && patch.views !== undefined && (!Number.isInteger(patch.views) || patch.views < 0)) {
+      throw new Error('Abrufe bitte als ganze Zahl ab 0 eintragen.');
+    }
+    clean.views = patch.views ?? null;
+  }
+  if ('published_url' in patch) {
+    const url = patch.published_url?.trim() || null;
+    if (url && !/^https?:\/\//i.test(url)) throw new Error('Der Link muss mit http:// oder https:// beginnen.');
+    clean.published_url = url;
+  }
   return repo.update<StudioSocialPost>('studio_social_posts', { id }, clean);
 }
 
@@ -277,6 +298,7 @@ export async function createSocialRun(
     veroeffentlichung: topic.publish_date ? topic.publish_date.split('-').reverse().join('.') : 'noch ohne festes Datum',
     beschreibung: description?.trim() || topic.summary?.trim() || '–',
     clips: clipsForSocialPrompt(approvedClips),
+    kanaele: activePlatformsText(await loadSettings()),
     stimmprofil: voice.trim() || '–',
   };
   return repo.insert<StudioRun>('studio_runs', {
@@ -333,4 +355,15 @@ export async function applySocialRun(
   }
 
   return { promptsSet, promptsPreserved, postsCreated: parsed.posts.length, postsPreserved };
+}
+
+/** Aktive Kanäle aus den Einstellungen; fehlt die Einstellung, gelten die Kanäle aus dem Plan. */
+export function activePlatforms(settings: Pick<AiSettings, 'active_platforms'> | null): SocialPlatform[] {
+  const list = (settings?.active_platforms ?? []).filter((p): p is SocialPlatform => p in PLATFORM_LABELS);
+  return list.length ? list : DEFAULT_PLATFORMS;
+}
+
+/** Für den Platzhalter {{kanaele}}: Kennungen, die die KI im JSON verwenden soll. */
+export function activePlatformsText(settings: Pick<AiSettings, 'active_platforms'> | null): string {
+  return activePlatforms(settings).map(p => `${p} (${PLATFORM_LABELS[p]})`).join(', ');
 }

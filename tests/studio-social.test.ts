@@ -27,7 +27,9 @@ describe('Social Media (Stufe 5)', () => {
     expect(normalizePlatform('YouTube Shorts')).toBe('youtube_shorts');
     expect(normalizePlatform('Instagram Reels')).toBe('instagram');
     expect(normalizePlatform('linkedin')).toBe('linkedin');
-    expect(normalizePlatform('TikTok')).toBeNull();
+    expect(normalizePlatform('TikTok')).toBe('tiktok');
+    expect(normalizePlatform('FB')).toBe('facebook');
+    expect(normalizePlatform('MySpace')).toBeNull();
   });
 
   it('liest KI-Antworten aus Markdown-Blöcken, mappt clip_nr und staffelt Termine', () => {
@@ -141,5 +143,14 @@ describe('Social Media (Stufe 5)', () => {
     expect(isPostOverdue(list[2], '2027-01-12')).toBe(true);
     expect(isPostOverdue({ ...list[2], status: 'veroeffentlicht' }, '2027-01-12')).toBe(false);
     expect(formatPostForCopy({ hook: 'These', body: 'Inhalt', hashtags: '#KI' })).toBe('These\n\nInhalt\n\n#KI');
+  });
+});
+
+import { activePlatforms, activePlatformsText } from '../src/studio/social';
+describe('Aktive Kanäle', () => {
+  it('nimmt die Einstellung, sonst die Kanäle aus dem Plan', () => {
+    expect(activePlatforms(null)).toEqual(['tiktok', 'instagram', 'facebook']);
+    expect(activePlatforms({ active_platforms: ['linkedin', 'quatsch'] })).toEqual(['linkedin']);
+    expect(activePlatformsText({ active_platforms: ['tiktok'] })).toBe('tiktok (TikTok)');
   });
 });

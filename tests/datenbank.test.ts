@@ -12,6 +12,7 @@ const migrationStufe2 = readFileSync('supabase/migrations/20261214130000_studio_
 const migrationStufe3 = readFileSync('supabase/migrations/20261214140000_studio_stufe3_themenfinder.sql', 'utf8');
 const migrationStufe4 = readFileSync('supabase/migrations/20261214150000_studio_stufe4_nach_der_aufnahme.sql', 'utf8');
 const migrationStufe5 = readFileSync('supabase/migrations/20261214160000_studio_stufe5_social_media.sql', 'utf8');
+const migrationErgaenzungen = readFileSync('supabase/migrations/20261214170000_studio_ergaenzungen.sql', 'utf8');
 const importSql = readFileSync('supabase/seed/studio_import_redaktionsplan.sql', 'utf8');
 const db = new PGlite();
 
@@ -51,6 +52,8 @@ beforeAll(async () => {
   await db.exec(migrationStufe4);
   await db.exec(migrationStufe5);
   await db.exec(migrationStufe5); // muss wiederholbar sein
+  await db.exec(migrationErgaenzungen);
+  await db.exec(migrationErgaenzungen); // muss wiederholbar sein
   await db.exec(`
     INSERT INTO admin_users VALUES ('p@x.de'), ('t@x.de');
     INSERT INTO studio_members (email, name) VALUES ('p@x.de', 'Patrick'), ('t@x.de', 'Tobias');
@@ -155,5 +158,25 @@ describe('Datenbank', () => {
     await expect(als('x@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body) VALUES ('${t33}', 'linkedin', 'x')`)).rejects.toThrow(/row-level security/);
     expect((await als('x@x.de', 'SELECT * FROM studio_social_posts')).rows).toHaveLength(0);
     expect((await als('p@x.de', 'SELECT id FROM studio_social_posts ORDER BY id LIMIT 1')).rows[0].id).toBeTruthy();
+  });
+
+  it('Ergänzungen: neue Kanäle, Abrufe pro Beitrag, Tageswerte, Gäste, Gastauftritte nur für Admins', async () => {
+    await als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body, views) VALUES ('${t33}', 'tiktok', 'x', 120), ('${t33}', 'facebook', 'y', 0)`);
+    await expect(als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body) VALUES ('${t33}', 'myspace', 'x')`)).rejects.toThrow();
+    await expect(als('p@x.de', `INSERT INTO studio_social_posts (topic_id, platform, body, views) VALUES ('${t33}', 'tiktok', 'x', -1)`)).rejects.toThrow();
+    const s = (await als('p@x.de', 'SELECT active_platforms, notify_email FROM studio_ai_settings')).rows[0];
+    expect(s).toEqual({ active_platforms: ['tiktok', 'instagram', 'facebook'], notify_email: false });
+    await als('p@x.de', `INSERT INTO studio_stats_daily (day, plays, suspicious) VALUES ('2026-12-04', 73, true)`);
+    await expect(als('p@x.de', `INSERT INTO studio_stats_daily (day, plays) VALUES ('2026-12-04', 1)`)).rejects.toThrow();
+    await als('p@x.de', `INSERT INTO studio_guests (topic_id, name, consent_status) VALUES ('${t33}', 'Dr. Gast', 'angefragt')`);
+    await expect(als('p@x.de', `INSERT INTO studio_guests (name, consent_status) VALUES ('X', 'vielleicht')`)).rejects.toThrow();
+    await als('p@x.de', `INSERT INTO studio_appearances (show_name, status) VALUES ('Anderer Podcast', 'angefragt')`);
+    await expect(als('p@x.de', `INSERT INTO studio_appearances (show_name, link) VALUES ('X', 'javascript:x')`)).rejects.toThrow();
+    for (const t of ['studio_stats_daily', 'studio_guests', 'studio_appearances']) {
+      expect((await als('x@x.de', `SELECT * FROM ${t}`)).rows, t).toHaveLength(0);
+      expect((await als('p@x.de', `SELECT id FROM ${t} ORDER BY id LIMIT 1`)).rows[0].id, t).toBeTruthy();
+    }
+    const tpl = (await als('p@x.de', "SELECT user_prompt FROM studio_prompt_templates WHERE key = 'social'")).rows[0].user_prompt;
+    expect(tpl).toContain('{{kanaele}}');
   });
 });

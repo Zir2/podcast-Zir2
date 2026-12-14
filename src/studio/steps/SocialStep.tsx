@@ -4,6 +4,7 @@ import { AlertTriangle, Calendar, Check, Copy, Plus, Save, Trash2 } from 'lucide
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { loadClips, PackageExtra, StudioClip } from '../post';
 import RunControls from '../RunControls';
+import PostResult from './PostResult';
 import {
   addDaysIso,
   applySocialRun,
@@ -22,6 +23,7 @@ import {
   sortCalendarPosts,
   StudioSocialPost,
   updateSocialPost,
+  activePlatforms,
 } from '../social';
 import { updateTopic } from '../studioService';
 import { fmtTime } from '../transcript';
@@ -149,7 +151,7 @@ export default function SocialStep({
     const offsets = [0, 2, 5];
     const scheduled = addDaysIso(topic.publish_date, offsets[posts.length % offsets.length]);
     const created = await createSocialPost(topic.id, {
-      platform: 'linkedin',
+      platform: activePlatforms(settings)[posts.length % activePlatforms(settings).length],
       scheduled_date: scheduled,
       clip_id: approvedClips[0]?.id ?? null,
       hook: '',
@@ -415,6 +417,11 @@ export default function SocialStep({
                       </button>
                     </div>
                   </div>
+
+                  {p.status === 'veroeffentlicht' && (
+                    <PostResult post={p} onError={setError}
+                      onSaved={saved => setPosts(list => list.map(x => (x.id === saved.id ? saved : x)))} />
+                  )}
 
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>

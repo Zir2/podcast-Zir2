@@ -122,6 +122,7 @@ export default function StudioPage() {
               <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border border-white/15 bg-slate-900 shadow-xl">
                 <Link to="/admin/studio/kalender" className={menuItem}>Social-Media-Kalender</Link>
                 <Link to="/admin/studio/archiv" className={menuItem}>In alten Folgen suchen</Link>
+                <Link to="/admin/studio/bericht" className={menuItem}>Zahlen und Monatsbericht</Link>
                 <button onClick={() => handleExport('csv')} className={menuItem}>Als Tabelle herunterladen (CSV)</button>
                 <button onClick={() => handleExport('json')} className={menuItem}>Sicherung herunterladen</button>
                 <Link to="/admin/studio/einstellungen" className={menuItem}>Einstellungen</Link>

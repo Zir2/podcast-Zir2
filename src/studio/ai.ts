@@ -14,6 +14,10 @@ export interface AiSettings {
   model: string;
   monthly_limit_usd: number;
   web_search: boolean;
+  /** Aktive Social-Media-Kanäle (Ergänzungen) */
+  active_platforms?: string[];
+  /** E-Mail an den anderen bei Gelb/Rot und fertigem Paket */
+  notify_email?: boolean;
   updated_at: string;
 }
 
@@ -162,7 +166,7 @@ export function localPromptText(systemPrompt: string, prompt: string): string {
 
 export const loadSettings = () => repo.get<AiSettings>('studio_ai_settings', { id: 1 });
 
-export async function saveSettings(patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search'>>) {
+export async function saveSettings(patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search' | 'active_platforms' | 'notify_email'>>) {
   const email = await repo.userEmail();
   return repo.update<AiSettings>('studio_ai_settings', { id: 1 }, {
     ...patch, updated_at: new Date().toISOString(), updated_by_email: email,

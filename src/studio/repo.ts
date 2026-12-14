@@ -14,6 +14,7 @@ export interface Repo {
   insertMany(table: string, rows: Record<string, unknown>[]): Promise<void>;
   update<T>(table: string, eq: Filter, patch: Record<string, unknown>): Promise<T>;
   upsert<T>(table: string, row: Record<string, unknown>, onConflict: string): Promise<T>;
+  upsertMany(table: string, rows: Record<string, unknown>[], onConflict: string): Promise<void>;
   remove(table: string, eq: Filter): Promise<void>;
   rpc<T>(fn: string): Promise<T>;
   /** Ruft eine Edge Function auf; null = in dieser Umgebung nicht verfügbar */
@@ -73,6 +74,11 @@ export const supabaseRepo: Repo = {
     const { data, error } = await supabase.from(table).upsert(row, { onConflict }).select('*').single();
     if (error) throw error;
     return data as T;
+  },
+  async upsertMany(table: string, rows: Record<string, unknown>[], onConflict: string) {
+    if (rows.length === 0) return;
+    const { error } = await supabase.from(table).upsert(rows, { onConflict });
+    if (error) throw error;
   },
   async remove(table: string, eq: Filter) {
     const { error } = await applyEq(supabase.from(table).delete(), eq);

@@ -15,6 +15,7 @@ import ArchivePage from './studio/ArchivePage';
 import TopicFinderPage from './studio/TopicFinderPage';
 import SocialCalendarPage from './studio/SocialCalendarPage';
 import EpisodePage from './studio/EpisodePage';
+import ReportPage from './studio/ReportPage';
 import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -75,6 +76,14 @@ function App() {
           element={
             <ProtectedRoute>
               <StudioPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/studio/bericht"
+          element={
+            <ProtectedRoute>
+              <ReportPage />
             </ProtectedRoute>
           }
         />

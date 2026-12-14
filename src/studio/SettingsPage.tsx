@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import { AiSettings, loadSettings, loadTemplates, monthCostUsd, PromptTemplate, saveSettings, saveTemplate } from './ai';
+import { activePlatforms, ALL_PLATFORMS, PLATFORM_LABELS, type SocialPlatform } from './social';
 
 const input = 'w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400';
 const btn = 'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
@@ -59,6 +60,8 @@ export default function SettingsPage() {
   const [model, setModel] = useState('');
   const [limit, setLimit] = useState('10');
   const [web, setWeb] = useState(false);
+  const [platforms, setPlatforms] = useState<SocialPlatform[]>([]);
+  const [notify, setNotify] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -70,7 +73,8 @@ export default function SettingsPage() {
         setSettings(s);
         setTemplates(t);
         setSpent(c);
-        if (s) { setModel(s.model); setLimit(String(s.monthly_limit_usd)); setWeb(s.web_search); }
+        if (s) { setModel(s.model); setLimit(String(s.monthly_limit_usd)); setWeb(s.web_search); setNotify(!!s.notify_email); }
+        setPlatforms(activePlatforms(s));
       } catch (e) {
         setMsg(errorText(e));
       } finally {
@@ -84,7 +88,8 @@ export default function SettingsPage() {
     if (!Number.isFinite(l) || l < 0) { setMsg('Bitte ein gültiges Limit eingeben (0 schaltet den Server-Modus aus).'); return; }
     setBusy(true); setMsg(null);
     try {
-      const s = await saveSettings({ model: model.trim(), monthly_limit_usd: l, web_search: web });
+      if (platforms.length === 0) { setMsg('Bitte mindestens einen Social-Media-Kanal ankreuzen.'); return; }
+      const s = await saveSettings({ model: model.trim(), monthly_limit_usd: l, web_search: web, active_platforms: platforms, notify_email: notify });
       setSettings(s);
       setMsg('Einstellungen gespeichert.');
     } catch (e) {
@@ -127,6 +132,23 @@ export default function SettingsPage() {
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={web} onChange={e => setWeb(e.target.checked)} />
             Websuche einschalten (bessere Quellen, kostet pro Anfrage etwas extra)
+          </label>
+          <div>
+            <p className={label}>Social-Media-Kanäle</p>
+            <div className="flex flex-wrap gap-3">
+              {ALL_PLATFORMS.map(p => (
+                <label key={p} className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={platforms.includes(p)}
+                    onChange={e => setPlatforms(l => (e.target.checked ? [...l, p] : l.filter(x => x !== p)))} />
+                  {PLATFORM_LABELS[p]}
+                </label>
+              ))}
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />
+            E-Mail an den anderen, wenn jemand ein Thema auf Gelb oder Rot setzt oder ein Leitfaden fertig ist
+            <span className="text-xs text-slate-500">(braucht die Serverfunktion studio-notify)</span>
           </label>
           <p className="text-sm text-slate-300">
             Verbraucht in diesem Monat: <strong>{spent.toFixed(2)} USD</strong> von {Number(settings?.monthly_limit_usd ?? 0).toFixed(2)} USD
