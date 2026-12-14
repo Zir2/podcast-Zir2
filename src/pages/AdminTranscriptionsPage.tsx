@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Save, Loader2 } from 'lucide-react';
+import { Save, Loader2, Download } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { getAllEpisodes, saveTranscription, getEpisodeByNumber } from '../lib/episodesService';
@@ -71,6 +71,28 @@ export default function AdminTranscriptionsPage() {
     } finally {
       setSaving(false);
     }
+  };
+
+  // Lädt den Text aus dem Textfeld als .txt-Datei in den Download-Ordner des Browsers
+  const handleDownload = () => {
+    const episode = episodes.find(e => e.id === selectedEpisode);
+    if (!episode || !transcriptionText.trim()) return;
+    const slug = episode.title
+      .toLowerCase()
+      .normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/ß/g, 'ss')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60);
+    const filename = `folge-${String(episode.episode).padStart(2, '0')}${slug ? `-${slug}` : ''}.txt`;
+    // BOM, damit Umlaute auch im Windows-Editor korrekt angezeigt werden
+    const blob = new Blob(['\uFEFF' + transcriptionText.replace(/\r?\n/g, '\r\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   if (loading) {
@@ -146,6 +168,7 @@ export default function AdminTranscriptionsPage() {
                 </div>
               )}
 
+              <div className="flex flex-wrap gap-3">
               <button
                 onClick={handleSave}
                 disabled={saving}
@@ -163,6 +186,16 @@ export default function AdminTranscriptionsPage() {
                   </>
                 )}
               </button>
+              <button
+                onClick={handleDownload}
+                disabled={!transcriptionText.trim()}
+                title="Speichert den Text als .txt-Datei in deinem Download-Ordner"
+                className="flex items-center gap-2 px-6 py-3 rounded-lg border border-cyan-500/50 text-cyan-300 font-medium hover:bg-cyan-500/10 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Download className="h-5 w-5" />
+                Als Datei herunterladen
+              </button>
+              </div>
             </>
           )}
         </div>
