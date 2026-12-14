@@ -1,6 +1,7 @@
 import { repo } from './repo';
 import { buildNotebookPrompt } from './prompt';
 import type { StudioTopic } from './types';
+import { notify } from './notify';
 
 // --- Typen ------------------------------------------------------------------
 
@@ -244,6 +245,7 @@ export async function applyPackageRun(topic: StudioTopic, archive: StudioTopic[]
     updated_at: new Date().toISOString(),
   }, 'topic_id');
   await repo.insertMany('studio_facts', parsed.facts.map(f => ({ ...f, topic_id: topic.id, run_id: run.id })));
+  notify('paket', topic.id);
   return { pkg, factCount: parsed.facts.length };
 }
 

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase';
+import { notify } from './notify';
 import {
   ApprovalColor,
   HistoryEntry,
@@ -106,6 +107,7 @@ export async function setApproval(
     .select('*')
     .single();
   if (error) throw error;
+  if (color !== 'gruen') notify('freigabe', topicId);
   return data as StudioApproval;
 }
 
