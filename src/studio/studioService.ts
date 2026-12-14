@@ -7,6 +7,7 @@ import {
   StudioTopic,
   TopicDraft,
 } from './types';
+import { DEMO_MODE, demoService, demoWho } from './demo';
 
 const PAGE_SIZE = 1000;
 
@@ -37,6 +38,7 @@ export async function loadStudio(): Promise<{
   members: StudioMember[];
   approvals: StudioApproval[];
 }> {
+  if (DEMO_MODE) return demoService.loadStudio();
   const [topics, members, approvals] = await Promise.all([
     fetchAllRows<StudioTopic>('studio_topics'),
     fetchAllRows<StudioMember>('studio_members', 'id, email, name', 'name'),
@@ -59,6 +61,7 @@ function clean(draft: TopicDraft): TopicDraft {
 }
 
 export async function createTopic(draft: TopicDraft): Promise<StudioTopic> {
+  if (DEMO_MODE) return demoService.createTopic(clean(draft), demoWho());
   const { data, error } = await supabase
     .from('studio_topics')
     .insert({ ...clean(draft), source: 'team' })
@@ -69,6 +72,7 @@ export async function createTopic(draft: TopicDraft): Promise<StudioTopic> {
 }
 
 export async function updateTopic(id: string, draft: TopicDraft): Promise<StudioTopic> {
+  if (DEMO_MODE) return demoService.updateTopic(id, clean(draft), demoWho());
   const { data, error } = await supabase
     .from('studio_topics')
     .update(clean(draft))
@@ -80,6 +84,7 @@ export async function updateTopic(id: string, draft: TopicDraft): Promise<Studio
 }
 
 export async function deleteTopic(id: string): Promise<void> {
+  if (DEMO_MODE) return demoService.deleteTopic(id, demoWho());
   const { error } = await supabase.from('studio_topics').delete().eq('id', id);
   if (error) throw error;
 }
@@ -91,6 +96,7 @@ export async function setApproval(
   color: ApprovalColor,
   comment: string,
 ): Promise<StudioApproval> {
+  if (DEMO_MODE) return demoService.setApproval(topicId, memberId, color, comment, demoWho());
   const { data, error } = await supabase
     .from('studio_approvals')
     .upsert(
@@ -110,6 +116,7 @@ export async function setApproval(
 }
 
 export async function clearApproval(topicId: string, memberId: string): Promise<void> {
+  if (DEMO_MODE) return demoService.clearApproval(topicId, memberId, demoWho());
   const { error } = await supabase
     .from('studio_approvals')
     .delete()
@@ -119,6 +126,7 @@ export async function clearApproval(topicId: string, memberId: string): Promise<
 }
 
 export async function loadHistory(topicId: string): Promise<HistoryEntry[]> {
+  if (DEMO_MODE) return demoService.loadHistory(topicId);
   const { data, error } = await supabase
     .from('studio_topic_history')
     .select('*')
@@ -131,6 +139,7 @@ export async function loadHistory(topicId: string): Promise<HistoryEntry[]> {
 
 /** Vollständige Sicherung aller Studio-Tabellen. */
 export async function exportAll(): Promise<Record<string, unknown>> {
+  if (DEMO_MODE) return demoService.exportAll();
   const tables: [string, string][] = [
     ['studio_members', 'created_at'],
     ['studio_topics', 'created_at'],

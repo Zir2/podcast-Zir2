@@ -15,6 +15,11 @@ export const BACKUP_TABLES = [
   'analytics_sessions',
   'analytics_page_views',
   'analytics_events',
+  // Redaktionsplan (src/studio): Mitglieder und Themen vor Freigaben und Verlauf
+  'studio_members',
+  'studio_topics',
+  'studio_approvals',
+  'studio_topic_history',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];

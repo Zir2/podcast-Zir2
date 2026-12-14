@@ -15,6 +15,10 @@ Die bestehende Webseite ändert sich für Besucher nicht.
 1. **Datenbank:** Im Supabase-Dashboard unter *SQL Editor → New query* nacheinander ausführen:
    - `supabase/migrations/20261213120000_create_studio_redaktionsplan.sql` (legt die Tabellen an;
      kann gefahrlos mehrfach ausgeführt werden, ändert keine bestehenden Tabellen)
+   - `supabase/migrations/20261214120000_studio_approvals_id.sql` (id-Spalte für das Backup)
+
+   **Wichtig:** Erst die Migrationen ausführen, dann deployen. Das Backup unter
+   `/admin/backup` liest die Studio-Tabellen mit und bricht ab, solange sie fehlen.
    - `supabase/seed/studio_members.example.sql` mit euren echten Login-E-Mails
    - `supabase/seed/studio_import_redaktionsplan.sql` (bisheriger Redaktionsplan, 53 Einträge)
 2. **Hosting:** Nichts zu tun. Der Docker-Build auf Coolify ruft `scripts/prerender.ts`
@@ -30,6 +34,8 @@ Fehlt Schritt 1, zeigt nur der Redaktionsplan eine Fehlermeldung; der Rest der S
 - `npm test` – 15 automatische Tests (Freigabe-Logik, Ansichten, CSV-Export, Prerender,
   Datenbank-Regeln gegen echtes Postgres im Speicher)
 - `npm run dev` – lokal starten, dann `http://localhost:5173/admin/studio`
+- Ohne Login und ohne Datenbank ansehen: `VITE_STUDIO_DEMO=1` in die lokale `.env`, dann
+  `npm run dev` (Demo-Modus mit Beispieldaten, Änderungen nur im Browser)
 - `docker compose up --build` – produktionsnah auf `http://localhost:8080`, dann z. B.
   `/episode/1` aufrufen: muss 200 liefern, ohne Umleitung auf `/episode/1/`
 

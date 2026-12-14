@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'fs';
 
 const migration = readFileSync('supabase/migrations/20261213120000_create_studio_redaktionsplan.sql', 'utf8');
+const migrationId = readFileSync('supabase/migrations/20261214120000_studio_approvals_id.sql', 'utf8');
 const importSql = readFileSync('supabase/seed/studio_import_redaktionsplan.sql', 'utf8');
 const db = new PGlite();
 
@@ -36,6 +37,8 @@ beforeAll(async () => {
   `);
   await db.exec(migration);
   await db.exec(migration); // muss wiederholbar sein
+  await db.exec(migrationId);
+  await db.exec(migrationId); // muss wiederholbar sein
   await db.exec(`
     INSERT INTO admin_users VALUES ('p@x.de'), ('t@x.de');
     INSERT INTO studio_members (email, name) VALUES ('p@x.de', 'Patrick'), ('t@x.de', 'Tobias');
@@ -84,5 +87,13 @@ describe('Datenbank', () => {
     expect(h.rows).toContainEqual({ action: 'freigabe', field: 'Tobias', new_value: 'gelb: schärfen', changed_by_email: 't@x.de' });
     await expect(als('p@x.de', `INSERT INTO studio_topic_history (topic_id, action) VALUES ('${t33}', 'geaendert')`))
       .rejects.toThrow(/row-level security/);
+  });
+
+  it('liefert jede Tabelle für das Backup mit id-Spalte (Admin darf lesen)', async () => {
+    for (const t of ['studio_members', 'studio_topics', 'studio_approvals', 'studio_topic_history']) {
+      const r = await als('p@x.de', `SELECT id FROM ${t} ORDER BY id LIMIT 1`);
+      expect(r.rows.length, t).toBeGreaterThan(0);
+      expect(r.rows[0].id, t).toBeTruthy();
+    }
   });
 });

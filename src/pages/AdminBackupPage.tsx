@@ -13,6 +13,10 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   analytics_sessions: 'Analytics: Sitzungen',
   analytics_page_views: 'Analytics: Seitenaufrufe',
   analytics_events: 'Analytics: Ereignisse',
+  studio_members: 'Redaktionsplan: Mitglieder',
+  studio_topics: 'Redaktionsplan: Themen',
+  studio_approvals: 'Redaktionsplan: Freigaben',
+  studio_topic_history: 'Redaktionsplan: Verlauf',
 };
 
 export default function AdminBackupPage() {

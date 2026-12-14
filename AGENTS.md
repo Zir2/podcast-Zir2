@@ -53,7 +53,7 @@ gewählt, weil Coolify das voreinstellt.
 
 ### Neue Routen brauchen keine Server-Config
 
-nginx liefert per `try_files $uri $uri/ /index.html` für jede unbekannte URL
+nginx liefert per `try_files $uri $uri/index.html /index.html` für jede unbekannte URL
 die App aus, das Routing passiert im Browser. Folge: Der Server gibt nie einen
 echten 404 zurück, auch nicht für Unsinn-URLs.
 
@@ -83,6 +83,15 @@ In nginx muss es `try_files $uri $uri/index.html /index.html` bleiben, nicht
 zwar auf `http://…:3000`, weil TLS und Port beim Proxy liegen. Die Seiten
 werden in `location /` ausgeliefert, deshalb stehen dort `Cache-Control:
 no-cache` und die Security-Header.
+
+### Demo-Modus des Redaktionsplans (nur lokal)
+
+Mit `VITE_STUDIO_DEMO=1` in der lokalen `.env` läuft `/admin/studio` unter
+`npm run dev` ohne Login, mit Beispieldaten aus
+`supabase/seed/studio_import_redaktionsplan.sql`; Änderungen bleiben im
+localStorage des Browsers. Die Variable gehört bewusst **nicht** in
+Dockerfile, docker-compose oder Coolify: Der Modus hängt zusätzlich an
+`import.meta.env.DEV` und fällt im Produktions-Build komplett weg.
 
 ### Sitemap
 
