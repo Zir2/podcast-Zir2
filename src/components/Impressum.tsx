@@ -83,8 +83,10 @@ const Impressum: React.FC<ImpressumProps> = ({ isOpen, onClose }) => {
                 <p className="mb-2">
                   Alle Daten werden ausschließlich auf einem von uns selbst betriebenen Server gespeichert und
                   niemals an Dritte weitergegeben. Der Server steht bei unserem Hosting-Anbieter, der netcup GmbH,
-                  Emmy-Noether-Straße 10, 76131 Karlsruhe. Auch die Schriftarten der Website werden von diesem
-                  Server ausgeliefert, nicht von externen Diensten. Es werden keine personenbezogenen Daten wie IP-Adressen
+                  Emmy-Noether-Straße 10, 76131 Karlsruhe. Auch Schriftarten und Bilder der Website werden von
+                  diesem Server ausgeliefert, nicht von externen Diensten. Ausnahme sind die Cover und
+                  Audiodateien der Episoden: Sie werden direkt von unserem Podcast-Hoster Spotify for Creators
+                  (Spotify AB) geladen, dabei wird deine IP-Adresse an Spotify übermittelt. Es werden keine personenbezogenen Daten wie IP-Adressen
                   oder Namen gespeichert. Die Datenerfassung erfolgt komplett anonymisiert über eine zufällig
                   generierte Session-ID.
                 </p>

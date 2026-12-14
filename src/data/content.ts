@@ -1,6 +1,12 @@
 import { PodcastEpisode, PodcastHost, Topic, PlatformLink } from '../types';
 import profilePicture from './profil_picture_th.jpg';
 import profilePicturePG from './profil_picture_pg.jpg';
+// Platzhalter-Bilder (Unsplash-Lizenz) liegen im Bundle, damit beim
+// Seitenaufruf keine Anfrage an images.unsplash.com geht.
+import coverEpisode from '../assets/images/cover-episode.jpg';
+import avatar1 from '../assets/images/avatar-1.jpg';
+import avatar2 from '../assets/images/avatar-2.jpg';
+import avatar3 from '../assets/images/avatar-3.jpg';
 
 export const latestEpisode: PodcastEpisode = {
   id: '7',
@@ -11,7 +17,7 @@ export const latestEpisode: PodcastEpisode = {
   description: 'In dieser Folge sprechen wir über die unerwarteten Überschneidungen von generativer KI und moderner Physik — von Transformer-Analogien bis zu Quantenrauschen. Kuratierte Links und Paper im Episoden-Notizbuch.',
   publishedDate: 'Heute',
   audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
-  coverImage: 'https://images.unsplash.com/photo-1520975916090-3105956dac38?q=80&w=600&auto=format&fit=crop'
+  coverImage: coverEpisode
 };
 
 export const hosts: PodcastHost[] = [
@@ -95,9 +101,4 @@ export const platforms: PlatformLink[] = [
   }
 ];
 
-export const listenerAvatars = [
-  'https://images.unsplash.com/photo-1548142813-c348350df52b?q=80&w=300&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1607746882042-944635dfe10e?q=80&w=300&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1520975916090-3105956dac38?q=80&w=300&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1554151228-14d9def656e4?q=80&w=300&auto=format&fit=crop'
-];
+export const listenerAvatars = [avatar1, avatar2, coverEpisode, avatar3];

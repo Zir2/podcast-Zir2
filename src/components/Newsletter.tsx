@@ -14,6 +14,14 @@ type BrevoWindow = typeof window & {
 
 export default function Newsletter() {
   useEffect(() => {
+    // Brevo-Styles und -Skript erst laden, wenn das Formular angezeigt wird.
+    // Wer das Formular wieder einbindet: Brevo muss in den Datenschutztext
+    // (src/components/Impressum.tsx), siehe AGENTS.md.
+    const styles = document.createElement('link');
+    styles.rel = 'stylesheet';
+    styles.href = 'https://sibforms.com/forms/end-form/build/sib-styles.css';
+    document.head.appendChild(styles);
+
     // Load Brevo form script
     const script = document.createElement('script');
     script.src = 'https://sibforms.com/forms/end-form/build/main.js';
@@ -41,6 +49,7 @@ export default function Newsletter() {
       if (script.parentNode) {
         document.body.removeChild(script);
       }
+      styles.remove();
     };
   }, []);
 

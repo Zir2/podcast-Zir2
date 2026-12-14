@@ -141,7 +141,10 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
 - **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
   das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
-  Dienste ändert, muss ihn mitpflegen. Offen: Brevo (Newsletter-Formular,
-  `sibforms.com`) und Bilder von `images.unsplash.com` werden bei jedem
-  Seitenaufruf extern geladen und sind dort nicht erwähnt.
+  Dienste ändert, muss ihn mitpflegen. Von fremden Servern kommen derzeit nur
+  Cover und Audio der Episoden (Spotify for Creators, `anchor.fm` / CloudFront);
+  das steht im Text.
+- **Newsletter-Formular** (`src/components/Newsletter.tsx`, Brevo) ist auf
+  keiner Seite eingebunden. Wer es wieder einbaut, lädt Skript und Styles von
+  `sibforms.com` und muss Brevo in den Datenschutztext aufnehmen.
 - **`supabase/`** ist Altbestand und wird nach der Umstellung gelöscht.
