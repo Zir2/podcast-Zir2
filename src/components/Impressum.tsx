@@ -82,7 +82,9 @@ const Impressum: React.FC<ImpressumProps> = ({ isOpen, onClose }) => {
                 <h4 className="font-semibold mb-2">Datenschutz</h4>
                 <p className="mb-2">
                   Alle Daten werden ausschließlich auf einem von uns selbst betriebenen Server gespeichert und
-                  niemals an Dritte weitergegeben. Es werden keine personenbezogenen Daten wie IP-Adressen
+                  niemals an Dritte weitergegeben. Der Server steht bei unserem Hosting-Anbieter, der netcup GmbH,
+                  Emmy-Noether-Straße 10, 76131 Karlsruhe. Auch die Schriftarten der Website werden von diesem
+                  Server ausgeliefert, nicht von externen Diensten. Es werden keine personenbezogenen Daten wie IP-Adressen
                   oder Namen gespeichert. Die Datenerfassung erfolgt komplett anonymisiert über eine zufällig
                   generierte Session-ID.
                 </p>

@@ -11,8 +11,8 @@ export default {
         'card-bg': '#0b1022',
       },
       fontFamily: {
-        'compress': ['CompressaPRO-GX', 'Bricolage Grotesque', 'Inter', 'Manrope', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
-        'tech': ['Orbitron', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        'compress': ['Inter Variable', 'Inter', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
+        'tech': ['Orbitron Variable', 'Orbitron', 'ui-sans-serif', 'system-ui', '-apple-system', 'sans-serif'],
       },
     },
   },

@@ -93,6 +93,14 @@ Runtime-Variable im Container wirken sie nicht. Sie muss dann in
 `docker-compose.yaml` (`build.args`) und in Coolify mit Haken
 **„Build Variable"** stehen. Und: Sie ist im Browser lesbar, also nie ein Geheimnis.
 
+### Keine Schriften oder Skripte von fremden Servern
+
+Schriften kommen per `@fontsource-variable/*` aus dem Bundle (Import in
+`src/main.tsx`), nicht von Google Fonts. Jede Ressource von einem fremden
+Server schickt die IP-Adresse des Besuchers dorthin und muss in den
+Datenschutztext. Neue Schrift: `npm install @fontsource-variable/<name>`,
+importieren, Familienname `'<Name> Variable'` verwenden.
+
 ### Sitemap
 
 `/sitemap.xml` erzeugt der Server bei jedem Abruf aus der Tabelle `episodes`.
@@ -133,6 +141,7 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
 - **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
   das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
-  Dienste ändert, muss ihn mitpflegen. Offen: Google Fonts werden von Googles
-  Servern geladen und sind dort nicht erwähnt.
+  Dienste ändert, muss ihn mitpflegen. Offen: Brevo (Newsletter-Formular,
+  `sibforms.com`) und Bilder von `images.unsplash.com` werden bei jedem
+  Seitenaufruf extern geladen und sind dort nicht erwähnt.
 - **`supabase/`** ist Altbestand und wird nach der Umstellung gelöscht.
