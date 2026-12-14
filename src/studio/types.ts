@@ -108,3 +108,13 @@ export function approvalForStatus(status: TopicStatus): ApprovalColor | null {
   if (status === 'angenommen') return 'gruen';
   return null;
 }
+
+/**
+ * Alle Mitglieder stehen auf Rot -> das Thema gilt als abgelehnt.
+ * Es wird nicht gelöscht, sondern landet im Reiter "Abgelehnt" und kann später
+ * über den Status wieder aufgegriffen werden.
+ */
+export function allRejected(topicId: string, members: StudioMember[], approvals: StudioApproval[]): boolean {
+  return members.length > 0 &&
+    members.every(m => approvals.some(a => a.topic_id === topicId && a.member_id === m.id && a.color === 'rot'));
+}

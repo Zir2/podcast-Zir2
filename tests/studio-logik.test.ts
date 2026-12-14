@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeApprovals, viewOf, StudioMember, StudioApproval, StudioTopic } from '../src/studio/types';
-import { approvalForStatus } from '../src/studio/types';
+import { approvalForStatus, allRejected } from '../src/studio/types';
 import { topicsToCsv } from '../src/studio/studioService';
 
 const members: StudioMember[] = [
@@ -56,5 +56,17 @@ describe('Status setzt eigene Freigabe', () => {
     expect(approvalForStatus('vorschlag')).toBeNull();
     expect(approvalForStatus('in_arbeit')).toBeNull();
     expect(approvalForStatus('veroeffentlicht')).toBeNull();
+  });
+});
+
+describe('Beide auf Rot', () => {
+  const members = [{ id: 'p', email: 'p@x', name: 'P' }, { id: 't', email: 't@x', name: 'T' }];
+  const a = (member_id: string, color: 'gruen' | 'gelb' | 'rot') =>
+    ({ topic_id: 'x', member_id, color, comment: 'k', updated_at: '' });
+  it('erst abgelehnt, wenn alle Rot sind', () => {
+    expect(allRejected('x', members, [a('p', 'rot')])).toBe(false);
+    expect(allRejected('x', members, [a('p', 'rot'), a('t', 'gelb')])).toBe(false);
+    expect(allRejected('x', members, [a('p', 'rot'), a('t', 'rot')])).toBe(true);
+    expect(allRejected('x', [], [])).toBe(false);
   });
 });

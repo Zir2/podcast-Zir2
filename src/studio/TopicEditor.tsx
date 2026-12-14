@@ -10,7 +10,7 @@ import {
   StudioMember,
   StudioTopic,
   TopicDraft,
-  TopicStatus, approvalForStatus } from './types';
+  TopicStatus, approvalForStatus, allRejected } from './types';
 import { clearApproval, createTopic, deleteTopic, loadHistory, setApproval, updateTopic } from './studioService';
 
 const EMPTY: TopicDraft = {
@@ -127,6 +127,13 @@ export default function TopicEditor(props: Props) {
     try {
       const a = await setApproval(topic.id, currentMemberId, color, comment);
       props.onApprovalChanged(a);
+      // Stehen danach alle auf Rot, wandert das Thema automatisch nach "Abgelehnt"
+      const after = [...approvals.filter(x => !(x.topic_id === topic.id && x.member_id === currentMemberId)), a];
+      if (topic.status !== 'abgelehnt' && topic.status !== 'veroeffentlicht' && allRejected(topic.id, members, after)) {
+        const saved = await updateTopic(topic.id, { ...toDraft(topic), status: 'abgelehnt' });
+        props.onSaved(saved);
+        set('status', 'abgelehnt');
+      }
       setHistory(await loadHistory(topic.id).catch(() => []));
     } catch (e) {
       setError(errorText(e));
