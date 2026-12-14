@@ -55,6 +55,31 @@ export function fmtTime(ms: number): string {
   return h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
+const srtTime = (ms: number) => {
+  const v = Math.max(0, Math.round(ms));
+  const h = Math.floor(v / 3600000);
+  const m = Math.floor((v % 3600000) / 60000);
+  const sec = Math.floor((v % 60000) / 1000);
+  const p = (n: number, l = 2) => String(n).padStart(l, '0');
+  return `${p(h)}:${p(m)}:${p(sec)},${p(v % 1000, 3)}`;
+};
+
+/** Erzeugt eine SRT-Datei (Untertitel mit Zeitangaben); Sprecher stehen vor dem Text. */
+export function toSrt(segments: Segment[]): string {
+  return [...segments]
+    .sort((x, y) => x.start_ms - y.start_ms)
+    .map((s, i) => `${i + 1}\r\n${srtTime(s.start_ms)} --> ${srtTime(Math.max(s.end_ms, s.start_ms))}\r\n${s.speaker ? `${s.speaker}: ` : ''}${s.text}\r\n`)
+    .join('\r\n');
+}
+
+/** Dateiname ohne Sonderzeichen, z. B. "folge-12-ki-und-arbeit". */
+export function transcriptFileBase(episodeNumber: number | null, title: string): string {
+  const slug = title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+  const nr = episodeNumber !== null ? `folge-${String(episodeNumber).padStart(2, '0')}` : 'transkript';
+  return slug ? `${nr}-${slug}` : nr;
+}
+
 /** "12:34", "1:02:03" oder Sekunden -> Millisekunden; null, wenn nicht lesbar. */
 export function parseClock(v: unknown): number | null {
   if (typeof v === 'number' && Number.isFinite(v) && v >= 0) return Math.round(v * 1000);

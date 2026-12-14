@@ -75,3 +75,19 @@ describe('Shownotes und Clips', () => {
     for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil']).toContain(k);
   });
 });
+
+describe('SRT-Download', () => {
+  it('schreibt nummerierte Blöcke mit Zeitangaben und Sprecher', async () => {
+    const { toSrt, parseSrt, transcriptFileBase } = await import('../src/studio/transcript');
+    const segs = [
+      { start_ms: 3723456, end_ms: 3725000, speaker: null, text: 'Zweiter' },
+      { start_ms: 1000, end_ms: 2500, speaker: 'Patrick', text: 'Hey, hey, hey' },
+    ];
+    const srt = toSrt(segs);
+    expect(srt).toBe('1\r\n00:00:01,000 --> 00:00:02,500\r\nPatrick: Hey, hey, hey\r\n\r\n2\r\n01:02:03,456 --> 01:02:05,000\r\nZweiter\r\n');
+    // Rundreise: die eigene Datei lässt sich wieder einlesen
+    expect(parseSrt(srt).map(s => s.start_ms)).toEqual([1000, 3723456]);
+    expect(transcriptFileBase(7, 'Zukunft & Größe!')).toBe('folge-07-zukunft-grosse');
+    expect(transcriptFileBase(null, '')).toBe('transkript');
+  });
+});

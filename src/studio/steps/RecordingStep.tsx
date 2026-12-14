@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Globe, Plus, Save, Upload, X } from 'lucide-react';
+import { Download, Globe, Plus, Save, Upload, X } from 'lucide-react';
 import type { StudioTopic } from '../types';
 import {
   fmtTime, loadSegments, mergeTracks, parseSrt, publishTranscript, replaceSegments, setSegmentSpeaker,
-  StoredSegment, type Segment,
+  StoredSegment, toSrt, transcriptFileBase, transcriptForWebsite, type Segment,
 } from '../transcript';
+import { download } from '../studioService';
 import { btn, card, errorText, input } from './ui';
 import Notice from './Notice';
 
@@ -110,6 +111,19 @@ export default function RecordingStep({ topic, speakers, onChanged }: { topic: S
         <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-lg font-semibold">Text prüfen</h2>
+            <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => download(`${transcriptFileBase(topic.episode_number, topic.title)}.srt`, '\uFEFF' + toSrt(segments), 'application/x-subrip;charset=utf-8')}
+              title="Mit Zeitangaben, z. B. für Untertitel"
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Download className="h-4 w-4" /> SRT herunterladen
+            </button>
+            <button
+              onClick={() => download(`${transcriptFileBase(topic.episode_number, topic.title)}.txt`, '\uFEFF' + transcriptForWebsite(segments).replace(/\n/g, '\r\n'), 'text/plain;charset=utf-8')}
+              title="Reiner Text ohne Zeitangaben"
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Download className="h-4 w-4" /> TXT herunterladen
+            </button>
             {topic.episode_number !== null && (
               <button disabled={busy}
                 onClick={() => window.confirm(`Diesen Text als Transkript von Folge #${topic.episode_number} auf der Webseite zeigen? Ein vorhandenes wird ersetzt.`)
@@ -118,6 +132,7 @@ export default function RecordingStep({ topic, speakers, onChanged }: { topic: S
                 <Globe className="h-4 w-4" /> Auf die Webseite übernehmen
               </button>
             )}
+            </div>
           </div>
           <p className="text-xs text-slate-400">Stimmt ein Sprecher nicht, links in der Zeile ändern. Wird sofort gespeichert.</p>
           <ul className="max-h-[28rem] overflow-auto divide-y divide-white/5 rounded-xl border border-white/10" data-testid="segment-list">
