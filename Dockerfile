@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 
 # ---------------------------------------------------------------------------
-# Build-Stage: Vite-Bundle erzeugen
+# Build-Stage: Frontend (Vite) und Server (esbuild) bauen
 # ---------------------------------------------------------------------------
-FROM node:22-alpine AS build
+FROM node:24-alpine AS build
 
 WORKDIR /app
 
@@ -12,38 +12,35 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# WICHTIG: Vite ersetzt import.meta.env.* zur BUILD-Zeit durch feste Strings.
-# Die Werte muessen also hier anliegen - als Runtime-Env im fertigen Container
-# haetten sie keinerlei Wirkung mehr.
-# In Coolify dafuer bei beiden Variablen "Build Variable" aktivieren.
-ARG VITE_SUPABASE_URL
-ARG VITE_SUPABASE_ANON_KEY
-ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL \
-    VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
-
 COPY . .
 
-# Sitemap aus den Episoden in Supabase erzeugen. Wenn das fehlschlaegt
-# (Supabase nicht erreichbar, Variablen fehlen), faellt der Build auf die
-# eingecheckte public/sitemap.xml zurueck, statt den Deploy abzubrechen.
-RUN npm run generate-sitemap \
-    || echo ">>> WARNUNG: Sitemap-Generierung fehlgeschlagen - nutze eingecheckte public/sitemap.xml"
-
-# --ignore-scripts unterdrueckt das prebuild-Hook, das sonst die Sitemap
-# ein zweites Mal (und dann ohne Fallback) erzeugen wuerde.
-RUN npm run build --ignore-scripts
+# Typecheck (Frontend + Server), Vite-Bundle nach dist/, Server-Bundle nach
+# dist-server/. Keine Build-Variablen mehr noetig: Das Frontend spricht nur
+# noch mit /api auf derselben Domain.
+RUN npm run build
 
 # ---------------------------------------------------------------------------
-# Runtime-Stage: nginx als reiner Fileserver
+# Runtime-Stage: Node liefert Seite und API aus
 # ---------------------------------------------------------------------------
-FROM nginx:1.27-alpine AS runtime
+FROM node:24-alpine AS runtime
 
-COPY deploy/nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY --from=build /app/dist /usr/share/nginx/html
+ENV NODE_ENV=production \
+    PORT=3000
 
+WORKDIR /app
+
+# Das Server-Bundle enthaelt alle Abhaengigkeiten - kein node_modules noetig.
+COPY --from=build /app/dist-server ./
+COPY --from=build /app/dist ./dist
+COPY db/migrations ./db/migrations
+
+USER node
+
+# Port 3000, weil Coolify das als Default fuer "Ports Exposes" annimmt.
 EXPOSE 3000
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
     CMD wget -qO- http://127.0.0.1:3000/healthz >/dev/null 2>&1 || exit 1
 
-CMD ["nginx", "-g", "daemon off;"]
+# Spielt beim Start fehlende Migrationen ein und startet dann den Server.
+CMD ["node", "index.mjs"]

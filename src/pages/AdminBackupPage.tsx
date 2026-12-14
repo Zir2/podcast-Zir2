@@ -67,8 +67,8 @@ export default function AdminBackupPage() {
             <div>
               <h2 className="font-semibold text-white mb-2">Nicht enthalten</h2>
               <ul className="text-slate-400 space-y-1">
-                <li>Login-Konten: Admins melden sich nach einer Wiederherstellung neu mit Google an.</li>
-                <li>Datenbank-Struktur: liegt als Migrationen im Repository.</li>
+                <li>Passwörter: Nach einer Wiederherstellung setzt man sie per <code>npm run admin:password</code> neu.</li>
+                <li>Datenbank-Struktur: liegt als Migrationen im Repository (<code>db/migrations</code>).</li>
                 <li>Newsletter-Kontakte: liegen bei Brevo.</li>
               </ul>
             </div>

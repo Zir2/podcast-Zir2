@@ -1,0 +1,221 @@
+import type { Sql } from './db.ts';
+
+// Portiert aus supabase/functions/sync-rss-feed. Parsing und Feldzuordnung
+// sind absichtlich unveraendert, damit die Episoden genauso aussehen wie bisher.
+
+export const RSS_FEED_URL = 'https://anchor.fm/s/10b01ce38/podcast/rss';
+const FALLBACK_COVER =
+  'https://images.unsplash.com/photo-1520975916090-3105956dac38?q=80&w=600&auto=format&fit=crop';
+
+export interface SyncResult {
+  success: boolean;
+  message: string;
+  details: {
+    episodesAdded: number;
+    episodesUpdated: number;
+    episodesTotal: number;
+    errors: string[];
+  };
+}
+
+interface RSSItem {
+  guid: string;
+  title: string;
+  description: string;
+  pubDate: string;
+  enclosureUrl: string;
+  duration: string;
+  coverImage?: string;
+  episodeUrl?: string;
+}
+
+export class SyncAlreadyRunningError extends Error {
+  constructor() {
+    super('Es laeuft bereits ein Sync.');
+  }
+}
+
+export async function syncRssFeed(sql: Sql, feedUrl: string = RSS_FEED_URL): Promise<SyncResult> {
+  // Eigene Verbindung fuer den Lock: Advisory Locks haengen an der Session.
+  const lockConn = await sql.reserve();
+  try {
+    const [{ locked }] = await lockConn<{ locked: boolean }[]>`
+      select pg_try_advisory_lock(hashtext('zir:rss-sync')) as locked
+    `;
+    if (!locked) throw new SyncAlreadyRunningError();
+    try {
+      return await runSync(sql, feedUrl);
+    } finally {
+      await lockConn`select pg_advisory_unlock(hashtext('zir:rss-sync'))`;
+    }
+  } finally {
+    lockConn.release();
+  }
+}
+
+async function runSync(sql: Sql, feedUrl: string): Promise<SyncResult> {
+  const [log] = await sql<{ id: string }[]>`
+    insert into rss_sync_log (started_at, status) values (now(), 'running') returning id
+  `;
+
+  try {
+    const response = await fetch(feedUrl, { signal: AbortSignal.timeout(30_000) });
+    if (!response.ok) {
+      throw new Error(`Failed to fetch RSS feed: ${response.status} ${response.statusText}`);
+    }
+    const episodes = parseRSSFeed(await response.text());
+
+    const details = { episodesAdded: 0, episodesUpdated: 0, episodesTotal: episodes.length, errors: [] as string[] };
+
+    for (const episode of episodes) {
+      try {
+        const data = {
+          guid: episode.guid,
+          title: episode.title,
+          description: episode.description,
+          audio_url: episode.enclosureUrl,
+          published_date: new Date(episode.pubDate).toISOString(),
+          duration: episode.duration,
+          duration_minutes: parseDurationToMinutes(episode.duration),
+          cover_image: episode.coverImage || FALLBACK_COVER,
+          episode: extractEpisodeNumber(episode.title),
+          episode_url: episode.episodeUrl || null,
+          rss_imported_at: new Date().toISOString(),
+          is_preview: false,
+        };
+        const columns = Object.keys(data) as (keyof typeof data)[];
+
+        const [existing] = await sql<{ id: string }[]>`select id from episodes where guid = ${episode.guid}`;
+        if (existing) {
+          await sql`update episodes set ${sql(data, columns)} where id = ${existing.id}`;
+          details.episodesUpdated++;
+        } else {
+          await sql`insert into episodes ${sql(data, columns)}`;
+          details.episodesAdded++;
+        }
+      } catch (error) {
+        details.errors.push(`Error processing episode "${episode.title}": ${errorMessage(error)}`);
+      }
+    }
+
+    const status =
+      details.errors.length > 0 && details.episodesAdded === 0
+        ? 'failed'
+        : details.errors.length > 0
+          ? 'partial'
+          : 'success';
+
+    await sql`
+      update rss_sync_log set
+        completed_at = now(),
+        status = ${status},
+        episodes_added = ${details.episodesAdded},
+        episodes_updated = ${details.episodesUpdated},
+        episodes_total = ${details.episodesTotal},
+        error_message = ${details.errors.length > 0 ? details.errors.join('; ') : null}
+      where id = ${log.id}
+    `;
+
+    return {
+      success: true,
+      message: `Sync completed: ${details.episodesAdded} added, ${details.episodesUpdated} updated`,
+      details,
+    };
+  } catch (error) {
+    // Anders als die Edge Function: Der Log-Eintrag bleibt nicht auf "running" haengen.
+    await sql`
+      update rss_sync_log set completed_at = now(), status = 'failed', error_message = ${errorMessage(error)}
+      where id = ${log.id}
+    `;
+    throw error;
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function parseRSSFeed(xmlText: string): RSSItem[] {
+  const items: RSSItem[] = [];
+
+  for (const match of xmlText.matchAll(/<item[^>]*>([\s\S]*?)<\/item>/g)) {
+    const itemXml = match[1];
+
+    const guidMatch = itemXml.match(/<guid[^>]*>([^<]+)<\/guid>/);
+    const titleMatch =
+      itemXml.match(/<title><!\[CDATA\[([^\]]+)\]\]><\/title>/) || itemXml.match(/<title>([^<]+)<\/title>/);
+    const descriptionMatch =
+      itemXml.match(/<description><!\[CDATA\[([\s\S]*?)\]\]><\/description>/) ||
+      itemXml.match(/<description>([\s\S]*?)<\/description>/);
+    const pubDateMatch = itemXml.match(/<pubDate>([^<]+)<\/pubDate>/);
+    const enclosureMatch = itemXml.match(/<enclosure[^>]*url="([^"]+)"/);
+    const durationMatch = itemXml.match(/<itunes:duration>([^<]+)<\/itunes:duration>/);
+    const imageMatch = itemXml.match(/<itunes:image[^>]*href="([^"]+)"/);
+    const linkMatch = itemXml.match(/<link>([^<]+)<\/link>/);
+
+    if (guidMatch && titleMatch && enclosureMatch) {
+      items.push({
+        guid: guidMatch[1],
+        title: titleMatch[1],
+        description: descriptionMatch ? stripHtmlTags(descriptionMatch[1]) : '',
+        pubDate: pubDateMatch ? pubDateMatch[1] : new Date().toISOString(),
+        enclosureUrl: enclosureMatch[1],
+        duration: durationMatch ? durationMatch[1] : '00:00',
+        coverImage: imageMatch ? imageMatch[1] : undefined,
+        episodeUrl: linkMatch ? linkMatch[1] : undefined,
+      });
+    }
+  }
+
+  return items;
+}
+
+function stripHtmlTags(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .trim();
+}
+
+function parseDurationToMinutes(duration: string): number {
+  if (!duration || duration === '00:00') return 0;
+  const parts = duration.split(':').map((p) => parseInt(p, 10));
+  if (parts.length === 3) return parts[0] * 60 + parts[1] + Math.round(parts[2] / 60);
+  if (parts.length === 2) return parts[0] + Math.round(parts[1] / 60);
+  if (parts.length === 1) return Math.round(parts[0] / 60);
+  return 0;
+}
+
+function extractEpisodeNumber(title: string): number {
+  const match =
+    title.match(/S\d+E(\d+)/i) || title.match(/Episode\s+(\d+)/i) || title.match(/Ep\.?\s*(\d+)/i) || title.match(/#(\d+)/);
+  return match ? parseInt(match[1], 10) : 0;
+}
+
+// Taeglich um 06:00 UTC - wie der fruehere pg_cron-Job ('0 6 * * *').
+export function scheduleDailySync(sql: Sql, log: (msg: string) => void = console.log): () => void {
+  let timer: NodeJS.Timeout;
+
+  const scheduleNext = () => {
+    const now = new Date();
+    const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 6, 0, 0));
+    if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+    timer = setTimeout(async () => {
+      try {
+        const result = await syncRssFeed(sql);
+        log(`RSS-Sync: ${result.message}`);
+      } catch (error) {
+        log(`RSS-Sync fehlgeschlagen: ${errorMessage(error)}`);
+      }
+      scheduleNext();
+    }, next.getTime() - now.getTime());
+  };
+
+  scheduleNext();
+  return () => clearTimeout(timer);
+}

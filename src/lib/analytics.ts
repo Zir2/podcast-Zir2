@@ -1,63 +1,12 @@
-import { supabase } from './supabase';
+import { api } from './api';
 import { getOrCreateSessionId, hasConsent, getSessionId } from './cookieConsent';
-
-interface SessionInfo {
-  userAgent: string;
-  screenWidth: number;
-  screenHeight: number;
-  referrer: string;
-}
 
 interface EventData {
   [key: string]: unknown;
 }
 
-let sessionInitialized = false;
-
-function getSessionInfo(): SessionInfo {
-  return {
-    userAgent: navigator.userAgent,
-    screenWidth: window.screen.width,
-    screenHeight: window.screen.height,
-    referrer: document.referrer || 'direct',
-  };
-}
-
-async function initializeSession(sessionId: string): Promise<void> {
-  if (sessionInitialized) return;
-
-  const sessionInfo = getSessionInfo();
-
-  try {
-    const { error } = await supabase.from('analytics_sessions').insert({
-      session_id: sessionId,
-      user_agent: sessionInfo.userAgent,
-      screen_width: sessionInfo.screenWidth,
-      screen_height: sessionInfo.screenHeight,
-      referrer: sessionInfo.referrer,
-      consent_given: true,
-    });
-
-    if (error && !error.message.includes('duplicate key')) {
-      console.error('Failed to initialize session:', error);
-    } else {
-      sessionInitialized = true;
-    }
-  } catch (error) {
-    console.error('Failed to initialize session:', error);
-  }
-}
-
-async function updateSessionActivity(sessionId: string): Promise<void> {
-  try {
-    await supabase
-      .from('analytics_sessions')
-      .update({ last_activity: new Date().toISOString() })
-      .eq('session_id', sessionId);
-  } catch (error) {
-    console.error('Failed to update session activity:', error);
-  }
-}
+// Tracking schlaegt nie sichtbar fehl - ein verlorener Seitenaufruf ist
+// kein Grund, die Seite zu stoeren.
 
 export async function trackPageView(
   pagePath: string,
@@ -68,19 +17,21 @@ export async function trackPageView(
   const sessionId = getOrCreateSessionId();
   if (!sessionId) return;
 
-  await initializeSession(sessionId);
-  await updateSessionActivity(sessionId);
-
+  // Ein Aufruf statt drei: Die API legt die Session beim ersten Mal an und
+  // aktualisiert danach nur last_activity. Den User-Agent liest sie aus dem
+  // Request-Header.
   try {
-    const { error } = await supabase.from('analytics_page_views').insert({
-      session_id: sessionId,
-      page_path: pagePath,
-      page_title: pageTitle,
+    await api('/analytics/page-view', {
+      method: 'POST',
+      body: {
+        session_id: sessionId,
+        page_path: pagePath,
+        page_title: pageTitle,
+        screen_width: window.screen.width,
+        screen_height: window.screen.height,
+        referrer: document.referrer || 'direct',
+      },
     });
-
-    if (error) {
-      console.error('Failed to track page view:', error);
-    }
   } catch (error) {
     console.error('Failed to track page view:', error);
   }
@@ -95,18 +46,17 @@ export async function trackEvent(
   const sessionId = getSessionId();
   if (!sessionId) return;
 
-  await updateSessionActivity(sessionId);
-
   try {
-    const { error } = await supabase.from('analytics_events').insert({
-      session_id: sessionId,
-      event_type: eventType,
-      event_data: eventData || null,
+    await api('/analytics/event', {
+      method: 'POST',
+      body: {
+        session_id: sessionId,
+        event_type: eventType,
+        event_data: eventData || null,
+      },
+      // Klicks auf Plattform-Links verlassen die Seite sofort
+      keepalive: true,
     });
-
-    if (error) {
-      console.error('Failed to track event:', error);
-    }
   } catch (error) {
     console.error('Failed to track event:', error);
   }

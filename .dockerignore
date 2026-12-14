@@ -2,6 +2,7 @@
 .github
 node_modules
 dist
+dist-server
 .next
 .env
 .env.*
@@ -9,7 +10,10 @@ dist
 .DS_Store
 tsconfig.tsbuildinfo
 
-# Backend-Code, fuer das Frontend-Bundle irrelevant
+# Altes Supabase-Backend, wird nicht mehr gebaut
 supabase/
+
+# Backups enthalten personenbezogene Daten
+zir-backup-*.json
 
 *.log

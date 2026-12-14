@@ -7,9 +7,9 @@ import tseslint from 'typescript-eslint'
 export default tseslint.config(
   {
     // ESLint liest die .gitignore nicht - Build-Artefakte deshalb hier
-    // ausschliessen. supabase/functions laeuft auf Deno (jsr:-Imports,
-    // Deno-Globals) und gehoert nicht zum Vite-Bundle.
-    ignores: ['dist', '.next', 'supabase/functions'],
+    // ausschliessen. supabase/functions ist das alte Deno-Backend und wird
+    // nicht mehr gebaut.
+    ignores: ['dist', 'dist-server', '.next', 'supabase/functions'],
   },
   {
     // App-Code: laeuft im Browser
@@ -32,9 +32,9 @@ export default tseslint.config(
     },
   },
   {
-    // Build-Skripte und Tool-Configs: laufen in Node
+    // API-Server, Skripte und Tool-Configs: laufen in Node
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['scripts/**/*.ts', '*.{js,ts}'],
+    files: ['server/**/*.ts', 'shared/**/*.ts', 'scripts/**/*.{ts,mjs}', '*.{js,ts}'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node,

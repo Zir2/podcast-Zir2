@@ -2,6 +2,7 @@ node_modules/
 
 # Build-Artefakte (werden beim Deploy erzeugt, nicht committet)
 dist/
+dist-server/
 .next/
 tsconfig.tsbuildinfo
 
@@ -9,6 +10,9 @@ tsconfig.tsbuildinfo
 .env
 .env.local
 .env.*.local
+
+# Datenbank-Backups von /admin/backup - enthalten personenbezogene Daten
+zir-backup-*.json
 
 # macOS
 .DS_Store

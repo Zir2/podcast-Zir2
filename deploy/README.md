@@ -1,59 +1,56 @@
 # Deployment via Docker auf Coolify
 
-Die Site ist ein statisches Vite/React-Bundle. Der Container baut es und liefert
-es mit nginx aus — es laeuft **kein** Node-Prozess im Betrieb.
+Ein Container, ein Node-Prozess: Er liefert das Vite-Bundle aus, beantwortet
+`/api` und erzeugt `/sitemap.xml` aus der Datenbank. Die Datenbank ist eine
+eigene **PostgreSQL-Ressource in Coolify**.
 
-Das Backend (Datenbank, Auth, Edge Function `sync-rss-feed`, pg_cron) bleibt bei
-**Supabase Cloud** und ist vom Umzug nicht betroffen.
+TLS, Zertifikate und Domain-Routing macht der Coolify-Proxy vor dem Container.
+Der Container spricht nur HTTP, auf **Port 3000** — der Wert, den Coolify bei
+"Ports Exposes" voreinstellt.
 
-TLS, Zertifikate und Domain-Routing macht Coolify mit Traefik vor dem Container.
-Deshalb hoert nginx im Container nur auf HTTP ohne TLS, und zwar auf
-**Port 3000** — das ist der Wert, den Coolify bei "Ports Exposes"
-voreinstellt, damit hier nichts umgestellt werden muss.
-
----
-
-## Der eine Punkt, an dem es sonst scheitert
-
-Vite ersetzt `import.meta.env.VITE_*` **zur Build-Zeit** durch feste Strings.
-Als normale Runtime-Variablen im Container haben sie keinerlei Wirkung — die
-Seite laedt dann, wirft aber sofort `Missing Supabase environment variables`.
-
-In Coolify muessen bei beiden Variablen deshalb **„Build Variable"** aktiviert
-sein. Im Dockerfile stehen sie als `ARG`.
+Was früher nginx gemacht hat (Security-Header, www-Redirect, Cache-Header,
+SPA-Fallback, `/healthz`, noindex für die Testdomain), steht jetzt in
+`server/app.ts`.
 
 ---
 
 ## Setup in Coolify
 
-### 1. Ressource anlegen
+### 1. Postgres anlegen
 
-*New Resource* → **Public Repository** (oder GitHub App, wenn du Auto-Deploy
-bei jedem Push willst)
+Im selben Projekt und auf demselben Server wie die App:
+*New Resource* → **PostgreSQL** (Version 17).
+
+- Nach dem Start die **interne** Verbindungs-URL kopieren
+  (`postgres://…@<interner-name>:5432/postgres`). Sie funktioniert nur
+  innerhalb von Coolify — gut so, die Datenbank braucht keinen öffentlichen Port.
+- Unter *Backups* einen täglichen Backup-Plan anlegen (am besten mit S3-Ziel).
+  Das ersetzt nicht den JSON-Export unter `/admin/backup`, ist aber die
+  schnellere Wiederherstellung.
+
+### 2. App-Ressource
+
+*New Resource* → **Public Repository** (oder GitHub App für Auto-Deploy)
 
 | Feld | Wert |
 |---|---|
 | Repository | `https://github.com/herbtobias/podcast-website` |
-| Branch | `main` |
+| Branch | `vps-deploy` (nach der Umstellung `main`) |
 | Build Pack | **Dockerfile** |
 | Dockerfile Location | `/Dockerfile` |
 | Ports Exposes | `3000` |
 
-### 2. Environment Variables
+### 3. Environment Variables
 
-Beide mit aktivem **Build Variable**-Haken:
+| Name | Wert | Build Variable? |
+|---|---|---|
+| `DATABASE_URL` | interne URL aus Schritt 1 | **nein** — wird zur Laufzeit gelesen |
 
-| Name | Wert |
-|---|---|
-| `VITE_SUPABASE_URL` | `https://zjgydlqerspetjmghbst.supabase.co` |
-| `VITE_SUPABASE_ANON_KEY` | anon key aus Supabase → Project Settings → API |
+Das war's. Die früheren `VITE_SUPABASE_*`-Variablen werden nicht mehr gebraucht
+und können raus. Optional: `RSS_SYNC_SCHEDULE=off` schaltet den täglichen
+RSS-Sync ab (z. B. auf einer zweiten Testinstanz).
 
-Der anon key ist kein Geheimnis — er landet ohnehin im Client-Bundle und ist
-im Browser lesbar. Abgesichert wird der Zugriff ueber Row Level Security in
-Supabase, nicht ueber den Key. Deshalb ist auch die Docker-Build-Warnung
-`SecretsUsedInArgOrEnv` hier unkritisch.
-
-### 3. Domains
+### 4. Domains
 
 Ins FQDN-Feld **beide** Domains eintragen:
 
@@ -61,58 +58,70 @@ Ins FQDN-Feld **beide** Domains eintragen:
 https://www.zukunft-ist-relativ.de,https://zukunft-ist-relativ.de
 ```
 
-Beide muessen dort stehen, sonst routet Traefik die nackte Domain gar nicht
-erst zum Container — und der Apex→www-Redirect in `deploy/nginx/default.conf`
-wuerde nie greifen. Coolify holt fuer beide ein Let's-Encrypt-Zertifikat.
+Beide müssen dort stehen, sonst routet der Proxy die nackte Domain gar nicht
+erst zum Container — und der Apex→www-Redirect würde nie greifen.
 
-### 4. Healthcheck
-
-Der Container bringt einen Endpoint mit, den Coolify fuer Zero-Downtime-Deploys
-nutzen kann:
+### 5. Healthcheck
 
 | Feld | Wert |
 |---|---|
 | Path | `/healthz` |
 | Port | `3000` |
 
-### 5. DNS
-
-Beim Domain-Provider TTL vorab auf 300s senken, dann:
-
-| Record | Name | Wert |
-|---|---|---|
-| A | `@` | IP des Coolify-Servers |
-| A | `www` | IP des Coolify-Servers |
-
-Zusaetzlich `AAAA`, falls der Server IPv6 hat. Alte Bolt-/Netlify-Records loeschen.
-
 ### 6. Deploy
 
-*Deploy* klicken. Mit GitHub App deployt Coolify danach bei jedem Push auf
-`main` automatisch.
+Beim Start spielt der Server fehlende Migrationen aus `db/migrations/` ein.
+Im Log sollte stehen:
+
+```
+Migration angewendet: 0001_initial_schema.sql
+Server laeuft auf http://localhost:3000
+```
+
+Startet Postgres langsamer als die App, wartet der Server bis zu 60 Sekunden
+auf die Datenbank.
+
+### 7. Daten und Admin-Login
+
+**Daten einspielen.** Die Backup-Datei muss an die Datenbank, die nur intern
+erreichbar ist. Am einfachsten:
+
+1. Bei der Postgres-Ressource *Make it publicly available* einschalten,
+   einen Port wählen.
+2. Lokal im Repo:
+   ```bash
+   DATABASE_URL='postgres://…@<server>:<port>/postgres' \
+     npm run db:import -- ~/Downloads/zir-backup-....json --replace
+   ```
+3. *Make it publicly available* **sofort wieder ausschalten.**
+
+**Admin-Passwort setzen** — in Coolify bei der App → *Terminal*:
+
+```bash
+node cli.mjs admin-password deine@mail.de
+```
+
+Das Passwort wird verdeckt abgefragt und nur als scrypt-Hash gespeichert.
 
 ---
 
 ## Lokal testen
 
 ```bash
-cp .env.example .env      # anon key eintragen
-docker compose up --build
+docker compose up --build    # Postgres + App, http://localhost:8080
 ```
 
-→ http://localhost:8080
-
-Was dabei wichtig ist zu pruefen (das sind die Dinge, die ein statischer
-Fileserver typischerweise falsch macht):
+Die Datenbank ist dabei dieselbe wie für `npm run dev` (Volume `zir-db`).
 
 | Test | Erwartung |
 |---|---|
 | `/` | 200 |
-| `/episode/12` **direkt aufrufen** | 200, nicht 404 — prueft den SPA-Fallback |
-| `/admin` direkt aufrufen | 200 |
+| `/episode/12` **direkt aufrufen** | 200, nicht 404 — prüft den SPA-Fallback |
 | `/healthz` | `ok` |
+| `/api/episodes` | JSON-Liste |
+| `/sitemap.xml` | alle Episoden aus der Datenbank |
 | `curl -I -H 'Host: zukunft-ist-relativ.de' localhost:8080/` | 301 auf www |
-| `/robots.txt`, `/sitemap.xml` | 200 |
+| `curl -I -H 'Host: zir.torinea.com' localhost:8080/` | `X-Robots-Tag: noindex, nofollow` |
 
 ---
 
@@ -120,44 +129,38 @@ Fileserver typischerweise falsch macht):
 
 `Dockerfile`, zwei Stages:
 
-1. **build** (`node:22-alpine`) — `npm ci`, Sitemap generieren, `npm run build`
-2. **runtime** (`nginx:1.27-alpine`) — nur `dist/` + `deploy/nginx/default.conf`
+1. **build** (`node:24-alpine`) — `npm ci`, dann `npm run build`: Typecheck,
+   Vite-Bundle nach `dist/`, Server per esbuild in eine Datei
+   (`dist-server/index.mjs`, dazu `cli.mjs`)
+2. **runtime** (`node:24-alpine`) — nur die beiden Bundles, `dist/` und
+   `db/migrations/`; kein `node_modules`, läuft als User `node`
 
-Ergebnis: ~52 MB Image, kein Node zur Laufzeit.
-
-### Sitemap
-
-`npm run generate-sitemap` zieht die Episoden aus Supabase und schreibt
-`public/sitemap.xml`. Im Dockerfile ist der Schritt **bewusst nicht fatal**:
-faellt Supabase beim Build aus, wird die eingecheckte `public/sitemap.xml`
-verwendet statt den ganzen Deploy abzubrechen.
-
-Deshalb laeuft der eigentliche Build danach mit `npm run build --ignore-scripts`
-— sonst wuerde das `prebuild`-Hook die Sitemap ein zweites Mal erzeugen, dann
-ohne diesen Fallback.
-
-### nginx
-
-Die drei Dinge, die in `deploy/nginx/default.conf` wirklich zaehlen:
-
-- **`try_files $uri $uri/ /index.html`** — Ersatz fuer Bolts `_redirects`.
-  Ohne das geben alle Deep-Links beim Direktaufruf 404.
-- **`index.html` mit `no-cache`, `/assets/` mit `immutable`** — sonst haengen
-  Besucher nach einem Deploy auf einer alten `index.html`, die auf nicht mehr
-  existierende Asset-Hashes zeigt.
-- **`/healthz` als eigene location** — muss vor dem www-Redirect stehen, weil
-  der Healthcheck ueber `127.0.0.1` kommt und nicht ueber die echte Domain.
+Ergebnis: ~165 MB Image.
 
 ---
 
-## Bolt abschalten
+## Umstellung von Bolt
 
-Erst wenn die Seite ueber Coolify laeuft und das Zertifikat steht:
+Erst wenn die Bolt-Subscription ausläuft. Bis dahin schreibt das Live-System
+weiter in Supabase — die Daten auf dem VPS sind also nur ein Stand von früher.
 
-1. In Bolt die GitHub-Verbindung zu `herbtobias/podcast-website` trennen —
-   sonst pusht Bolt weiter auf `main` und loest damit Deploys aus.
-2. Bolt-Hosting/Deployment deaktivieren.
-3. Supabase → Authentication → URL Configuration: unter *Site URL* und
-   *Redirect URLs* darf nur noch `https://www.zukunft-ist-relativ.de` stehen,
-   alte Bolt-/Netlify-Preview-URLs entfernen. Sonst bricht der Google-Login
-   im Admin-Bereich.
+1. **Letztes Backup ziehen:** auf www.zukunft-ist-relativ.de unter
+   `/admin/backup` (läuft noch gegen Supabase).
+2. **Einspielen** wie in Schritt 7, mit `--replace`. Admin-Passwörter auf dem
+   VPS bleiben dabei erhalten.
+3. **DNS umstellen** (TTL vorab auf 300 s senken):
+
+   | Record | Name | Wert |
+   |---|---|---|
+   | A | `@` | IP des Coolify-Servers |
+   | A | `www` | IP des Coolify-Servers |
+
+   Zusätzlich `AAAA`, falls der Server IPv6 hat. Alte Bolt-/Netlify-Records löschen.
+4. **Bolt trennen:** GitHub-Verbindung zu `herbtobias/podcast-website` lösen —
+   sonst pusht Bolt weiter auf `main` —, dann Bolt-Hosting deaktivieren.
+5. **`vps-deploy` nach `main` mergen** und in Coolify den Branch auf `main` stellen.
+6. Aufräumen: `zir.torinea.com` aus `NOINDEX_HOSTS` in `server/app.ts` und aus
+   Coolify entfernen, `supabase/` aus dem Repo löschen.
+
+Zwischen Schritt 1 und 3 gehen neue Tracking-Daten der Live-Seite verloren —
+das Fenster also kurz halten.

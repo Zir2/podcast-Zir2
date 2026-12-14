@@ -1,17 +1,41 @@
-# Nur fuer den lokalen Test des Containers gedacht.
-# In Coolify wird stattdessen der Dockerfile-Buildpack verwendet.
+# Lokale Umgebung. In Coolify wird stattdessen der Dockerfile-Buildpack
+# verwendet, mit einer separaten Postgres-Ressource (siehe deploy/README.md).
 #
-#   docker compose up --build   ->   http://localhost:8080
+#   npm run db:up               -> nur Postgres, fuer `npm run dev`
+#   docker compose up --build   -> Postgres + produktionsnaher Container
+#                                  auf http://localhost:8080 (oder $WEB_PORT)
 
 services:
-  web:
-    build:
-      context: .
-      args:
-        # Vite backt diese Werte beim Build ins Bundle, daher build args
-        # und keine Runtime-Env.
-        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL}
-        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY}
+  db:
+    image: postgres:17-alpine
+    environment:
+      # Nur lokal und nur an 127.0.0.1 gebunden - kein echtes Geheimnis.
+      POSTGRES_USER: zir
+      POSTGRES_PASSWORD: zir
+      POSTGRES_DB: zir
     ports:
-      - "8080:3000"
+      - "127.0.0.1:54329:5432"
+    volumes:
+      - zir-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zir -d zir"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
     restart: unless-stopped
+
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgres://zir:zir@db:5432/zir
+      RSS_SYNC_SCHEDULE: "off"
+    ports:
+      # Port belegt? WEB_PORT=8081 docker compose up --build
+      - "${WEB_PORT:-8080}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  zir-db:

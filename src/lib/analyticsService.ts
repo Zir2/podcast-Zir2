@@ -1,4 +1,7 @@
-import { supabase } from './supabase';
+import { api } from './api';
+
+// Die Zaehlungen macht jetzt die Datenbank (vorher wurden Rohzeilen in den
+// Browser geladen und bei 1000 abgeschnitten).
 
 export interface AnalyticsStats {
   totalSessions: number;
@@ -24,87 +27,40 @@ export interface RecentEvent {
   created_at: string;
 }
 
+const EMPTY_STATS: AnalyticsStats = { totalSessions: 0, totalPageViews: 0, totalEvents: 0, uniqueSessions: 0 };
+
 export async function getAnalyticsStats(days: number = 7): Promise<AnalyticsStats> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-
-  const { data: sessions } = await supabase
-    .from('analytics_sessions')
-    .select('session_id')
-    .gte('created_at', since.toISOString());
-
-  const { data: pageViews } = await supabase
-    .from('analytics_page_views')
-    .select('id')
-    .gte('created_at', since.toISOString());
-
-  const { data: events } = await supabase
-    .from('analytics_events')
-    .select('id')
-    .gte('created_at', since.toISOString());
-
-  return {
-    totalSessions: sessions?.length || 0,
-    totalPageViews: pageViews?.length || 0,
-    totalEvents: events?.length || 0,
-    uniqueSessions: sessions?.length || 0,
-  };
+  try {
+    return await api<AnalyticsStats>(`/admin/analytics/stats?days=${days}`);
+  } catch (error) {
+    console.error('Failed to fetch analytics stats:', error);
+    return EMPTY_STATS;
+  }
 }
 
 export async function getPopularPages(days: number = 7, limit: number = 10): Promise<PopularPage[]> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-
-  const { data } = await supabase
-    .from('analytics_page_views')
-    .select('page_path')
-    .gte('created_at', since.toISOString());
-
-  if (!data) return [];
-
-  const pageCounts = data.reduce((acc: { [key: string]: number }, view) => {
-    acc[view.page_path] = (acc[view.page_path] || 0) + 1;
-    return acc;
-  }, {});
-
-  return Object.entries(pageCounts)
-    .map(([page_path, view_count]) => ({ page_path, view_count: view_count as number }))
-    .sort((a, b) => b.view_count - a.view_count)
-    .slice(0, limit);
+  try {
+    return await api<PopularPage[]>(`/admin/analytics/popular-pages?days=${days}&limit=${limit}`);
+  } catch (error) {
+    console.error('Failed to fetch popular pages:', error);
+    return [];
+  }
 }
 
 export async function getEventSummary(days: number = 7): Promise<EventSummary[]> {
-  const since = new Date();
-  since.setDate(since.getDate() - days);
-
-  const { data } = await supabase
-    .from('analytics_events')
-    .select('event_type')
-    .gte('created_at', since.toISOString());
-
-  if (!data) return [];
-
-  const eventCounts = data.reduce((acc: { [key: string]: number }, event) => {
-    acc[event.event_type] = (acc[event.event_type] || 0) + 1;
-    return acc;
-  }, {});
-
-  return Object.entries(eventCounts)
-    .map(([event_type, event_count]) => ({ event_type, event_count: event_count as number }))
-    .sort((a, b) => b.event_count - a.event_count);
+  try {
+    return await api<EventSummary[]>(`/admin/analytics/event-summary?days=${days}`);
+  } catch (error) {
+    console.error('Failed to fetch event summary:', error);
+    return [];
+  }
 }
 
 export async function getRecentEvents(limit: number = 20): Promise<RecentEvent[]> {
-  const { data, error } = await supabase
-    .from('analytics_events')
-    .select('id, event_type, event_data, created_at')
-    .order('created_at', { ascending: false })
-    .limit(limit);
-
-  if (error) {
+  try {
+    return await api<RecentEvent[]>(`/admin/analytics/recent-events?limit=${limit}`);
+  } catch (error) {
     console.error('Failed to fetch recent events:', error);
     return [];
   }
-
-  return data || [];
 }

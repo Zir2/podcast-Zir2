@@ -14,56 +14,74 @@ der ersten Änderung lesen.
 
 Die Seite zieht von Bolt auf einen eigenen Server um:
 
-| | Branch | Hosting | Domain |
-|---|---|---|---|
-| **Live** | `main` | Bolt | www.zukunft-ist-relativ.de |
-| **Neu** | `vps-deploy` | Docker-Container auf Coolify | zir.torinea.com (Test, `noindex`) |
+| | Branch | Hosting | Datenbank | Domain |
+|---|---|---|---|---|
+| **Live** | `main` | Bolt | Supabase Cloud | www.zukunft-ist-relativ.de |
+| **Neu** | `vps-deploy` | Docker-Container auf Coolify | eigenes Postgres | zir.torinea.com (Test, `noindex`) |
 
 Umgestellt wird, wenn die Bolt-Subscription ausläuft. Der Ablauf steht in
-[deploy/README.md](deploy/README.md#bolt-abschalten).
+[deploy/README.md](deploy/README.md#umstellung-von-bolt).
 
-**Neue Arbeit von `vps-deploy` abzweigen, nicht von `main`.** Nur dort gibt es
-das Docker-Setup, und `main` enthält noch die von Bolt mitcommitteten
-Build-Artefakte.
+**Neue Arbeit von `vps-deploy` abzweigen, nicht von `main`.** Die beiden
+Branches haben inzwischen verschiedene Backends: `main` spricht mit Supabase,
+`vps-deploy` mit der eigenen API.
 
 ---
 
 ## Stack
 
 - **Frontend:** Vite 6, React 18, TypeScript, Tailwind CSS 3, React Router 7 (Single-Page-App)
-- **Backend:** Supabase Cloud — Postgres, Auth (Google OAuth), eine Edge Function, pg_cron
-- **Produktion:** statisches Bundle, ausgeliefert von nginx in einem Docker-Container auf Coolify
+- **Backend:** eigene API in `server/` — Node 24, [Hono](https://hono.dev), [postgres.js](https://github.com/porsager/postgres)
+- **Datenbank:** PostgreSQL 17
+- **Produktion:** ein Docker-Container auf Coolify; Node liefert Seite und API
+  aus, Postgres ist eine eigene Coolify-Ressource
 
-Es gibt keinen eigenen Server-Code außer der Edge Function in `supabase/functions/`.
+```
+Browser ──► Coolify-Proxy (TLS) ──► Container :3000 ──► Postgres
+                                     ├─ /api/*        API
+                                     ├─ /sitemap.xml  aus der Datenbank
+                                     └─ alles andere  Vite-Bundle (dist/)
+```
 
 ## Lokal starten
 
-Voraussetzung: Node 22 (wie im Dockerfile), optional Docker.
+Voraussetzung: Node 24, Docker.
 
 ```bash
-cp .env.example .env    # VITE_SUPABASE_ANON_KEY eintragen
+cp .env.example .env     # passt so für die lokale Datenbank
 npm ci
-npm run dev             # http://localhost:5173
+npm run db:up            # Postgres im Docker-Container (Port 54329)
+npm run db:import -- ~/Downloads/zir-backup-....json    # Daten einspielen
+npm run admin:password -- deine@mail.de                 # Login einrichten
+npm run dev              # http://localhost:5173
 ```
 
-Den anon key gibt es im Supabase-Dashboard unter *Project Settings → API*. Er ist
-öffentlich (steht im Browser-Bundle), gehört aber trotzdem nur in die lokale `.env`.
+`npm run dev` startet die API (Port 3001) und Vite (Port 5173) zusammen; Vite
+leitet `/api` an die API weiter. Das Datenbankschema legt die API beim Start
+selbst an.
+
+Ohne Backup-Datei bleibt die Seite leer, bis man unter `/admin/sync-episodes`
+einmal den RSS-Sync anstößt. Das Backup kommt von `/admin/backup` auf der
+laufenden Seite.
 
 Produktionsnah testen, genau so wie Coolify baut:
 
 ```bash
-docker compose up --build   # http://localhost:8080
+docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor)
 ```
 
 ## Scripts
 
 | Script | Was es tut |
 |---|---|
-| `npm run dev` | Dev-Server mit Hot Reload |
-| `npm run build` | Sitemap aus Supabase erzeugen (`prebuild`), dann Typecheck und Bundle nach `dist/`. Braucht die `.env`. |
-| `npm run preview` | gebautes `dist/` lokal ausliefern |
-| `npm run generate-sitemap` | nur `public/sitemap.xml` neu erzeugen |
-| `npm run lint` | ESLint (Config: `eslint.config.js`), muss ohne Fehler durchlaufen |
+| `npm run dev` | API + Vite mit Hot Reload |
+| `npm run build` | Typecheck (Frontend + Server), Vite-Bundle nach `dist/`, Server-Bundle nach `dist-server/` |
+| `npm start` | gebauten Server starten (liefert `dist/` und die API auf Port 3000) |
+| `npm run lint` | ESLint, muss ohne Fehler durchlaufen |
+| `npm run db:up` | lokales Postgres starten |
+| `npm run db:migrate` | Schema auf den neuesten Stand bringen (passiert auch beim Serverstart) |
+| `npm run db:import -- <datei> [--replace]` | Backup-Datei einspielen |
+| `npm run admin:password -- <email>` | Passwort setzen, legt den Admin bei Bedarf an |
 
 ## Architektur
 
@@ -74,7 +92,7 @@ docker compose up --build   # http://localhost:8080
 | `/` | Startseite |
 | `/episoden` | Episodenliste |
 | `/episode/:episodeNumber` | Episodenseite mit Player, Transkript, Links, Schema.org-Daten |
-| `/login` | Google-Login |
+| `/login` | Admin-Login (E-Mail + Passwort) |
 | `/admin` | Admin-Dashboard (geschützt) |
 | `/admin/transcriptions` | Transkripte pflegen |
 | `/admin/links` | weiterführende Links pro Episode pflegen |
@@ -82,14 +100,29 @@ docker compose up --build   # http://localhost:8080
 | `/admin/analytics` | Auswertung des eigenen Trackings |
 | `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 
+### API
+
+Alles unter `/api`, JSON. Öffentlich:
+
+| Endpunkt | |
+|---|---|
+| `GET /api/episodes[?search=]` | veröffentlichte Episoden, neueste zuerst |
+| `GET /api/episodes/latest` | neueste Episode |
+| `GET /api/episodes/:nummer` | Episode mit Transkript und Links |
+| `POST /api/analytics/page-view`, `/event` | Tracking (nur nach Cookie-Zustimmung) |
+| `POST /api/auth/login`, `/logout`, `GET /api/auth/me` | Anmeldung |
+
+Unter `/api/admin/*` nur mit Admin-Session: Transkripte, Links, RSS-Sync,
+Analytics-Auswertung, Backup. Die Endpunkte stehen in `server/api/admin.ts`.
+
 ### Woher die Episoden kommen
 
 ```
 Anchor-RSS-Feed
-  → Edge Function sync-rss-feed   (täglich 06:00 UTC per pg_cron,
-                                   oder manuell unter /admin/sync-episodes)
+  → server/rssSync.ts   (täglich 06:00 UTC im Server,
+                         oder manuell unter /admin/sync-episodes)
   → Tabelle episodes
-  → Frontend, und beim Build die Sitemap
+  → Frontend und /sitemap.xml
 ```
 
 ### Tabellen
@@ -99,31 +132,46 @@ Anchor-RSS-Feed
 | `episodes` | Episoden aus dem RSS-Feed; `is_preview` blendet sie aus |
 | `episode_transcriptions` | Transkripte, im Admin gepflegt |
 | `episode_links` | weiterführende Links, im Admin gepflegt |
-| `admin_users` | wer Admin-Zugang hat |
-| `newsletter_subscriptions` | Newsletter-Anmeldungen |
+| `admin_users` | Admin-Konten mit Passwort-Hash |
+| `admin_sessions` | laufende Admin-Logins (nur Hash des Cookie-Tokens) |
 | `analytics_sessions`, `analytics_page_views`, `analytics_events` | eigenes Tracking |
 | `rss_sync_log` | Protokoll der RSS-Syncs |
+| `schema_migrations` | welche Migrationen schon gelaufen sind |
 
-Die Migrationen liegen in `supabase/migrations/`.
+Die Migrationen liegen in `db/migrations/`. `supabase/` ist das alte Backend
+und wird nur noch als Referenz aufgehoben, bis `main` umgestellt ist.
 
 ### Admin-Zugang
 
-Login über Google. Freigeschaltet ist, wessen Mailadresse in `admin_users` steht.
-Den ersten Admin legt man per SQL an — siehe [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md).
+Login mit E-Mail und Passwort. Konten gibt es nur für Admins; angelegt bzw.
+neu gesetzt werden sie ausschließlich per Kommandozeile:
+
+```bash
+npm run admin:password -- deine@mail.de       # lokal
+node cli.mjs admin-password deine@mail.de     # im Container (Coolify → Terminal)
+```
+
+Das beendet zugleich alle laufenden Sitzungen dieses Admins. Nach zehn
+Fehlversuchen von einer IP ist der Login für 15 Minuten gesperrt.
 
 ### Backup
 
-Unter `/admin/backup` lädt ein Admin alle Tabellen als JSON-Datei herunter.
-Dafür braucht man keine Datenbank-Zugangsdaten: Der Export läuft mit dem
-Admin-Login über die normalen RLS-Rechte und lädt große Tabellen seitenweise.
+Unter `/admin/backup` lädt ein Admin alle Tabellen als JSON-Datei herunter
+(Tabellenliste: `shared/backupTables.ts`). Wiederherstellen:
 
-Nicht enthalten sind die Login-Konten (`auth.users` — Admins melden sich nach
-einer Wiederherstellung neu mit Google an), das Schema (steht in
-`supabase/migrations/`) und `newsletter_subscriptions` (nur für `service_role`
-lesbar; die App nutzt die Tabelle nicht, der Newsletter läuft über Brevo).
+```bash
+npm run db:import -- zir-backup-....json             # in eine leere Datenbank
+npm run db:import -- zir-backup-....json --replace   # vorhandene Daten ersetzen
+```
 
-Die Datei enthält personenbezogene Daten: sicher aufbewahren, nie ins Repo.
-Ein Import-Skript für die Wiederherstellung gibt es noch nicht.
+Der Import läuft in einer Transaktion und prüft am Ende die Zeilenzahlen —
+entweder ist danach alles drin oder nichts geändert. Passwörter stehen nicht im
+Backup; bei `--replace` bleiben die vorhandenen erhalten, sonst setzt man sie
+mit `admin:password` neu. Auch Backups aus der Supabase-Zeit lassen sich so
+einspielen (gleiches Format).
+
+Die Datei enthält personenbezogene Daten: sicher aufbewahren, nie ins Repo
+(`zir-backup-*.json` steht in der `.gitignore`).
 
 ## Zugänge
 
@@ -132,11 +180,10 @@ Bitte keine Passwörter weitergeben, sondern einladen:
 | System | Wofür | Wie |
 |---|---|---|
 | GitHub | Code | als Collaborator auf dieses Repo |
-| Supabase | Datenbank, Auth, Edge Function, anon key | Einladung in die Organisation |
-| Coolify | Deployments, Logs | Einladung ins Team |
+| Coolify | Deployments, Logs, Datenbank, Container-Terminal | Einladung ins Team |
+| Supabase | nur noch das Live-System auf `main`, bis zur Umstellung | über Bolt |
 
 ## Weitere Doku
 
 - [AGENTS.md](AGENTS.md) — Regeln, Fallstricke, bekannte Baustellen
 - [deploy/README.md](deploy/README.md) — Deployment auf Coolify und Umzug von Bolt
-- [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md) — Google OAuth und Admin-Einrichtung

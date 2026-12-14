@@ -9,111 +9,127 @@ Deployment: [deploy/README.md](deploy/README.md).
 
 ## Kurz
 
-- Vite/React-Single-Page-App, Backend komplett Supabase Cloud.
-- Produktion ist ein statisches Bundle, das nginx in einem Docker-Container auf Coolify ausliefert.
-- Basis-Branch ist derzeit **`vps-deploy`**, nicht `main` (siehe README → Aktueller Stand).
+- Vite/React-Single-Page-App mit eigener API (`server/`, Hono) und Postgres.
+- Produktion ist ein Docker-Container auf Coolify: Node liefert Seite und API aus.
+- Basis-Branch ist derzeit **`vps-deploy`**, nicht `main` — `main` ist das
+  Live-System bei Bolt und spricht noch mit Supabase (siehe README → Aktueller Stand).
 
 ## Regeln
 
-1. **`dist/` nie committen.** Der Container baut es selbst. Bolt hat es früher
-   mitcommittet, daraus entstanden bei jedem Merge Konflikte.
+1. **`dist/` und `dist-server/` nie committen.** Der Container baut sie selbst.
 2. **`.env` nie committen.** Vorlage ist `.env.example`.
-3. **Das Repo ist öffentlich.** Kein Key außer dem anon key, keine Server-IPs,
-   keine Mailadressen.
-4. **Nie den `service_role`-Key ins Frontend.** Alles mit `VITE_`-Präfix landet
-   lesbar im Browser-Bundle. Der Datenzugriff ist über Row Level Security in
-   Supabase abgesichert, nicht über den Key.
-5. **Datenbank nur über neue Migrationen** in `supabase/migrations/` ändern,
-   bestehende Migrationsdateien nicht anfassen.
-6. **Neue Tabelle → auch ins Backup.** In `src/lib/backupService.ts` zu
+3. **Das Repo ist öffentlich.** Keine Keys, keine Passwörter, keine
+   Server-IPs, keine Mailadressen. Einzige Ausnahme: das Passwort der lokalen
+   Docker-Datenbank (`zir`), die nur an 127.0.0.1 hängt.
+4. **Jeder Zugriff geht über die API.** Das Frontend kennt keine
+   Datenbank-Zugangsdaten. Wer was darf, entscheidet die API — es gibt kein
+   RLS mehr. Neue Admin-Endpunkte gehören deshalb unter `/api/admin` (dort
+   prüft `requireAdmin` die Session); alles unter `/api` außerhalb davon ist
+   öffentlich.
+5. **Datenbank nur über neue Migrationen** in `db/migrations/` ändern
+   (fortlaufend nummeriert, `0002_….sql`), bestehende nicht anfassen. Der
+   Server spielt sie beim Start ein. `supabase/migrations/` ist Altbestand.
+6. **Neue Tabelle → auch ins Backup.** In `shared/backupTables.ts` zu
    `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
-   im Backup unter `/admin/backup`, ohne dass es jemand merkt. Die Tabelle
-   braucht dafür eine RLS-Policy, die Admins lesen lässt.
+   im Backup unter `/admin/backup` und beim Import, ohne dass es jemand merkt.
+7. **Backup-Dateien nie committen.** Sie enthalten personenbezogene Daten.
 
 ## Fallstricke
 
 Alle sind schon einmal aufgetreten oder wurden knapp vermieden.
 
-### `VITE_`-Variablen werden beim Build eingebacken
+### Server-Code läuft ohne Build — nur Typen sind erlaubt
 
-Vite ersetzt `import.meta.env.VITE_*` zur Build-Zeit durch feste Strings. Als
-Runtime-Variable im laufenden Container wirken sie nicht — die Seite lädt dann,
-wirft aber sofort `Missing Supabase environment variables`.
+`npm run dev` startet `server/index.ts` direkt mit Node (Type Stripping). Node
+entfernt dabei nur Typen und übersetzt keine TypeScript-Syntax. Deshalb in
+`server/` und `shared/`:
 
-Eine neue `VITE_`-Variable muss deshalb an vier Stellen ergänzt werden:
-`.env.example`, `Dockerfile` (`ARG` und `ENV`), `docker-compose.yaml` (`args`)
-und in Coolify mit aktivem Haken **„Build Variable"**.
+- Imports **mit** Endung: `import { x } from './db.ts'`, Typen per `import type`
+- keine `enum`, keine `namespace`, keine Parameter-Properties
+  (`constructor(private x: number)`)
+
+`tsc -p tsconfig.server.json` (Teil von `npm run build`) prüft das.
+
+### jsonb-Werte nicht selbst serialisieren
+
+Für `jsonb`-Spalten `sql.json(wert)` verwenden, nicht `JSON.stringify(wert)`.
+Sonst speichert postgres.js einen JSON-**String** statt eines Objekts, und
+Abfragen wie `event_data->>'x'` liefern nichts.
+
+### Schreibzugriffe brauchen gleiche Herkunft
+
+Die API lehnt `POST`/`PUT`/`PATCH`/`DELETE` ab, wenn der `Origin`-Header nicht
+zum `Host` passt (CSRF-Schutz), und verlangt `Content-Type: application/json`.
+Folge: Ein Proxy davor muss den `Host` unverändert durchreichen. Der
+Coolify-Proxy tut das; im Vite-Dev-Server steht dafür `changeOrigin: false` in
+`vite.config.ts` — die Kurzschreibweise `'/api': url` setzt `changeOrigin: true`
+und alle Schreibzugriffe bekommen 403.
 
 ### Port 3000 an drei Stellen
 
-nginx `listen` in `deploy/nginx/default.conf`, `EXPOSE` und `HEALTHCHECK` im
-`Dockerfile`, und *Ports Exposes* in Coolify müssen übereinstimmen. Sonst
-findet der Proxy kein Backend und antwortet mit **502 Bad Gateway**. 3000 ist
-gewählt, weil Coolify das voreinstellt.
+`PORT` bzw. `EXPOSE` und `HEALTHCHECK` im `Dockerfile` und *Ports Exposes* in
+Coolify müssen übereinstimmen. Sonst findet der Proxy kein Backend und
+antwortet mit **502 Bad Gateway**. 3000 ist gewählt, weil Coolify das voreinstellt.
 
 ### Neue Routen brauchen keine Server-Config
 
-nginx liefert per `try_files $uri $uri/ /index.html` für jede unbekannte URL
-die App aus, das Routing passiert im Browser. Folge: Der Server gibt nie einen
-echten 404 zurück, auch nicht für Unsinn-URLs.
-
-### nginx: `add_header` in einer `location` verwirft die geerbten Header
-
-Wer in `deploy/nginx/default.conf` eine `location` mit eigenem `add_header`
-anlegt, muss dort Security-Header und `X-Robots-Tag` wiederholen. Besonders
-wichtig bei `location = /index.html`: Jeder Deep-Link landet per internem
-Redirect genau dort.
+Der Server liefert für jede unbekannte URL außerhalb von `/api` und `/assets`
+die App aus, das Routing passiert im Browser. Folge: Seiten-URLs bekommen nie
+einen echten 404, auch nicht Unsinn. Unter `/api` und `/assets` dagegen schon.
 
 ### Cache-Header nicht vertauschen
 
 `index.html` muss `no-cache` bleiben, `/assets/` darf `immutable` sein. Würde
 `index.html` gecacht, zeigt sie nach einem Deploy auf Asset-Hashes, die es
-nicht mehr gibt. Und kein `expires` zusätzlich zu `add_header Cache-Control` —
-das ergibt zwei Header, und der Browser nimmt den ersten.
+nicht mehr gibt. API-Antworten sind `no-store`. Alles in `server/app.ts`.
+
+### `VITE_`-Variablen werden beim Build eingebacken
+
+Derzeit gibt es keine. Wer eine neue braucht: Vite ersetzt
+`import.meta.env.VITE_*` zur Build-Zeit durch feste Strings, als
+Runtime-Variable im Container wirken sie nicht. Sie muss dann in
+`.env.example`, im `Dockerfile` (`ARG` + `ENV` in der Build-Stage),
+`docker-compose.yaml` (`build.args`) und in Coolify mit Haken
+**„Build Variable"** stehen. Und: Sie ist im Browser lesbar, also nie ein Geheimnis.
 
 ### Sitemap
 
-`scripts/generate-sitemap.ts` erzeugt `public/sitemap.xml` beim Build aus der
-Tabelle `episodes`. Im Docker-Build ist das bewusst nicht fatal: Ist Supabase
-nicht erreichbar, wird die eingecheckte Datei verwendet. Danach läuft
-`npm run build --ignore-scripts`, damit `prebuild` sie nicht ein zweites Mal
-ohne Fallback erzeugt.
-
-Ein lokales `npm run build` ändert `public/sitemap.xml` (mindestens die
-`lastmod`-Daten). Nur committen, wenn tatsächlich neue Episoden dazugekommen sind.
+`/sitemap.xml` erzeugt der Server bei jedem Abruf aus der Tabelle `episodes`.
+Neue Episoden stehen damit sofort drin. `public/sitemap.xml` ist nur noch der
+Fallback, falls die Datenbank nicht antwortet — nicht pflegen.
 
 ### Kanonische Domain ist `www`
 
 Canonicals, OG-Tags, Sitemap und `robots.txt` zeigen auf
-`https://www.zukunft-ist-relativ.de`. nginx leitet die Domain ohne `www` per
-301 dorthin um. In Coolify müssen trotzdem **beide** Domains eingetragen sein,
-sonst erreicht die Anfrage ohne `www` den Container nie.
+`https://www.zukunft-ist-relativ.de`. Der Server leitet die Domain ohne `www`
+per 301 dorthin um. In Coolify müssen trotzdem **beide** Domains eingetragen
+sein, sonst erreicht die Anfrage ohne `www` den Container nie.
 
 ### Testdomain ist `noindex`
 
-`zir.torinea.com` bekommt per `map $host` in der nginx-Config
-`X-Robots-Tag: noindex, nofollow`. Für eine weitere Staging-Domain reicht eine
-Zeile in dieser `map`.
+`zir.torinea.com` steht in `NOINDEX_HOSTS` in `server/app.ts` und bekommt
+`X-Robots-Tag: noindex, nofollow`. Für eine weitere Staging-Domain dort ergänzen.
 
 ## Vor dem Push prüfen
 
 ```bash
 npm run lint                  # muss ohne Fehler durchlaufen
-npm run build                 # Typecheck (tsc -b) und Bundle
+npm run build                 # Typecheck Frontend + Server, beide Bundles
 docker compose up --build     # produktionsnah auf http://localhost:8080
 ```
 
 Im laufenden Container einen Deep-Link direkt aufrufen (z. B. `/episode/1`,
-muss 200 liefern) und `/healthz` (muss `ok` liefern).
+muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
 
 ## Bekannte Baustellen
 
+- **Keine automatisierten Tests.** Die API wurde beim Umbau von Supabase per
+  Skript gegen die Live-Daten geprüft, aber es gibt keine Test-Suite im Repo.
 - **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
   `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
   `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
-  `supabase/functions` ist bewusst nicht gelintet (Deno-Runtime).
-- **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1,2 MB (262 kB gzip).
+- **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1 MB (222 kB gzip).
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
-- **Supabase nicht per CLI verlinkt.** Es gibt kein `supabase/config.toml`;
-  Migrationen wurden bisher außerhalb des Repos eingespielt. Wer das Schema
-  ändert, muss die Migration selbst im Supabase-Projekt ausführen.
+- **Datenschutztext im Impressum** nennt noch Supabase als Speicherort und
+  erwähnt das Admin-Login-Cookie `zir_session` nicht. Vor dem Go-live prüfen.
+- **`supabase/`** ist Altbestand und wird nach der Umstellung gelöscht.
