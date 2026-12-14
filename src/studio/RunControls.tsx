@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Loader2, Save, Sparkles } from 'lucide-react';
-import { AiSettings, completeLocalRun, executeOnServer, localPromptText, StudioRun } from './ai';
+import { Bot, Check, ClipboardCopy, Loader2, Save, Sparkles } from 'lucide-react';
+import { AiSettings, completeLocalRun, executeOnServer, localPromptText, reloadRun, StudioRun } from './ai';
 
 const btn = 'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50';
 
@@ -47,6 +47,11 @@ export default function RunControls(p: Props) {
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
   };
+  const fetchFromConnector = (r: StudioRun) => go(async () => {
+    const fresh = await reloadRun(r.id);
+    if (!fresh?.result?.trim()) throw new Error('Noch keine Antwort vom Claude-Connector da.');
+    setPasted(fresh.result);
+  });
   const viaServer = () => go(async () => { await p.apply(await executeOnServer(await p.create('server'))); p.onSpentChanged?.(); });
   const viaChat = () => go(async () => { const r = await p.create('lokal'); setLocalRun(r); setPasted(''); await copy(r); });
 
@@ -84,6 +89,9 @@ export default function RunControls(p: Props) {
               className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Übernehmen</button>
             <button onClick={() => copy(localRun)} className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:underline">
               <ClipboardCopy className="h-3 w-3" /> Auftrag nochmal kopieren
+            </button>
+            <button onClick={() => fetchFromConnector(localRun)} disabled={busy} className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:underline">
+              <Bot className="h-3 w-3" /> Antwort vom Connector holen
             </button>
           </div>
         </div>

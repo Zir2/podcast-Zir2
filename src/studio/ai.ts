@@ -223,6 +223,9 @@ export async function executeOnServer(run: StudioRun): Promise<StudioRun> {
 }
 
 /** Lokaler Modus: eingefügtes Ergebnis speichern. */
+/** Auftrag neu laden, z. B. wenn der Claude-Connector eine Antwort hinterlegt hat. */
+export const reloadRun = (id: string) => repo.get<StudioRun>('studio_runs', { id });
+
 export async function completeLocalRun(run: StudioRun, resultText: string): Promise<StudioRun> {
   if (!resultText.trim()) throw new Error('Bitte das Ergebnis aus dem Chat einfügen.');
   return repo.update<StudioRun>('studio_runs', { id: run.id }, {

@@ -28,3 +28,8 @@ __pycache__/
 tools/sicherung/.env
 tools/sicherung/sicherungen/
 tools/sicherung/*.log
+
+# Claude-Connector
+tools/mcp-studio/node_modules/
+tools/mcp-studio/dist/
+tools/mcp-studio/.env
