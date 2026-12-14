@@ -10,11 +10,11 @@ import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import StudioPage from './studio/StudioPage';
-import PackagePage from './studio/PackagePage';
 import SettingsPage from './studio/SettingsPage';
 import ArchivePage from './studio/ArchivePage';
 import TopicFinderPage from './studio/TopicFinderPage';
-import PostProductionPage from './studio/PostProductionPage';
+import EpisodePage from './studio/EpisodePage';
+import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
 import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -78,13 +78,15 @@ function App() {
           }
         />
         <Route
-          path="/admin/studio/paket/:topicId"
+          path="/admin/studio/folge/:topicId"
           element={
             <ProtectedRoute>
-              <PackagePage />
+              <EpisodePage />
             </ProtectedRoute>
           }
         />
+        {/* alte Adressen aus Stufe 2 und 4 */}
+        <Route path="/admin/studio/paket/:topicId" element={<LegacyStepRedirect step="vorbereitung" />} />
         <Route
           path="/admin/studio/einstellungen"
           element={
@@ -109,14 +111,7 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/admin/studio/aufnahme/:topicId"
-          element={
-            <ProtectedRoute>
-              <PostProductionPage />
-            </ProtectedRoute>
-          }
-        />
+        <Route path="/admin/studio/aufnahme/:topicId" element={<LegacyStepRedirect step="aufnahme" />} />
         <Route
           path="/admin/analytics"
           element={

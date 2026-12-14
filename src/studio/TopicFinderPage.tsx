@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Check, ClipboardCopy, Laptop, Loader2, Save, Server, Sparkles } from 'lucide-react';
+import { ArrowLeft, Loader2 } from 'lucide-react';
+import RunControls from './RunControls';
 import AdminNav from '../components/AdminNav';
 import { loadStudio } from './studioService';
 import type { StudioTopic } from './types';
-import { AiSettings, completeLocalRun, executeOnServer, loadSettings, localPromptText, monthCostUsd, StudioRun } from './ai';
+import { AiSettings, loadSettings, monthCostUsd, StudioRun } from './ai';
 import { ArchiveEpisode, frequentTermsWithoutEpisode, loadArchive } from './archive';
 import { applyTopicsRun, createTopicsRun, loadTopicRuns, Pattern, successPattern } from './topicFinder';
 
-const btn = 'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
 const PATTERN_CLASS: Record<Pattern, string> = {
   pushen: 'text-emerald-300',
   halten: 'text-slate-300',
@@ -27,18 +27,12 @@ export default function TopicFinderPage() {
   const [spent, setSpent] = useState(0);
   const [runs, setRuns] = useState<StudioRun[]>([]);
   const [count, setCount] = useState(5);
-  const [localRun, setLocalRun] = useState<StudioRun | null>(null);
-  const [pasted, setPasted] = useState('');
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ created: StudioTopic[]; skipped: string[] } | null>(null);
 
   const reloadRuns = useCallback(async () => {
-    const r = await loadTopicRuns();
-    setRuns(r);
-    setLocalRun(r.find(x => x.mode === 'lokal' && x.status === 'offen') ?? null);
+    setRuns(await loadTopicRuns());
   }, []);
 
   useEffect(() => {
@@ -61,12 +55,8 @@ export default function TopicFinderPage() {
   const pattern = useMemo(() => successPattern(topics.filter(t => t.status === 'veroeffentlicht')), [topics]);
   const terms = useMemo(() => frequentTermsWithoutEpisode(archive, 20), [archive]);
 
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true); setError(null); setNotice(null);
-    try { await fn(); } catch (e) { setError(errorText(e)); await reloadRuns().catch(() => undefined); } finally { setBusy(false); }
-  };
-
   const finish = async (done: StudioRun) => {
+    setNotice(null);
     const res = await applyTopicsRun(done, topics);
     setTopics(t => [...res.created, ...t]);
     setNotice(res);
@@ -74,24 +64,17 @@ export default function TopicFinderPage() {
     await reloadRuns();
   };
 
-  const copyPrompt = async (r: StudioRun) => {
-    await navigator.clipboard.writeText(localPromptText(r.system_prompt, r.prompt));
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  };
-
   if (loading) {
     return <div className="min-h-screen bg-page-bg flex items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>;
   }
 
-  const limitReached = settings ? spent >= Number(settings.monthly_limit_usd) : false;
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
       <AdminNav />
       <main className="mx-auto max-w-6xl px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Redaktionsplan
+          <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Themen suchen</h1>
@@ -120,42 +103,11 @@ export default function TopicFinderPage() {
             </label>
             {archiveError && <span className="text-xs text-amber-200">Archiv nicht geladen, Suche ohne Transkript-Begriffe.</span>}
           </div>
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="rounded-xl border border-white/10 p-4 space-y-2">
-              <p className="font-medium flex items-center gap-2"><Server className="h-4 w-4 text-cyan-400" /> Über den Server</p>
-              <p className="text-sm text-slate-400">
-                Modell: {settings?.model || <span className="text-amber-200">noch keins gewählt</span>}{settings?.web_search ? ' · mit Websuche' : ''}<br />
-                Diesen Monat: {spent.toFixed(2)} von {Number(settings?.monthly_limit_usd ?? 0).toFixed(2)} USD
-              </p>
-              <button disabled={busy || !settings?.model || limitReached}
-                onClick={() => run(async () => finish(await executeOnServer(await createTopicsRun(topics, archive, 'server', count))))}
-                className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Themen suchen
-              </button>
-            </div>
-            <div className="rounded-xl border border-white/10 p-4 space-y-2">
-              <p className="font-medium flex items-center gap-2"><Laptop className="h-4 w-4 text-cyan-400" /> Lokal mit Claude oder Gemini</p>
-              <button disabled={busy}
-                onClick={() => run(async () => {
-                  const r = await createTopicsRun(topics, archive, 'lokal', count);
-                  setLocalRun(r); setPasted('');
-                  await copyPrompt(r);
-                })}
-                className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-                {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <ClipboardCopy className="h-4 w-4" />}
-                {localRun ? 'Neuen Prompt kopieren' : 'Prompt kopieren'}
-              </button>
-              {localRun && (
-                <div className="space-y-2">
-                  <textarea rows={5} value={pasted} onChange={e => setPasted(e.target.value)} placeholder="Antwort aus dem Chat hier einfügen"
-                    className="w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400" />
-                  <button disabled={busy || !pasted.trim()}
-                    onClick={() => run(async () => { await finish(await completeLocalRun(localRun, pasted)); setPasted(''); setLocalRun(null); })}
-                    className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Vorschläge übernehmen</button>
-                </div>
-              )}
-            </div>
-          </div>
+          <RunControls label="Themen mit KI suchen" settings={settings} spent={spent} onError={setError}
+            onSpentChanged={async () => setSpent(await monthCostUsd())}
+            openLocalRun={runs.find(x => x.mode === 'lokal' && x.status === 'offen') ?? null}
+            create={mode => createTopicsRun(topics, archive, mode, count)}
+            apply={finish} />
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Loader2, Mic, Package, Save, Trash2, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Loader2, Save, Trash2, X } from 'lucide-react';
 import {
   ApprovalColor,
   COLOR_LABELS,
@@ -12,7 +11,6 @@ import {
   StudioTopic,
   TopicDraft,
   TopicStatus, approvalForStatus, allRejected } from './types';
-import { buildNotebookPrompt } from './prompt';
 import DuplicateCheck from './DuplicateCheck';
 import { clearApproval, createTopic, deleteTopic, loadHistory, setApproval, updateTopic } from './studioService';
 
@@ -71,19 +69,6 @@ export default function TopicEditor(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [comment, setComment] = useState('');
-  const [copied, setCopied] = useState(false);
-
-  // Nutzt den aktuellen Entwurf, also auch noch nicht gespeicherte Änderungen
-  const copyPrompt = async () => {
-    const text = buildNotebookPrompt(draft, props.archive ?? []);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setError('Kopieren nicht möglich. Bitte im Browser die Zwischenablage erlauben.');
-    }
-  };
 
   const myApproval = topic && currentMemberId
     ? approvals.find(a => a.topic_id === topic.id && a.member_id === currentMemberId)
@@ -178,24 +163,7 @@ export default function TopicEditor(props: Props) {
   return (
     <div className="rounded-2xl border border-white/10 bg-slate-900/80 p-5 md:p-6" data-testid="topic-editor">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-5">
-        <h2 className="text-xl font-semibold text-white">{topic ? 'Thema bearbeiten' : 'Neues Thema'}</h2>
-        <button onClick={copyPrompt} type="button" title="Prompt für NotebookLM in die Zwischenablage kopieren"
-          className="ml-auto inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/5">
-          {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <ClipboardCopy className="h-4 w-4" />}
-          {copied ? 'Kopiert' : 'NotebookLM-Prompt'}
-        </button>
-        {topic && (
-          <Link to={`/admin/studio/paket/${topic.id}`}
-            className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-3 py-1.5 text-sm font-medium text-slate-900 hover:bg-cyan-400">
-            <Package className="h-4 w-4" /> Folgen-Paket
-          </Link>
-        )}
-        {topic && (
-          <Link to={`/admin/studio/aufnahme/${topic.id}`}
-            className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-1.5 text-sm text-slate-200 hover:bg-white/5">
-            <Mic className="h-4 w-4" /> Nach der Aufnahme
-          </Link>
-        )}
+        <h2 className="text-xl font-semibold text-white">{topic ? 'Thema und Freigabe' : 'Neues Thema'}</h2>
         <button onClick={props.onClose} className="text-slate-400 hover:text-white" aria-label="Schließen">
           <X className="h-5 w-5" />
         </button>

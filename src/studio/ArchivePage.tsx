@@ -24,10 +24,10 @@ export default function ArchivePage() {
       <AdminNav />
       <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Redaktionsplan
+          <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>
         <div>
-          <h1 className="text-2xl md:text-3xl font-bold">Archivsuche</h1>
+          <h1 className="text-2xl md:text-3xl font-bold">In alten Folgen suchen</h1>
           <p className="text-slate-400 mt-1 text-sm">
             Durchsucht Titel, Beschreibung und Transkript aller {episodes.length} Folgen ({withTranscript} mit Transkript).
             Mehrere Wörter müssen alle vorkommen; "in Anführungszeichen" sucht die genaue Wortfolge.

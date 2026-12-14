@@ -55,7 +55,7 @@ also auch dort. Jede Ausführung landet mit Kosten in `studio_runs`; das Monatsl
    Transkripte von #9, #10, #14, #19–#23 und #32 an (maschinell erkannt, ohne Sprecher); vorhandene Transkripte
    werden nicht überschrieben. Danach erscheinen sie auch auf der Webseite und in den Crawler-Seiten.
 
-Danach im Redaktionsplan:
+Danach im Redaktionsplan (Bedienung: `BEDIENUNG.md`):
 - **Archivsuche** (`/admin/studio/archiv`): Volltextsuche über Titel, Beschreibung und alle Transkripte.
 - **Dopplungs-Check:** Im Thema zeigt ein Kasten ähnliche frühere Folgen, während man tippt.
 - **Themen suchen** (`/admin/studio/themenfinder`): Erfolgsmuster aus den Abrufen der ersten 7 Tage, Begriffe,
@@ -72,7 +72,7 @@ keine Datenbankänderung nötig.
 2. **Lokale Spracherkennung:** siehe `tools/transkription/README.md`. Einzelspuren auf `Transkribieren.cmd`
    ziehen; daneben entstehen `.srt`-Dateien. Die Audiodateien bleiben auf dem PC (entschieden am 14.12.2026).
 
-Ablauf im Studio: Thema öffnen → **Nach der Aufnahme**
+Ablauf im Studio: Thema öffnen → Schritt **Aufnahme** und **Veröffentlichen** (Bedienung: `BEDIENUNG.md`)
 1. **Transkript:** pro Sprecher die SRT hochladen → Vorschau → „Zusammenführen und speichern“. Sprecher lassen
    sich pro Zeile korrigieren. „Auf die Webseite übernehmen“ ersetzt das öffentliche Transkript der Folge.
 2. **Shownotes und Kapitel:** 3 Titel (max. 60 Zeichen), Beschreibung 120–180 Wörter, Kapitel ab 00:00, Tags.

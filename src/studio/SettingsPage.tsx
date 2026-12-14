@@ -103,12 +103,13 @@ export default function SettingsPage() {
       <AdminNav />
       <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Redaktionsplan
+          <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>
         <h1 className="text-2xl md:text-3xl font-bold">Studio-Einstellungen</h1>
 
         <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 space-y-4">
-          <h2 className="text-lg font-semibold">KI über OpenRouter</h2>
+          <h2 className="text-lg font-semibold">KI auf dem Server (OpenRouter)</h2>
+          <p className="text-sm text-slate-300">Ohne diese Einrichtung funktioniert alles trotzdem: Die KI-Knöpfe kopieren dann einen Auftrag, den ihr in Claude oder Gemini einfügt.</p>
           <p className="text-sm text-slate-400">
             Der Schlüssel steht nicht hier, sondern als Secret <code>OPENROUTER_API_KEY</code> bei der Supabase-Funktion
             <code> studio-ai</code>. Setzt zusätzlich bei OpenRouter ein Ausgabenlimit am Schlüssel; das Limit hier ist die zweite Sicherung.
@@ -138,9 +139,15 @@ export default function SettingsPage() {
           </div>
         </section>
 
-        {templates.map(t => (
-          <TemplateEditor key={t.id} tpl={t} onSaved={u => setTemplates(list => list.map(x => (x.id === u.id ? u : x)))} />
-        ))}
+        <details className="rounded-2xl border border-white/10 bg-slate-900/40 p-5">
+          <summary className="cursor-pointer text-lg font-semibold">Für Fortgeschrittene: Aufträge an die KI und Stimmprofil</summary>
+          <p className="mt-2 text-sm text-slate-400">Hier steht, was die KI bei jedem Knopf genau bekommt. Nur ändern, wenn ihr wisst, was ihr tut; Platzhalter in doppelten geschweiften Klammern nicht löschen.</p>
+          <div className="mt-4 space-y-6">
+            {templates.map(t => (
+              <TemplateEditor key={t.id} tpl={t} onSaved={u => setTemplates(list => list.map(x => (x.id === u.id ? u : x)))} />
+            ))}
+          </div>
+        </details>
       </main>
     </div>
   );

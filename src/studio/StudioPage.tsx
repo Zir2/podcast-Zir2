@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Archive, Download, Loader2, Plus, Search, Settings, Sparkles } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { ChevronDown, ChevronRight, Loader2, Plus, Search, Sparkles } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import AdminNav from '../components/AdminNav';
-import { useAuth } from '../contexts/AuthContext';
 import TopicEditor from './TopicEditor';
 import { download, exportAll, loadStudio, topicsToCsv } from './studioService';
+import { useCurrentMemberId } from './useCurrentMember';
 import {
   ApprovalColor,
+  COLOR_LABELS,
   STATUS_LABELS,
   StudioApproval,
   StudioMember,
@@ -45,8 +46,10 @@ function formatDate(d: string | null) {
   return `${day}.${m}.${y}`;
 }
 
+const menuItem = 'block w-full text-left px-3 py-2 text-sm text-slate-200 hover:bg-white/5';
+
 export default function StudioPage() {
-  const { user } = useAuth();
+  const navigate = useNavigate();
   const [topics, setTopics] = useState<StudioTopic[]>([]);
   const [members, setMembers] = useState<StudioMember[]>([]);
   const [approvals, setApprovals] = useState<StudioApproval[]>([]);
@@ -54,8 +57,8 @@ export default function StudioPage() {
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>('planung');
   const [query, setQuery] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const currentMemberId = useCurrentMemberId(members);
 
   useEffect(() => {
     loadStudio()
@@ -68,11 +71,6 @@ export default function StudioPage() {
       .finally(() => setLoading(false));
   }, []);
 
-  const currentMemberId = useMemo(
-    () => members.find(m => m.email.toLowerCase() === (user?.email ?? '').toLowerCase())?.id ?? null,
-    [members, user?.email],
-  );
-
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
     return topics
@@ -84,8 +82,6 @@ export default function StudioPage() {
           : (b.episode_number ?? -1) - (a.episode_number ?? -1) || a.title.localeCompare(b.title),
       );
   }, [topics, view, query]);
-
-  const selected = topics.find(t => t.id === selectedId) ?? null;
 
   const handleExport = async (kind: 'json' | 'csv') => {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -104,41 +100,52 @@ export default function StudioPage() {
   return (
     <div className="min-h-screen bg-page-bg text-white">
       <AdminNav />
-      <main className="mx-auto max-w-7xl px-4 md:px-8 py-8">
+      <main className="mx-auto max-w-5xl px-4 md:px-8 py-8">
         <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
           <div>
             <h1 className="text-3xl font-bold">Redaktionsplan</h1>
-            <p className="text-slate-400 mt-1">Ein Thema ist freigegeben, wenn alle auf Grün stehen.</p>
+            <p className="text-slate-400 mt-1">Thema anklicken, um die Folge Schritt für Schritt vorzubereiten.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={() => { setCreating(true); setSelectedId(null); }}
+          <div className="flex flex-wrap items-center gap-2">
+            <button onClick={() => setCreating(c => !c)}
               className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 font-medium text-slate-900 hover:bg-cyan-400">
               <Plus className="h-4 w-4" /> Neues Thema
             </button>
-            <button onClick={() => handleExport('csv')}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
-              <Download className="h-4 w-4" /> CSV
-            </button>
             <Link to="/admin/studio/themenfinder"
-              className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/50 px-3 py-2 text-cyan-200 hover:bg-cyan-400/10">
+              className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/50 px-4 py-2 text-cyan-200 hover:bg-cyan-400/10">
               <Sparkles className="h-4 w-4" /> Themen suchen
             </Link>
-            <Link to="/admin/studio/archiv"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
-              <Archive className="h-4 w-4" /> Archivsuche
-            </Link>
-            <Link to="/admin/studio/einstellungen"
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
-              <Settings className="h-4 w-4" /> Einstellungen
-            </Link>
-            <button onClick={() => handleExport('json')}
-              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
-              <Download className="h-4 w-4" /> Sicherung
-            </button>
+            <details className="relative">
+              <summary className="list-none cursor-pointer inline-flex items-center gap-1 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
+                Mehr <ChevronDown className="h-4 w-4" />
+              </summary>
+              <div className="absolute right-0 z-20 mt-1 w-56 overflow-hidden rounded-lg border border-white/15 bg-slate-900 shadow-xl">
+                <Link to="/admin/studio/archiv" className={menuItem}>In alten Folgen suchen</Link>
+                <button onClick={() => handleExport('csv')} className={menuItem}>Als Tabelle herunterladen (CSV)</button>
+                <button onClick={() => handleExport('json')} className={menuItem}>Sicherung herunterladen</button>
+                <Link to="/admin/studio/einstellungen" className={menuItem}>Einstellungen</Link>
+              </div>
+            </details>
           </div>
         </div>
 
         {error && <p className="mb-4 rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200">{error}</p>}
+
+        {creating && (
+          <div className="mb-6">
+            <TopicEditor
+              topic={null}
+              members={members}
+              approvals={approvals}
+              currentMemberId={currentMemberId}
+              newDefaults={view === 'planung' ? { episode_number: nextEpisodeNumber(topics) } : undefined}
+              onClose={() => setCreating(false)}
+              onSaved={t => navigate(`/admin/studio/folge/${t.id}?schritt=thema`)}
+              onDeleted={() => setCreating(false)}
+              onApprovalChanged={() => undefined}
+            />
+          </div>
+        )}
 
         <div className="flex flex-wrap items-center gap-2 mb-4">
           {VIEWS.map(v => (
@@ -149,7 +156,7 @@ export default function StudioPage() {
           ))}
           <label className="relative ml-auto w-full sm:w-64">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Suchen"
+            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Im Plan suchen"
               className="w-full rounded-lg bg-slate-800/80 border border-white/10 pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-cyan-400" />
           </label>
         </div>
@@ -157,90 +164,56 @@ export default function StudioPage() {
         {loading ? (
           <div className="flex justify-center py-20"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-            <ul className="space-y-2" data-testid="topic-list">
-              {visible.length === 0 && <li className="text-slate-400 py-8 text-center">Keine Einträge.</li>}
-              {visible.map(t => {
-                const summary = summarizeApprovals(t.id, members, approvals);
-                return (
-                  <li key={t.id}>
-                    <button onClick={() => { setSelectedId(t.id); setCreating(false); }}
-                      className={`w-full text-left rounded-xl border px-4 py-3 transition-colors ${selectedId === t.id ? 'border-cyan-400 bg-cyan-400/5' : 'border-white/10 bg-slate-900/60 hover:border-white/25'}`}>
-                      <div className="flex items-start gap-3">
-                        <span className="text-slate-500 font-mono text-sm w-9 shrink-0 pt-0.5">
-                          {t.episode_number !== null ? `#${t.episode_number}` : '–'}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="font-medium text-white leading-snug">{t.title}</p>
-                          <p className="text-xs text-slate-400 mt-1">
-                            {STATUS_LABELS[t.status]}
-                            {t.recording_date && ` · Aufnahme ${formatDate(t.recording_date)}`}
-                            {t.publish_date && ` · ${t.status === 'veroeffentlicht' ? 'erschienen' : 'Veröffentlichung'} ${formatDate(t.publish_date)}`}
-                            {t.views_first_7_days !== null && ` · ${t.views_first_7_days} Abrufe`}
-                          </p>
-                        </div>
-                        {t.status !== 'veroeffentlicht' && (
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            {t.status === 'abgelehnt' ? (
-                              <span className="rounded-full border px-2 py-0.5 text-[11px] bg-rose-500/15 text-rose-200 border-rose-500/40">Abgelehnt</span>
-                            ) : (
-                              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${SUMMARY_BADGE[summary]}`}>{SUMMARY_LABEL[summary]}</span>
-                            )}
-                            <span className="flex gap-1.5">
-                              {members.map(m => {
-                                const a = approvals.find(x => x.topic_id === t.id && x.member_id === m.id);
-                                return (
-                                  <span key={m.id} title={`${m.name}: ${a ? a.color : 'offen'}`}
-                                    className="flex items-center gap-1 text-[11px] text-slate-400">
-                                    <span className={`h-2.5 w-2.5 rounded-full ${a ? DOT[a.color] : 'bg-slate-600'}`} />
-                                    {m.name.charAt(0)}
-                                  </span>
-                                );
-                              })}
-                            </span>
-                          </div>
-                        )}
+          <ul className="space-y-2" data-testid="topic-list">
+            {visible.length === 0 && <li className="text-slate-400 py-8 text-center">Keine Einträge.</li>}
+            {visible.map(t => {
+              const summary = summarizeApprovals(t.id, members, approvals);
+              return (
+                <li key={t.id}>
+                  <Link to={`/admin/studio/folge/${t.id}`}
+                    className="block rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 transition-colors hover:border-cyan-400/60">
+                    <div className="flex items-start gap-3">
+                      <span className="text-slate-500 font-mono text-sm w-9 shrink-0 pt-0.5">
+                        {t.episode_number !== null ? `#${t.episode_number}` : '–'}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium text-white leading-snug">{t.title}</p>
+                        <p className="text-xs text-slate-400 mt-1">
+                          {STATUS_LABELS[t.status]}
+                          {t.recording_date && ` · Aufnahme ${formatDate(t.recording_date)}`}
+                          {t.publish_date && ` · ${t.status === 'veroeffentlicht' ? 'erschienen' : 'Veröffentlichung'} ${formatDate(t.publish_date)}`}
+                          {t.views_first_7_days !== null && ` · ${t.views_first_7_days} Abrufe`}
+                          {t.source === 'ki' && ' · Vorschlag der KI'}
+                        </p>
                       </div>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="lg:sticky lg:top-6 self-start">
-              {(selected || creating) ? (
-                <TopicEditor
-                  topic={creating ? null : selected}
-                  archive={topics.filter(x => x.status === 'veroeffentlicht')}
-                  newDefaults={view === 'planung' ? { episode_number: nextEpisodeNumber(topics) } : undefined}
-                  members={members}
-                  approvals={approvals}
-                  currentMemberId={currentMemberId}
-                  onClose={() => { setSelectedId(null); setCreating(false); }}
-                  onSaved={t => {
-                    setTopics(list => (list.some(x => x.id === t.id) ? list.map(x => (x.id === t.id ? t : x)) : [t, ...list]));
-                    setCreating(false);
-                    setSelectedId(t.id);
-                    // Ansicht wechseln, falls das Thema jetzt in einem anderen Reiter steht
-                    setView(v => (v === 'alle' || v === viewOf(t) ? v : viewOf(t)));
-                  }}
-                  onDeleted={id => {
-                    setTopics(list => list.filter(x => x.id !== id));
-                    setApprovals(list => list.filter(a => a.topic_id !== id));
-                    setSelectedId(null);
-                  }}
-                  onApprovalChanged={change => setApprovals(list => {
-                    const rest = list.filter(a => !(a.topic_id === change.topic_id && a.member_id === change.member_id));
-                    return 'removed' in change ? rest : [...rest, change];
-                  })}
-                />
-              ) : (
-                <div className="rounded-2xl border border-dashed border-white/15 p-10 text-center text-slate-400">
-                  Thema links auswählen oder ein neues anlegen.
-                </div>
-              )}
-            </div>
-          </div>
+                      {t.status !== 'veroeffentlicht' && (
+                        <div className="flex flex-col items-end gap-1 shrink-0">
+                          {t.status === 'abgelehnt' ? (
+                            <span className="rounded-full border px-2 py-0.5 text-[11px] bg-rose-500/15 text-rose-200 border-rose-500/40">Abgelehnt</span>
+                          ) : (
+                            <span className={`rounded-full border px-2 py-0.5 text-[11px] ${SUMMARY_BADGE[summary]}`}>{SUMMARY_LABEL[summary]}</span>
+                          )}
+                          <span className="flex gap-1.5">
+                            {members.map(m => {
+                              const a = approvals.find(x => x.topic_id === t.id && x.member_id === m.id);
+                              return (
+                                <span key={m.id} title={`${m.name}: ${a ? COLOR_LABELS[a.color] : 'noch offen'}`}
+                                  className="flex items-center gap-1 text-[11px] text-slate-400">
+                                  <span className={`h-2.5 w-2.5 rounded-full ${a ? DOT[a.color] : 'bg-slate-600'}`} />
+                                  {m.name.charAt(0)}
+                                </span>
+                              );
+                            })}
+                          </span>
+                        </div>
+                      )}
+                      <ChevronRight className="h-5 w-5 text-slate-600 shrink-0 self-center" />
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         )}
       </main>
     </div>
