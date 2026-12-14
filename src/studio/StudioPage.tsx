@@ -198,6 +198,7 @@ export default function StudioPage() {
               {(selected || creating) ? (
                 <TopicEditor
                   topic={creating ? null : selected}
+                  archive={topics.filter(x => x.status === 'veroeffentlicht')}
                   newDefaults={view === 'planung' ? { episode_number: nextEpisodeNumber(topics) } : undefined}
                   members={members}
                   approvals={approvals}
