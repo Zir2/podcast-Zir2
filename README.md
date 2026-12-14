@@ -63,7 +63,7 @@ docker compose up --build   # http://localhost:8080
 | `npm run build` | Sitemap aus Supabase erzeugen (`prebuild`), dann Typecheck und Bundle nach `dist/`. Braucht die `.env`. |
 | `npm run preview` | gebautes `dist/` lokal ausliefern |
 | `npm run generate-sitemap` | nur `public/sitemap.xml` neu erzeugen |
-| `npm run lint` | ⚠ läuft derzeit nicht, es fehlt eine `eslint.config.js` |
+| `npm run lint` | ESLint (Config: `eslint.config.js`), muss ohne Fehler durchlaufen |
 
 ## Architektur
 

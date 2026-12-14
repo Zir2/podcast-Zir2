@@ -94,6 +94,7 @@ Zeile in dieser `map`.
 ## Vor dem Push prüfen
 
 ```bash
+npm run lint                  # muss ohne Fehler durchlaufen
 npm run build                 # Typecheck (tsc -b) und Bundle
 docker compose up --build     # produktionsnah auf http://localhost:8080
 ```
@@ -103,8 +104,10 @@ muss 200 liefern) und `/healthz` (muss `ok` liefern).
 
 ## Bekannte Baustellen
 
-- **`npm run lint` läuft nicht.** ESLint 9 ist installiert, aber es gibt keine
-  `eslint.config.js`.
+- **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
+  `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
+  `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
+  `supabase/functions` ist bewusst nicht gelintet (Deno-Runtime).
 - **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1,2 MB (262 kB gzip).
   Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
 - **Supabase nicht per CLI verlinkt.** Es gibt kein `supabase/config.toml`;
