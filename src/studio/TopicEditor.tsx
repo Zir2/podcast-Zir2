@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Loader2, Save, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Lightbulb, Loader2, RotateCcw, Save, Trash2, X } from 'lucide-react';
 import {
   ApprovalColor,
   COLOR_LABELS,
@@ -10,7 +10,11 @@ import {
   StudioMember,
   StudioTopic,
   TopicDraft,
-  TopicStatus, approvalForStatus, allRejected } from './types';
+  TopicStatus,
+  approvalForStatus,
+  nextStatusAfterApprovals,
+  viewOf,
+} from './types';
 import DuplicateCheck from './DuplicateCheck';
 import { clearApproval, createTopic, deleteTopic, loadHistory, setApproval, updateTopic } from './studioService';
 
@@ -67,8 +71,11 @@ export default function TopicEditor(props: Props) {
   const [draft, setDraft] = useState<TopicDraft>(initialDraft);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [approvalHint, setApprovalHint] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [comment, setComment] = useState('');
+  const commentRef = useRef<HTMLTextAreaElement>(null);
 
   const myApproval = topic && currentMemberId
     ? approvals.find(a => a.topic_id === topic.id && a.member_id === currentMemberId)
@@ -77,11 +84,20 @@ export default function TopicEditor(props: Props) {
   useEffect(() => {
     setDraft(initialDraft());
     setError(null);
+    setApprovalError(null);
+    setApprovalHint(null);
     setComment(myApproval?.comment ?? '');
     if (topic) loadHistory(topic.id).then(setHistory).catch(() => setHistory([]));
     else setHistory([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic?.id]);
+
+  useEffect(() => {
+    setComment(myApproval?.comment ?? '');
+    setApprovalError(null);
+    setApprovalHint(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic?.id, currentMemberId]);
 
   const set = <K extends keyof TopicDraft>(key: K, value: TopicDraft[K]) =>
     setDraft(d => ({ ...d, [key]: value }));
@@ -103,6 +119,9 @@ export default function TopicEditor(props: Props) {
       if (autoColor && currentMemberId && topic?.status !== saved.status && myApproval?.color !== autoColor) {
         const note = autoColor === 'rot' ? comment.trim() || 'Thema abgelehnt' : comment;
         props.onApprovalChanged(await setApproval(saved.id, currentMemberId, autoColor, note));
+      } else if (!autoColor && currentMemberId && topic?.status === 'abgelehnt' && saved.status !== 'abgelehnt' && myApproval?.color === 'rot') {
+        await clearApproval(saved.id, currentMemberId);
+        props.onApprovalChanged({ topic_id: saved.id, member_id: currentMemberId, removed: true });
       }
       setHistory(await loadHistory(saved.id).catch(() => []));
     } catch (e) {
@@ -126,34 +145,103 @@ export default function TopicEditor(props: Props) {
   const approve = async (color: ApprovalColor) => {
     if (!topic || !currentMemberId) return;
     if (color !== 'gruen' && !comment.trim()) {
-      setError('Bei Gelb oder Rot bitte kurz schreiben, was stört.');
+      setApprovalError('Bei „Änderung gewünscht“ oder „Nicht dieses Thema“ bitte zuerst oben einen kurzen Kommentar eintragen.');
+      setApprovalHint(null);
+      commentRef.current?.focus();
       return;
     }
     setError(null);
+    setApprovalError(null);
     try {
       const a = await setApproval(topic.id, currentMemberId, color, comment);
       props.onApprovalChanged(a);
-      // Stehen danach alle auf Rot, wandert das Thema automatisch nach "Abgelehnt"
+      // Stehen danach alle auf Rot -> Abgelehnt; stehen alle auf Grün -> Angenommen (wandert in die Planung)
       const after = [...approvals.filter(x => !(x.topic_id === topic.id && x.member_id === currentMemberId)), a];
-      if (topic.status !== 'abgelehnt' && topic.status !== 'veroeffentlicht' && allRejected(topic.id, members, after)) {
-        const saved = await updateTopic(topic.id, { ...toDraft(topic), status: 'abgelehnt' });
+      const wasRejected = topic.status === 'abgelehnt';
+      const nextStatus = nextStatusAfterApprovals(topic.status, topic.id, members, after);
+      if (nextStatus) {
+        const saved = await updateTopic(topic.id, { ...toDraft(topic), status: nextStatus });
         props.onSaved(saved);
-        set('status', 'abgelehnt');
+        set('status', nextStatus);
+        setApprovalHint(
+          nextStatus === 'angenommen'
+            ? (wasRejected
+              ? 'Thema wurde aus „Abgelehnt“ wieder in die Planung übernommen (Status: Angenommen).'
+              : 'Beide stehen auf „Passt“ — Status wurde automatisch auf „Angenommen“ gesetzt (liegt jetzt unter Planung).')
+            : 'Beide stehen auf „Nicht dieses Thema“ — Status wurde automatisch auf „Abgelehnt“ gesetzt.',
+        );
+      } else if (color === 'gruen') {
+        setApprovalHint('Deine Freigabe („Passt“) ist gespeichert. Sobald alle auf „Passt“ stehen, wechselt der Status automatisch auf „Angenommen“.');
+      } else if (color === 'gelb') {
+        setApprovalHint('Dein Änderungswunsch ist gespeichert — das Thema steht auf „Klären“.');
+      } else {
+        setApprovalHint('Deine Ablehnung ist gespeichert. Sobald alle „Nicht dieses Thema“ wählen, wechselt der Status automatisch auf „Abgelehnt“.');
       }
       setHistory(await loadHistory(topic.id).catch(() => []));
     } catch (e) {
-      setError(errorText(e));
+      setApprovalError(errorText(e));
+      setApprovalHint(null);
     }
   };
 
   const resetApproval = async () => {
     if (!topic || !currentMemberId) return;
+    setApprovalError(null);
+    setApprovalHint(null);
     try {
       await clearApproval(topic.id, currentMemberId);
       props.onApprovalChanged({ topic_id: topic.id, member_id: currentMemberId, removed: true });
       setComment('');
+      if (topic.status === 'abgelehnt') {
+        const saved = await updateTopic(topic.id, { ...toDraft(topic), status: 'angenommen' });
+        props.onSaved(saved);
+        set('status', 'angenommen');
+        setApprovalHint('Ablehnung zurückgenommen — das Thema liegt jetzt wieder unter Planung.');
+      }
+      setHistory(await loadHistory(topic.id).catch(() => []));
+    } catch (e) {
+      setApprovalError(errorText(e));
+    }
+  };
+
+  const reopenTopic = async () => {
+    if (!topic) return;
+    setSaving(true);
+    setError(null);
+    setApprovalError(null);
+    try {
+      const saved = await updateTopic(topic.id, { ...draft, status: 'angenommen' });
+      props.onSaved(saved);
+      set('status', 'angenommen');
+      if (currentMemberId && myApproval?.color !== 'gruen') {
+        props.onApprovalChanged(await setApproval(saved.id, currentMemberId, 'gruen', ''));
+        setComment('');
+      }
+      setApprovalHint('Thema wurde wieder in die Planung aufgenommen.');
+      setHistory(await loadHistory(saved.id).catch(() => []));
     } catch (e) {
       setError(errorText(e));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const moveToIdeas = async () => {
+    if (!topic) return;
+    setSaving(true);
+    setError(null);
+    setApprovalError(null);
+    try {
+      const nextDraft: TopicDraft = { ...draft, status: 'vorschlag', episode_number: null };
+      const saved = await updateTopic(topic.id, nextDraft);
+      props.onSaved(saved);
+      setDraft(nextDraft);
+      setApprovalHint('Thema wurde zurück in „Themenideen“ verschoben (Folgennummer geleert, Status: Vorschlag).');
+      setHistory(await loadHistory(saved.id).catch(() => []));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -170,6 +258,16 @@ export default function TopicEditor(props: Props) {
       </div>
 
       {error && <p className="mb-4 rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200 text-sm">{error}</p>}
+
+      {topic?.status === 'abgelehnt' && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-sm text-amber-100">
+          <span>Dieses Thema steht aktuell unter <strong>Abgelehnt</strong>.</span>
+          <button type="button" onClick={reopenTopic} disabled={saving}
+            className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-3 py-1.5 font-semibold text-slate-900 hover:bg-emerald-400 disabled:opacity-60">
+            <RotateCcw className="h-4 w-4" /> Wieder in Planung aufnehmen
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <div className="sm:col-span-1">
@@ -235,6 +333,20 @@ export default function TopicEditor(props: Props) {
           className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 font-medium text-slate-900 hover:bg-cyan-400 disabled:opacity-60">
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />} Speichern
         </button>
+        {topic && viewOf(topic) === 'planung' && (
+          <button type="button" onClick={moveToIdeas} disabled={saving}
+            data-testid="move-to-ideas"
+            className="inline-flex items-center gap-2 rounded-lg border border-amber-400/50 px-4 py-2 text-amber-200 hover:bg-amber-400/10 disabled:opacity-60">
+            <Lightbulb className="h-4 w-4" /> Zurück in Themenideen
+          </button>
+        )}
+        {topic && viewOf(topic) === 'ideen' && (
+          <button type="button" onClick={reopenTopic} disabled={saving}
+            data-testid="move-to-planning"
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/50 px-4 py-2 text-cyan-200 hover:bg-cyan-400/10 disabled:opacity-60">
+            In Planung übernehmen
+          </button>
+        )}
         {topic && (
           <button onClick={remove}
             className="inline-flex items-center gap-2 rounded-lg border border-rose-500/50 px-4 py-2 text-rose-300 hover:bg-rose-500/10">
@@ -266,7 +378,20 @@ export default function TopicEditor(props: Props) {
           {currentMemberId ? (
             <div className="rounded-lg bg-slate-800/50 p-3">
               <label className={label} htmlFor="f-comment">Dein Kommentar (bei Gelb oder Rot Pflicht)</label>
-              <textarea id="f-comment" rows={2} className={input} value={comment} onChange={e => setComment(e.target.value)} />
+              <textarea ref={commentRef} id="f-comment" rows={2}
+                className={`${input} ${approvalError ? 'border-rose-400 focus:border-rose-400' : ''}`}
+                value={comment}
+                onChange={e => { setComment(e.target.value); if (approvalError) setApprovalError(null); }} />
+              {approvalError && (
+                <p role="alert" className="mt-2 rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200 text-sm">
+                  {approvalError}
+                </p>
+              )}
+              {approvalHint && !approvalError && (
+                <p className="mt-2 rounded-lg bg-cyan-500/10 border border-cyan-500/30 px-3 py-2 text-cyan-200 text-sm">
+                  {approvalHint}
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 {(['gruen', 'gelb', 'rot'] as ApprovalColor[]).map(c => (
                   <button key={c} onClick={() => approve(c)}

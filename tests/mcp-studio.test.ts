@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { approvalError, promptText, safeSearch, topicPatch } from '../tools/mcp-studio/src/logic';
+import { approvalError, nextTopicStatus, promptText, safeSearch, topicPatch } from '../tools/mcp-studio/src/logic';
 
 describe('Claude-Connector', () => {
   it('entschärft Suchwörter für den Filter', () => {
@@ -13,6 +13,12 @@ describe('Claude-Connector', () => {
     expect(approvalError('gruen')).toBeNull();
     expect(approvalError('rot', ' ')).toContain('Kommentar');
     expect(approvalError('blau')).toContain('Farbe');
+  });
+  it('beide Grün setzt Vorschlag auf angenommen, beide Rot auf abgelehnt, Reaktivierung aus abgelehnt geht in Planung', () => {
+    expect(nextTopicStatus('vorschlag', ['p', 't'], [{ member_id: 'p', color: 'gruen' }, { member_id: 't', color: 'gruen' }])).toBe('angenommen');
+    expect(nextTopicStatus('vorschlag', ['p', 't'], [{ member_id: 'p', color: 'rot' }, { member_id: 't', color: 'rot' }])).toBe('abgelehnt');
+    expect(nextTopicStatus('abgelehnt', ['p', 't'], [{ member_id: 'p', color: 'gruen' }, { member_id: 't', color: 'rot' }])).toBe('angenommen');
+    expect(nextTopicStatus('in_arbeit', ['p', 't'], [{ member_id: 'p', color: 'gruen' }, { member_id: 't', color: 'gruen' }])).toBeNull();
   });
   it('Auftrag wie beim Kopieren', () => {
     expect(promptText('Sys', 'P')).toBe('Sys\n\n---\n\nP');

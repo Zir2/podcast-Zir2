@@ -11,7 +11,7 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 
 - **Reiter:** Planung (Folgen mit Nummer), Themenideen, Archiv (erschienen), Abgelehnt, Alle.
 - **Farbpunkte P und T:** eure Freigabe. Grün = passt, Gelb = Änderung gewünscht, Rot = nicht dieses Thema.
-  „Freigegeben“ steht erst, wenn beide auf Grün sind. Stehen beide auf Rot, wandert das Thema nach „Abgelehnt“.
+  Stehen beide auf Grün, gilt ein Vorschlag automatisch als „Angenommen“ (und wandert in die Planung). Stehen beide auf Rot, wandert das Thema nach „Abgelehnt“.
 - **Neues Thema:** In der Planung bekommt es automatisch die nächste freie Nummer.
 - **Themen suchen:** Die KI schlägt neue Themen vor, passend zu euren Abrufzahlen. Vorschläge landen unter
   „Themenideen“; nichts Bestehendes wird verändert.

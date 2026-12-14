@@ -119,6 +119,41 @@ export function allRejected(topicId: string, members: StudioMember[], approvals:
     members.every(m => approvals.some(a => a.topic_id === topicId && a.member_id === m.id && a.color === 'rot'));
 }
 
+/**
+ * Alle Mitglieder stehen auf Grün -> ein Vorschlag gilt automatisch als angenommen
+ * und wandert damit von den Themenideen in die Planung.
+ */
+export function allApproved(topicId: string, members: StudioMember[], approvals: StudioApproval[]): boolean {
+  return members.length > 0 &&
+    members.every(m => approvals.some(a => a.topic_id === topicId && a.member_id === m.id && a.color === 'gruen'));
+}
+
+/**
+ * Ergibt sich aus den gesammelten Ampel-Stimmen ein automatischer Statuswechsel?
+ * - Alle Rot -> 'abgelehnt' (außer bei bereits veröffentlichten Folgen)
+ * - War das Thema 'abgelehnt' und mindestens jemand stimmt jetzt Grün oder Gelb -> 'angenommen' (zurück in die Planung)
+ * - Alle Grün bei einem 'vorschlag' -> 'angenommen' (wandert in die Planung; 'in_arbeit' bleibt erhalten)
+ */
+export function nextStatusAfterApprovals(
+  currentStatus: TopicStatus,
+  topicId: string,
+  members: StudioMember[],
+  approvals: StudioApproval[],
+): TopicStatus | null {
+  if (currentStatus === 'veroeffentlicht') return null;
+  if (allRejected(topicId, members, approvals)) {
+    return currentStatus === 'abgelehnt' ? null : 'abgelehnt';
+  }
+  const forTopic = approvals.filter(a => a.topic_id === topicId);
+  if (currentStatus === 'abgelehnt' && forTopic.some(a => a.color === 'gruen' || a.color === 'gelb')) {
+    return 'angenommen';
+  }
+  if (allApproved(topicId, members, approvals) && currentStatus === 'vorschlag') {
+    return 'angenommen';
+  }
+  return null;
+}
+
 /** Nächste freie Folgennummer: höchste vergebene Nummer + 1. */
 export function nextEpisodeNumber(topics: Pick<StudioTopic, 'episode_number'>[]): number {
   return Math.max(0, ...topics.map(t => t.episode_number ?? 0)) + 1;

@@ -85,8 +85,15 @@ export default function EpisodePage() {
     ...facts, status: topic.status, approval: summarizeApprovals(topic.id, members, approvals), consentBlocked: block.blocked,
   }) : null), [topic, facts, members, approvals, block.blocked]);
 
-  const step = (params.get('schritt') as StepKey | null) ?? (states ? firstOpenStep(states) : 'thema');
+  const urlStep = params.get('schritt') as StepKey | null;
+  const step = urlStep ?? (states ? firstOpenStep(states) : 'thema');
   const go = (k: StepKey) => setParams({ schritt: k }, { replace: true });
+
+  useEffect(() => {
+    if (!loading && topic && states && !urlStep) {
+      setParams({ schritt: firstOpenStep(states) }, { replace: true });
+    }
+  }, [loading, topic, states, urlStep, setParams]);
   const refreshSpent = async () => setSpent(await monthCostUsd());
 
   if (loading) {
@@ -140,7 +147,13 @@ export default function EpisodePage() {
             <PreparationStep topic={topic} archive={archive} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
           )}
           {step === 'aufnahme' && (
-            <RecordingStep topic={topic} speakers={members.length ? members.map(m => m.name) : ['Patrick', 'Tobias']} onChanged={refreshFacts} />
+            <RecordingStep
+              topic={topic}
+              archive={archive}
+              speakers={members.length ? members.map(m => m.name) : ['Patrick', 'Tobias']}
+              onChanged={refreshFacts}
+              onNextStep={() => go('veroeffentlichen')}
+            />
           )}
           {step === 'veroeffentlichen' && (
             <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} consentReason={block.reason} />

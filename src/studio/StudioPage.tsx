@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Plus, Search, Sparkles } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lightbulb, Loader2, Plus, RotateCcw, Search, Sparkles } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import AdminNav from '../components/AdminNav';
 import TopicEditor from './TopicEditor';
-import { download, exportAll, loadStudio, topicsToCsv } from './studioService';
+import { download, exportAll, loadStudio, setApproval, topicsToCsv, updateTopic } from './studioService';
 import { useCurrentMemberId } from './useCurrentMember';
 import {
   ApprovalColor,
@@ -12,6 +12,7 @@ import {
   StudioApproval,
   StudioMember,
   StudioTopic,
+  TopicDraft,
   summarizeApprovals,
   nextEpisodeNumber,
   View,
@@ -82,6 +83,42 @@ export default function StudioPage() {
           : (b.episode_number ?? -1) - (a.episode_number ?? -1) || a.title.localeCompare(b.title),
       );
   }, [topics, view, query]);
+
+  const toDraft = (t: StudioTopic): TopicDraft => ({
+    episode_number: t.episode_number,
+    title: t.title,
+    status: t.status,
+    recording_date: t.recording_date,
+    publish_date: t.publish_date,
+    summary: t.summary,
+    notes: t.notes,
+    duration_minutes: t.duration_minutes,
+    transcript_state: t.transcript_state,
+    views_first_7_days: t.views_first_7_days,
+  });
+
+  const moveTopic = async (t: StudioTopic, target: 'ideen' | 'planung') => {
+    setError(null);
+    try {
+      if (target === 'ideen') {
+        if (t.episode_number !== null && !window.confirm(`Folge #${t.episode_number} („${t.title}“) zurück in „Themenideen“ verschieben? Die Folgennummer wird dabei entfernt.`)) {
+          return;
+        }
+        const saved = await updateTopic(t.id, { ...toDraft(t), status: 'vorschlag', episode_number: null });
+        setTopics(list => list.map(x => (x.id === saved.id ? saved : x)));
+      } else {
+        const wasRejected = t.status === 'abgelehnt';
+        const saved = await updateTopic(t.id, { ...toDraft(t), status: 'angenommen' });
+        setTopics(list => list.map(x => (x.id === saved.id ? saved : x)));
+        if (wasRejected && currentMemberId) {
+          const a = await setApproval(t.id, currentMemberId, 'gruen', '');
+          setApprovals(list => [...list.filter(x => !(x.topic_id === t.id && x.member_id === currentMemberId)), a]);
+        }
+      }
+    } catch (e) {
+      setError((e as Error)?.message ?? 'Verschieben fehlgeschlagen');
+    }
+  };
 
   const handleExport = async (kind: 'json' | 'csv') => {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -171,11 +208,11 @@ export default function StudioPage() {
             {visible.length === 0 && <li className="text-slate-400 py-8 text-center">Keine Einträge.</li>}
             {visible.map(t => {
               const summary = summarizeApprovals(t.id, members, approvals);
+              const currentView = viewOf(t);
               return (
                 <li key={t.id}>
-                  <Link to={`/admin/studio/folge/${t.id}`}
-                    className="block rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 transition-colors hover:border-cyan-400/60">
-                    <div className="flex items-start gap-3">
+                  <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 transition-colors hover:border-cyan-400/60">
+                    <Link to={`/admin/studio/folge/${t.id}`} className="flex min-w-0 flex-1 items-start gap-3">
                       <span className="text-slate-500 font-mono text-sm w-9 shrink-0 pt-0.5">
                         {t.episode_number !== null ? `#${t.episode_number}` : '–'}
                       </span>
@@ -211,8 +248,28 @@ export default function StudioPage() {
                         </div>
                       )}
                       <ChevronRight className="h-5 w-5 text-slate-600 shrink-0 self-center" />
-                    </div>
-                  </Link>
+                    </Link>
+                    {currentView === 'planung' && (
+                      <button
+                        type="button"
+                        onClick={() => moveTopic(t, 'ideen')}
+                        title="Zurück in Themenideen verschieben"
+                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-amber-400/40 px-2.5 py-1.5 text-xs text-amber-200 hover:bg-amber-400/10"
+                      >
+                        <Lightbulb className="h-3.5 w-3.5" /> Ideen
+                      </button>
+                    )}
+                    {currentView === 'abgelehnt' && (
+                      <button
+                        type="button"
+                        onClick={() => moveTopic(t, 'planung')}
+                        title="Wieder in die Planung aufnehmen"
+                        className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 px-2.5 py-1.5 text-xs text-emerald-200 hover:bg-emerald-400/10"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5" /> Planung
+                      </button>
+                    )}
+                  </div>
                 </li>
               );
             })}

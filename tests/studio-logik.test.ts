@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeApprovals, viewOf, StudioMember, StudioApproval, StudioTopic } from '../src/studio/types';
-import { approvalForStatus, allRejected, nextEpisodeNumber } from '../src/studio/types';
+import { approvalForStatus, allApproved, allRejected, nextStatusAfterApprovals, nextEpisodeNumber } from '../src/studio/types';
 import { topicsToCsv } from '../src/studio/studioService';
 
 const members: StudioMember[] = [
@@ -59,15 +59,28 @@ describe('Status setzt eigene Freigabe', () => {
   });
 });
 
-describe('Beide auf Rot', () => {
+describe('Beide auf Rot oder Grün', () => {
   const members = [{ id: 'p', email: 'p@x', name: 'P' }, { id: 't', email: 't@x', name: 'T' }];
   const a = (member_id: string, color: 'gruen' | 'gelb' | 'rot') =>
-    ({ topic_id: 'x', member_id, color, comment: 'k', updated_at: '' });
+    ({ topic_id: 'x', member_id, color, comment: color === 'gruen' ? null : 'k', updated_at: '' });
   it('erst abgelehnt, wenn alle Rot sind', () => {
     expect(allRejected('x', members, [a('p', 'rot')])).toBe(false);
     expect(allRejected('x', members, [a('p', 'rot'), a('t', 'gelb')])).toBe(false);
     expect(allRejected('x', members, [a('p', 'rot'), a('t', 'rot')])).toBe(true);
     expect(allRejected('x', [], [])).toBe(false);
+  });
+  it('erst angenommen, wenn alle Grün sind — und abgelehnte Themen kehren bei Grün/Gelb in die Planung zurück', () => {
+    expect(allApproved('x', members, [a('p', 'gruen')])).toBe(false);
+    expect(allApproved('x', members, [a('p', 'gruen'), a('t', 'gruen')])).toBe(true);
+    expect(nextStatusAfterApprovals('vorschlag', 'x', members, [a('p', 'gruen')])).toBeNull();
+    expect(nextStatusAfterApprovals('vorschlag', 'x', members, [a('p', 'gruen'), a('t', 'gruen')])).toBe('angenommen');
+    // Reaktivierung aus Abgelehnt schon bei einer neuen Grün- oder Gelb-Stimme -> zurück in Planung
+    expect(nextStatusAfterApprovals('abgelehnt', 'x', members, [a('p', 'gruen'), a('t', 'rot')])).toBe('angenommen');
+    expect(nextStatusAfterApprovals('abgelehnt', 'x', members, [a('p', 'gelb'), a('t', 'rot')])).toBe('angenommen');
+    expect(nextStatusAfterApprovals('abgelehnt', 'x', members, [a('p', 'gruen'), a('t', 'gruen')])).toBe('angenommen');
+    expect(nextStatusAfterApprovals('in_arbeit', 'x', members, [a('p', 'gruen'), a('t', 'gruen')])).toBeNull();
+    expect(nextStatusAfterApprovals('veroeffentlicht', 'x', members, [a('p', 'rot'), a('t', 'rot')])).toBeNull();
+    expect(nextStatusAfterApprovals('vorschlag', 'x', members, [a('p', 'rot'), a('t', 'rot')])).toBe('abgelehnt');
   });
 });
 

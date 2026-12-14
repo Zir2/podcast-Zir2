@@ -36,6 +36,20 @@ export function approvalError(color: string, comment?: string | null): string | 
   return null;
 }
 
+/** Automatischer Statuswechsel, wenn alle Mitglieder auf Grün/Rot stehen oder ein abgelehntes Thema reaktiviert wird. */
+export function nextTopicStatus(
+  currentStatus: (typeof TOPIC_STATUS)[number],
+  memberIds: readonly string[],
+  approvals: readonly { member_id: string; color: string }[],
+): (typeof TOPIC_STATUS)[number] | null {
+  if (memberIds.length === 0 || currentStatus === 'veroeffentlicht') return null;
+  const allMatch = (c: string) => memberIds.every(id => approvals.some(a => a.member_id === id && a.color === c));
+  if (allMatch('rot')) return currentStatus === 'abgelehnt' ? null : 'abgelehnt';
+  if (currentStatus === 'abgelehnt' && approvals.some(a => a.color === 'gruen' || a.color === 'gelb')) return 'angenommen';
+  if (allMatch('gruen') && currentStatus === 'vorschlag') return 'angenommen';
+  return null;
+}
+
 /** Gleicher Aufbau wie „Kopieren und Einfügen“ im Studio. */
 export function promptText(systemPrompt: string, prompt: string): string {
   return systemPrompt.trim() ? `${systemPrompt.trim()}\n\n---\n\n${prompt}` : prompt;

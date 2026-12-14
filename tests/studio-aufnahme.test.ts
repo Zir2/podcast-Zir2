@@ -91,3 +91,41 @@ describe('SRT-Download', () => {
     expect(transcriptFileBase(null, '')).toBe('transkript');
   });
 });
+
+describe('Transkript einfügen und aus bestehenden Folgen laden', () => {
+  it('erkennt SRT mit Sprechern, Zeitmarken-Zeilen und freien Fließtext', async () => {
+    const { parseTranscriptText, toSrt } = await import('../src/studio/transcript');
+    const srtInput = toSrt([
+      { start_ms: 1000, end_ms: 3000, speaker: 'Patrick', text: 'Hallo zusammen' },
+      { start_ms: 3500, end_ms: 6000, speaker: 'Tobias', text: 'Willkommen zurück' },
+    ]);
+    expect(parseTranscriptText(srtInput, { speakers: ['Patrick', 'Tobias'] })).toEqual([
+      { start_ms: 1000, end_ms: 3000, speaker: 'Patrick', text: 'Hallo zusammen' },
+      { start_ms: 3500, end_ms: 6000, speaker: 'Tobias', text: 'Willkommen zurück' },
+    ]);
+
+    const timed = parseTranscriptText('[00:10] Patrick: Erster Satz.\n[01:20] Tobias: Zweiter Satz.', { speakers: ['Patrick', 'Tobias'] });
+    expect(timed).toHaveLength(2);
+    expect(timed[0]).toMatchObject({ start_ms: 10_000, end_ms: 80_000, speaker: 'Patrick', text: 'Erster Satz.' });
+    expect(timed[1]).toMatchObject({ start_ms: 80_000, speaker: 'Tobias', text: 'Zweiter Satz.' });
+
+    const plain = parseTranscriptText('Patrick: Willkommen zur Folge.\n\nTobias: Heute geht es um Chips in Europa.', {
+      speakers: ['Patrick', 'Tobias'],
+      durationMinutes: 10,
+    });
+    expect(plain).toHaveLength(2);
+    expect(plain[0].speaker).toBe('Patrick');
+    expect(plain[1].speaker).toBe('Tobias');
+    expect(plain[1].end_ms).toBe(600_000);
+  });
+
+  it('liest alle 9 nachgetragenen Folgen inkl. #32 aus der Seed-Datei', async () => {
+    const { parseSeedTranscriptsSql, parseTranscriptText } = await import('../src/studio/transcript');
+    const sql = readFileSync('supabase/seed/transkripte_fehlende_folgen.sql', 'utf8');
+    const map = parseSeedTranscriptsSql(sql);
+    expect([...map.keys()].sort((a, b) => a - b)).toEqual([9, 10, 14, 19, 20, 21, 22, 23, 32]);
+    const ep32 = parseTranscriptText(map.get(32)!, { durationMinutes: 40 });
+    expect(ep32.length).toBeGreaterThan(20);
+    expect(ep32[ep32.length - 1].end_ms).toBe(2_400_000);
+  });
+});

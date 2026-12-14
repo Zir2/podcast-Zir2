@@ -16,7 +16,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
-import { approvalError, COLORS, parseEnv, promptText, safeSearch, TOPIC_STATUS, topicPatch } from './logic.js';
+import { approvalError, COLORS, nextTopicStatus, parseEnv, promptText, safeSearch, TOPIC_STATUS, topicPatch } from './logic.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const envFile = [join(here, '..', '.env'), join(here, '.env')].find(existsSync);
@@ -156,7 +156,7 @@ server.registerTool('studio_thema_aendern', {
 
 server.registerTool('studio_freigabe_setzen', {
   title: 'Eigene Freigabe setzen',
-  description: 'Setzt die eigene Ampel für ein Thema: gruen (passt), gelb (Rückfrage) oder rot (abgelehnt). Gelb und Rot brauchen einen Kommentar. Setzen beide Rot, ist das Thema abgelehnt.',
+  description: 'Setzt die eigene Ampel für ein Thema: gruen (passt), gelb (Rückfrage) oder rot (abgelehnt). Gelb und Rot brauchen einen Kommentar. Setzen beide Grün, gilt ein Vorschlag als angenommen; setzen beide Rot, ist das Thema abgelehnt.',
   inputSchema: { id: uuid, farbe: z.enum(COLORS), kommentar: z.string().max(1000).optional() },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }, run(async ({ id, farbe, kommentar }) => {
@@ -167,8 +167,19 @@ server.registerTool('studio_freigabe_setzen', {
     topic_id: id, member_id: myMemberId, color: farbe, comment: kommentar?.trim() || null, updated_at: new Date().toISOString(),
   }, { onConflict: 'topic_id,member_id' });
   if (error) throw error;
+  const [{ data: topic }, { data: members }, { data: approvals }] = await Promise.all([
+    c.from('studio_topics').select('status').eq('id', id).maybeSingle(),
+    c.from('studio_members').select('id'),
+    c.from('studio_approvals').select('member_id,color').eq('topic_id', id),
+  ]);
+  const nextStatus = topic
+    ? nextTopicStatus(topic.status, (members ?? []).map(m => m.id), approvals ?? [])
+    : null;
+  if (nextStatus) {
+    await c.from('studio_topics').update({ status: nextStatus, updated_at: new Date().toISOString() }).eq('id', id);
+  }
   if (farbe !== 'gruen') await c.functions.invoke('studio-notify', { body: { event: 'freigabe', topic_id: id } }).catch(() => undefined);
-  return text(`Freigabe auf ${farbe} gesetzt.`);
+  return text(nextStatus ? `Freigabe auf ${farbe} gesetzt (Status automatisch auf ${nextStatus} gestellt).` : `Freigabe auf ${farbe} gesetzt.`);
 }));
 
 server.registerTool('studio_ki_auftrag_lesen', {
