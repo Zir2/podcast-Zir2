@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { FileText, Link as LinkIcon, Podcast, RefreshCw } from 'lucide-react';
+import { DatabaseBackup, FileText, Link as LinkIcon, Podcast, RefreshCw } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 
@@ -85,6 +85,23 @@ export default function AdminDashboardPage() {
             </div>
             <p className="text-slate-400">
               Synchronisiere Episoden aus dem RSS-Feed.
+            </p>
+          </Link>
+
+          <Link
+            to="/admin/backup"
+            className="group rounded-2xl border border-white/10 bg-slate-900/40 backdrop-blur-sm p-8 hover:border-cyan-400/50 hover:bg-slate-900/60 transition-all"
+          >
+            <div className="flex items-center gap-4 mb-4">
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-400/10 ring-1 ring-cyan-400/30 group-hover:ring-cyan-300/60 transition">
+                <DatabaseBackup className="h-6 w-6 text-cyan-300" />
+              </div>
+              <h2 className="text-xl font-semibold text-white group-hover:text-cyan-300 transition-colors">
+                Backup
+              </h2>
+            </div>
+            <p className="text-slate-400">
+              Lade alle Inhalte der Datenbank als Datei herunter.
             </p>
           </Link>
         </div>

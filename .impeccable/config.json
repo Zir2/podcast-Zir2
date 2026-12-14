@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "gradient-text",
+        "value": "*",
+        "files": [
+          "src/pages/AdminBackupPage.tsx"
+        ],
+        "createdAt": "2026-12-14T10:17:57.748Z",
+        "reason": "Claude: Hausstil der Seite - identische Verlauf-Ueberschrift auf 7 bestehenden Seiten (AdminDashboard, AdminTranscriptions, AdminLinks, AdminNav, Login, Episodes, EpisodeDetail); Aenderung waere eine seitenweite Designentscheidung"
+      },
+      {
+        "rule": "gray-on-color",
+        "value": "*",
+        "files": [
+          "src/pages/AdminBackupPage.tsx"
+        ],
+        "createdAt": "2026-12-14T10:17:57.772Z",
+        "reason": "Claude: Fehlalarm - text-slate-900 (#0f172a, nahezu schwarz) auf bg-cyan-500, Kontrast ca. 8:1; zudem Standard-Primaerbutton auf 13 bestehenden Seiten"
+      }
+    ]
+  }
+}

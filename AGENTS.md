@@ -25,6 +25,10 @@ Deployment: [deploy/README.md](deploy/README.md).
    Supabase abgesichert, nicht über den Key.
 5. **Datenbank nur über neue Migrationen** in `supabase/migrations/` ändern,
    bestehende Migrationsdateien nicht anfassen.
+6. **Neue Tabelle → auch ins Backup.** In `src/lib/backupService.ts` zu
+   `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
+   im Backup unter `/admin/backup`, ohne dass es jemand merkt. Die Tabelle
+   braucht dafür eine RLS-Policy, die Admins lesen lässt.
 
 ## Fallstricke
 

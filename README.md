@@ -80,6 +80,7 @@ docker compose up --build   # http://localhost:8080
 | `/admin/links` | weiterführende Links pro Episode pflegen |
 | `/admin/sync-episodes` | RSS-Sync manuell anstoßen |
 | `/admin/analytics` | Auswertung des eigenen Trackings |
+| `/admin/backup` | alle Datenbank-Inhalte als JSON-Datei herunterladen |
 
 ### Woher die Episoden kommen
 
@@ -109,6 +110,20 @@ Die Migrationen liegen in `supabase/migrations/`.
 
 Login über Google. Freigeschaltet ist, wessen Mailadresse in `admin_users` steht.
 Den ersten Admin legt man per SQL an — siehe [SETUP_INSTRUCTIONS.md](SETUP_INSTRUCTIONS.md).
+
+### Backup
+
+Unter `/admin/backup` lädt ein Admin alle Tabellen als JSON-Datei herunter.
+Dafür braucht man keine Datenbank-Zugangsdaten: Der Export läuft mit dem
+Admin-Login über die normalen RLS-Rechte und lädt große Tabellen seitenweise.
+
+Nicht enthalten sind die Login-Konten (`auth.users` — Admins melden sich nach
+einer Wiederherstellung neu mit Google an), das Schema (steht in
+`supabase/migrations/`) und `newsletter_subscriptions` (nur für `service_role`
+lesbar; die App nutzt die Tabelle nicht, der Newsletter läuft über Brevo).
+
+Die Datei enthält personenbezogene Daten: sicher aufbewahren, nie ins Repo.
+Ein Import-Skript für die Wiederherstellung gibt es noch nicht.
 
 ## Zugänge
 
