@@ -98,3 +98,13 @@ export function viewOf(t: Pick<StudioTopic, 'status' | 'episode_number'>): Exclu
   if (t.status === 'vorschlag' && t.episode_number === null) return 'ideen';
   return 'planung';
 }
+
+/**
+ * Wer den Status auf "Abgelehnt" oder "Angenommen" setzt, stimmt damit selbst ab:
+ * Abgelehnt -> eigene Freigabe Rot, Angenommen -> Grün. So sieht man in der Liste, wer es war.
+ */
+export function approvalForStatus(status: TopicStatus): ApprovalColor | null {
+  if (status === 'abgelehnt') return 'rot';
+  if (status === 'angenommen') return 'gruen';
+  return null;
+}

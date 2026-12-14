@@ -10,8 +10,7 @@ import {
   StudioMember,
   StudioTopic,
   TopicDraft,
-  TopicStatus,
-} from './types';
+  TopicStatus, approvalForStatus } from './types';
 import { clearApproval, createTopic, deleteTopic, loadHistory, setApproval, updateTopic } from './studioService';
 
 const EMPTY: TopicDraft = {
@@ -93,6 +92,12 @@ export default function TopicEditor(props: Props) {
     try {
       const saved = topic ? await updateTopic(topic.id, draft) : await createTopic(draft);
       props.onSaved(saved);
+      // Statuswechsel auf Abgelehnt/Angenommen setzt die eigene Freigabe mit
+      const autoColor = approvalForStatus(saved.status);
+      if (autoColor && currentMemberId && topic?.status !== saved.status && myApproval?.color !== autoColor) {
+        const note = autoColor === 'rot' ? comment.trim() || 'Thema abgelehnt' : comment;
+        props.onApprovalChanged(await setApproval(saved.id, currentMemberId, autoColor, note));
+      }
       setHistory(await loadHistory(saved.id).catch(() => []));
     } catch (e) {
       setError(errorText(e));

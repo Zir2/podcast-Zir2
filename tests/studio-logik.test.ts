@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeApprovals, viewOf, StudioMember, StudioApproval, StudioTopic } from '../src/studio/types';
+import { approvalForStatus } from '../src/studio/types';
 import { topicsToCsv } from '../src/studio/studioService';
 
 const members: StudioMember[] = [
@@ -45,5 +46,15 @@ describe('CSV-Export', () => {
   it('maskiert Semikolon, Anführungszeichen und Zeilenumbrüche', () => {
     expect(csv).toContain('"a;b"');
     expect(csv).toContain('"Zeile ""1""\nZeile 2"');
+  });
+});
+
+describe('Status setzt eigene Freigabe', () => {
+  it('Abgelehnt -> Rot, Angenommen -> Grün, sonst nichts', () => {
+    expect(approvalForStatus('abgelehnt')).toBe('rot');
+    expect(approvalForStatus('angenommen')).toBe('gruen');
+    expect(approvalForStatus('vorschlag')).toBeNull();
+    expect(approvalForStatus('in_arbeit')).toBeNull();
+    expect(approvalForStatus('veroeffentlicht')).toBeNull();
   });
 });

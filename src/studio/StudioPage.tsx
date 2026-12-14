@@ -167,7 +167,11 @@ export default function StudioPage() {
                         </div>
                         {t.status !== 'veroeffentlicht' && (
                           <div className="flex flex-col items-end gap-1 shrink-0">
-                            <span className={`rounded-full border px-2 py-0.5 text-[11px] ${SUMMARY_BADGE[summary]}`}>{SUMMARY_LABEL[summary]}</span>
+                            {t.status === 'abgelehnt' ? (
+                              <span className="rounded-full border px-2 py-0.5 text-[11px] bg-rose-500/15 text-rose-200 border-rose-500/40">Abgelehnt</span>
+                            ) : (
+                              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${SUMMARY_BADGE[summary]}`}>{SUMMARY_LABEL[summary]}</span>
+                            )}
                             <span className="flex gap-1.5">
                               {members.map(m => {
                                 const a = approvals.find(x => x.topic_id === t.id && x.member_id === m.id);
