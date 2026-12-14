@@ -52,9 +52,14 @@ cp .env.example .env     # passt so für die lokale Datenbank
 npm ci
 npm run db:up            # Postgres im Docker-Container (Port 54329)
 npm run db:import -- ~/Downloads/zir-backup-....json    # Daten einspielen
-npm run admin:password -- deine@mail.de                 # Login einrichten
 npm run dev              # http://localhost:5173
 ```
+
+**Lokaler Admin-Login:** `admin@zir.test` / `zukunft` — unter `/login`, ohne
+weitere Einrichtung. Das Konto legt der Server beim Start an, sowohl bei
+`npm run dev` als auch bei `docker compose up`. Es funktioniert nur mit einer
+lokalen Datenbank (Details in `server/devAdmin.ts`) und existiert auf dem
+Server nie.
 
 `npm run dev` startet die API (Port 3001) und Vite (Port 5173) zusammen; Vite
 leitet `/api` an die API weiter. Das Datenbankschema legt die API beim Start
@@ -81,7 +86,7 @@ docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor
 | `npm run db:up` | lokales Postgres starten |
 | `npm run db:migrate` | Schema auf den neuesten Stand bringen (passiert auch beim Serverstart) |
 | `npm run db:import -- <datei> [--replace]` | Backup-Datei einspielen |
-| `npm run admin:password -- <email>` | Passwort setzen, legt den Admin bei Bedarf an |
+| `npm run admin:password -- <email>` | Passwort setzen oder ändern, legt den Admin bei Bedarf an |
 
 ## Architektur
 
@@ -143,16 +148,26 @@ und wird nur noch als Referenz aufgehoben, bis `main` umgestellt ist.
 
 ### Admin-Zugang
 
-Login mit E-Mail und Passwort. Konten gibt es nur für Admins; angelegt bzw.
-neu gesetzt werden sie ausschließlich per Kommandozeile:
+Login mit E-Mail und Passwort. Konten gibt es nur für Admins. Lokal ist
+`admin@zir.test` / `zukunft` schon eingerichtet (siehe [Lokal starten](#lokal-starten)).
 
-```bash
-npm run admin:password -- deine@mail.de       # lokal
-node cli.mjs admin-password deine@mail.de     # im Container (Coolify → Terminal)
-```
+#### Passwort setzen oder ändern
 
-Das beendet zugleich alle laufenden Sitzungen dieses Admins. Nach zehn
-Fehlversuchen von einer IP ist der Login für 15 Minuten gesperrt.
+Ein Befehl für beides — existiert die Adresse noch nicht, wird der Admin
+angelegt. Das Passwort wird verdeckt abgefragt (zweimal), muss mindestens
+12 Zeichen haben und wird nur als scrypt-Hash gespeichert.
+
+| Wo | Befehl |
+|---|---|
+| lokal mit `npm run dev` | `npm run admin:password -- deine@mail.de` |
+| lokal mit Docker | `docker compose exec web node cli.mjs admin-password deine@mail.de` |
+| Server (Coolify → App → *Terminal*) | `node cli.mjs admin-password deine@mail.de` |
+
+Danach sind alle laufenden Sitzungen dieses Admins beendet; er muss sich neu
+anmelden. Eine Passwort-ändern-Seite im Admin-Bereich gibt es bewusst nicht —
+wer das Passwort ändern darf, braucht Zugriff auf Server oder Datenbank.
+
+Nach zehn Fehlversuchen von einer IP ist der Login für 15 Minuten gesperrt.
 
 ### Backup
 

@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 const procs = [
   spawn('npm', ['run', 'dev:api'], {
     stdio: 'inherit',
-    env: { ...process.env, PORT: '3001', SERVE_STATIC: '0', RSS_SYNC_SCHEDULE: 'off' },
+    env: { ...process.env, PORT: '3001', SERVE_STATIC: '0', RSS_SYNC_SCHEDULE: 'off', DEV_ADMIN: '1' },
   }),
   spawn('npm', ['run', 'dev:web'], { stdio: 'inherit' }),
 ];

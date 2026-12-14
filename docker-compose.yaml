@@ -29,6 +29,9 @@ services:
     environment:
       DATABASE_URL: postgres://zir:zir@db:5432/zir
       RSS_SYNC_SCHEDULE: "off"
+      # Lokaler Admin admin@zir.test / zukunft (siehe server/devAdmin.ts).
+      # Greift nur mit lokaler Datenbank - in Coolify nie setzen.
+      DEV_ADMIN: "1"
     ports:
       # Port belegt? WEB_PORT=8081 docker compose up --build
       - "${WEB_PORT:-8080}:3000"

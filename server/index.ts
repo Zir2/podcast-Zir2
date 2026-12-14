@@ -3,10 +3,12 @@ import { resolve } from 'node:path';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { createDb, requireDatabaseUrl } from './db.ts';
+import { ensureDevAdmin } from './devAdmin.ts';
 import { migrate } from './migrate.ts';
 import { scheduleDailySync, syncRssFeed } from './rssSync.ts';
 
-const sql = createDb(requireDatabaseUrl());
+const databaseUrl = requireDatabaseUrl();
+const sql = createDb(databaseUrl);
 
 // Postgres startet in Coolify unter Umstaenden nach der App. Statt sofort
 // abzustuerzen, eine Weile auf die Datenbank warten.
@@ -22,6 +24,8 @@ for (let attempt = 1; ; attempt++) {
     await new Promise((r) => setTimeout(r, 2000));
   }
 }
+
+await ensureDevAdmin(sql, databaseUrl);
 
 const port = Number(process.env.PORT ?? 3000);
 const staticDir = process.env.SERVE_STATIC === '0' ? null : resolve(process.env.STATIC_DIR ?? 'dist');

@@ -20,7 +20,8 @@ Deployment: [deploy/README.md](deploy/README.md).
 2. **`.env` nie committen.** Vorlage ist `.env.example`.
 3. **Das Repo ist öffentlich.** Keine Keys, keine Passwörter, keine
    Server-IPs, keine Mailadressen. Einzige Ausnahme: das Passwort der lokalen
-   Docker-Datenbank (`zir`), die nur an 127.0.0.1 hängt.
+   Docker-Datenbank (`zir`), die nur an 127.0.0.1 hängt, und der lokale
+   Admin `admin@zir.test` / `zukunft`. `DEV_ADMIN=1` deshalb nie in Coolify setzen.
 4. **Jeder Zugriff geht über die API.** Das Frontend kennt keine
    Datenbank-Zugangsdaten. Wer was darf, entscheidet die API — es gibt kein
    RLS mehr. Neue Admin-Endpunkte gehören deshalb unter `/api/admin` (dort
