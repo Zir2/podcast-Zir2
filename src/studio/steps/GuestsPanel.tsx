@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, FileText, Plus, Save, Trash2, Upload } from 'lucide-react';
 import {
-  CONSENT_LABELS, consentLink, ConsentStatus, deleteGuest, loadGuests, saveGuest, StudioGuest, uploadConsent,
+  CONSENT_LABELS, consentLink, ConsentLogEntry, ConsentStatus, deleteGuest, describeLogEntry, loadConsentLog, loadGuests,
+  saveGuest, StudioGuest, uploadConsent,
 } from '../guests';
 import { btn, card, errorText, input } from './ui';
 import Notice from './Notice';
@@ -24,8 +25,15 @@ export default function GuestsPanel({ topicId, onChanged }: { topicId: string; o
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [log, setLog] = useState<ConsentLogEntry[]>([]);
+  const [names, setNames] = useState<Map<string, string>>(new Map());
 
   useEffect(() => { loadGuests(topicId).then(g => { setGuests(g); onChanged(g); }).catch(e => setError(errorText(e))); }, [topicId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Protokoll neu laden, sobald sich Gäste ändern (der Server schreibt es per Trigger)
+  useEffect(() => {
+    loadConsentLog(guests.map(g => g.id)).then(r => { setLog(r.log); setNames(r.names); }).catch(() => undefined);
+  }, [guests]);
 
   const update = (list: StudioGuest[]) => { setGuests(list); onChanged(list); };
   const act = async (fn: () => Promise<void>) => {
@@ -78,6 +86,24 @@ export default function GuestsPanel({ topicId, onChanged }: { topicId: string; o
                 onClick={() => window.confirm(`${g.name} mit Formular löschen?`) && act(async () => { await deleteGuest(g); update(guests.filter(x => x.id !== g.id)); })}
                 className="text-slate-500 hover:text-rose-300"><Trash2 className="h-4 w-4" /></button>
             </div>
+            {(() => {
+              const entries = log.filter(e => e.guest_id === g.id);
+              if (entries.length === 0) return null;
+              const lastStatus = [...entries].reverse().find(e => e.action === 'status');
+              return (
+                <div className="text-xs text-slate-400" data-testid="consent-log">
+                  {lastStatus && <p>{describeLogEntry(lastStatus, names)}</p>}
+                  {entries.length > 1 && (
+                    <details className="mt-1">
+                      <summary className="cursor-pointer text-slate-500 hover:text-slate-300">Verlauf ({entries.length})</summary>
+                      <ul className="mt-1 space-y-0.5 pl-3">
+                        {[...entries].reverse().map(e => <li key={e.id}>{describeLogEntry(e, names)}</li>)}
+                      </ul>
+                    </details>
+                  )}
+                </div>
+              );
+            })()}
             {g.consent_status === 'widerrufen' && (
               <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2 text-xs text-rose-100">
                 Widerruf: Clips und Social Media sind gesperrt. Von Hand entfernen: Folge bei Spotify for Creators, Transkript auf der Webseite,

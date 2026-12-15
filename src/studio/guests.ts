@@ -126,3 +126,39 @@ export async function saveAppearance(id: string | null, a: Pick<StudioAppearance
 }
 
 export const deleteAppearance = (id: string) => repo.remove('studio_appearances', { id });
+
+// --- Protokoll der Einwilligung (db/migrations/0006, schreibt ein Trigger) ----
+
+export interface ConsentLogEntry {
+  id: number;
+  guest_id: string;
+  action: 'status' | 'formular' | 'formular_entfernt';
+  old_status: ConsentStatus | null;
+  new_status: ConsentStatus | null;
+  changed_by_email: string | null;
+  changed_at: string;
+}
+
+/** Protokoll aller Gäste einer Folge, älteste zuerst, plus E-Mail → Name der Mitglieder. */
+export async function loadConsentLog(guestIds: string[]): Promise<{ log: ConsentLogEntry[]; names: Map<string, string> }> {
+  if (guestIds.length === 0) return { log: [], names: new Map() };
+  const [lists, members] = await Promise.all([
+    Promise.all(guestIds.map(id => repo.list<ConsentLogEntry>('studio_guest_consent_log', { eq: { guest_id: id }, order: 'changed_at' }))),
+    repo.list<{ email: string; name: string }>('studio_members'),
+  ]);
+  return { log: lists.flat(), names: new Map(members.map(m => [m.email.toLowerCase(), m.name])) };
+}
+
+/** „Erteilt von Patrick am 15.12.2026, 14:32“ */
+export function describeLogEntry(e: ConsentLogEntry, names: Map<string, string>): string {
+  const who = e.changed_by_email ? (names.get(e.changed_by_email.toLowerCase()) ?? e.changed_by_email) : 'unbekannt';
+  const when = new Date(e.changed_at).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const what = e.action === 'formular'
+    ? 'Formular hochgeladen'
+    : e.action === 'formular_entfernt'
+      ? 'Formular entfernt'
+      : e.old_status === null
+        ? `Angelegt als „${CONSENT_LABELS[e.new_status ?? 'offen']}“`
+        : `${CONSENT_LABELS[e.new_status ?? 'offen']}`;
+  return `${what} von ${who} am ${when}`;
+}

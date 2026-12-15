@@ -28,6 +28,7 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_social_posts: 'Studio: Social-Media-Beiträge',
   studio_stats_daily: 'Studio: Tageswerte Spotify',
   studio_guests: 'Studio: Gäste',
+  studio_guest_consent_log: 'Studio: Einwilligungs-Protokoll',
   studio_appearances: 'Studio: Gastauftritte',
 };
 

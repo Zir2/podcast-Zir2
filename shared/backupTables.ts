@@ -29,6 +29,7 @@ export const BACKUP_TABLES = [
   'studio_social_posts',
   'studio_stats_daily',
   'studio_guests',
+  'studio_guest_consent_log',
   'studio_appearances',
 ] as const;
 

@@ -34,6 +34,8 @@ export const STUDIO_TABLES: Record<string, Op[]> = {
   // Mitglieder legt der Server an (siehe memberFor), der Verlauf entsteht per Trigger
   studio_members: ['select'],
   studio_topic_history: ['select'],
+  // Einwilligungs-Protokoll schreibt nur der Trigger (0006)
+  studio_guest_consent_log: ['select'],
   // Eine Zeile bzw. feste Vorlagen: nur aendern
   studio_ai_settings: ['select', 'update'],
   studio_prompt_templates: ['select', 'update'],

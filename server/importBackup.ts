@@ -83,10 +83,12 @@ export async function importBackup(sql: Sql, input: unknown, { replace }: Import
       await tx`update admin_users set password_hash = ${password_hash} where lower(email) = lower(${email})`;
     }
 
-    if (included.includes('studio_topic_history')) {
+    // Laufende Nummern der Protokoll-Tabellen hinter die eingespielten IDs setzen
+    for (const log of ['studio_topic_history', 'studio_guest_consent_log'] as const) {
+      if (!included.includes(log)) continue;
       await tx`
-        select setval(pg_get_serial_sequence('studio_topic_history', 'id'),
-                      coalesce((select max(id) from studio_topic_history), 0) + 1, false)
+        select setval(pg_get_serial_sequence(${log}, 'id'),
+                      coalesce((select max(id) from ${tx(log)}), 0) + 1, false)
       `;
     }
 

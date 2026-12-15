@@ -232,6 +232,22 @@ describe.skipIf(!available)('Studio-API', () => {
     expect(String(sent[0].body.text)).toContain('zu speziell');
   });
 
+  it('Einwilligung: protokolliert, wer wann den Status geaendert hat', async () => {
+    const g = await db(PATRICK, { op: 'insert', table: 'studio_guests', row: { topic_id: topicId, name: 'Protokoll-Gast' } });
+    const id = (g.json as unknown as { id: string }).id;
+    await db(TOBIAS, { op: 'update', table: 'studio_guests', eq: { id }, patch: { consent_status: 'erteilt' } });
+    await db(TOBIAS, { op: 'update', table: 'studio_guests', eq: { id }, patch: { notes: 'nur Notiz' } });
+    const log = (await db(PATRICK, { op: 'select', table: 'studio_guest_consent_log', eq: { guest_id: id }, order: 'id' })).json as unknown as Record<string, unknown>[];
+    expect(log.map((e) => [e.action, e.old_status, e.new_status, e.changed_by_email])).toEqual([
+      ['status', null, 'offen', PATRICK],
+      ['status', 'offen', 'erteilt', TOBIAS],
+    ]);
+    expect(typeof log[1].changed_at).toBe('string');
+    // Protokoll ist nicht beschreibbar
+    expect((await db(PATRICK, { op: 'update', table: 'studio_guest_consent_log', eq: { guest_id: id }, patch: { changed_by_email: 'x' } })).status).toBe(403);
+    await db(PATRICK, { op: 'delete', table: 'studio_guests', eq: { id } });
+  });
+
   it('Studio-Schluessel: nur fuer das Studio, nicht fuer Backup', async () => {
     const [p] = await sql<{ id: string }[]>`select id from admin_users where email = ${PATRICK}`;
     const token = 'zir_test-schluessel-mit-genug-zeichen';
@@ -295,6 +311,8 @@ describe.skipIf(!available)('Studio-API', () => {
     const files = await sql<{ guest_id: string }[]>`select guest_id from studio_files`;
     expect(files.map((f) => f.guest_id)).toEqual([keepGuestId]);
     expect(counts.studio_guests).toBe(1);
+    // Einwilligungs-Protokoll wird 1:1 uebernommen, nicht doppelt
+    expect(counts.studio_guest_consent_log).toBe(tables.studio_guest_consent_log.length);
 
     // Nach dem Import laufen neue Verlaufs-Eintraege weiter (Sequenz). Direkt
     // per SQL: der Import hat die Sitzungen (Cookies) beendet.
