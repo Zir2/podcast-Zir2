@@ -87,6 +87,10 @@ docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor
 | `npm run db:migrate` | Schema auf den neuesten Stand bringen (passiert auch beim Serverstart) |
 | `npm run db:import -- <datei> [--replace]` | Backup-Datei einspielen |
 | `npm run admin:password -- <email>` | Passwort setzen oder ändern, legt den Admin bei Bedarf an |
+| `npm test` | Tests (Vitest); die Studio-API-Tests brauchen `npm run db:up` |
+| `npm run db:seed -- <datei.sql>` | Datei aus `db/seed/` einspielen (Redaktionsplan, fehlende Transkripte) |
+| `npm run studio:token -- <email> <name>` | Schlüssel für den Studio-Connector (`tools/mcp-studio`) |
+| `npm run studio:member -- <email> <Name>` | Anzeigenamen im Studio setzen |
 
 ### Umgebungsvariablen
 
@@ -101,8 +105,11 @@ Der Server liest sie zur Laufzeit; keine davon landet im Browser-Bundle.
 | `SERVE_STATIC` | an | `0` = nur API, kein Frontend (so läuft die API unter `npm run dev`) |
 | `STATIC_DIR` | `dist` | Ordner mit dem Vite-Bundle |
 | `MIGRATIONS_DIR` | `db/migrations` | Ordner mit den SQL-Migrationen |
+| `OPENROUTER_API_KEY` | — | Studio: KI-Knöpfe über OpenRouter (Modell wählt man im Studio) |
+| `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | — | Studio: E-Mail-Hinweise |
+| `STUDIO_FILES_DIR` | `data/studio-files` | Studio: Einwilligungsformulare der Gäste (Docker: `/app/data/studio-files`) |
 
-In Coolify wird nur `DATABASE_URL` gesetzt.
+In Coolify ist nur `DATABASE_URL` Pflicht; die Studio-Variablen sind optional.
 
 ## Architektur
 
@@ -216,5 +223,6 @@ Bitte keine Passwörter weitergeben, sondern einladen:
 
 ## Weitere Doku
 
+- [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md) und [BEDIENUNG.md](BEDIENUNG.md) — Studio (`/admin/studio`): Einrichtung und Bedienung
 - [AGENTS.md](AGENTS.md) — Regeln, Fallstricke, bekannte Baustellen
 - [deploy/README.md](deploy/README.md) — Deployment auf Coolify und Umzug von Bolt

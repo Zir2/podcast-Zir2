@@ -45,6 +45,12 @@ Im selben Projekt und auf demselben Server wie die App:
 | Name | Wert | Build Variable? |
 |---|---|---|
 | `DATABASE_URL` | interne URL aus Schritt 1 | **nein** — wird zur Laufzeit gelesen |
+| `OPENROUTER_API_KEY` | Studio: KI-Knoepfe (optional) | nein |
+| `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | Studio: E-Mail-Hinweise (optional) | nein |
+
+Dazu unter *Storages* ein **Volume mit Ziel `/app/data`** anlegen: Dort
+speichert das Studio die unterschriebenen Einwilligungen von Gaesten. Ohne
+Volume sind sie nach dem naechsten Deploy weg.
 
 Das war's. Die früheren `VITE_SUPABASE_*`-Variablen werden nicht mehr gebraucht
 und können raus.

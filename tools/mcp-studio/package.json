@@ -1,0 +1,25 @@
+{
+  "name": "zir-mcp-studio",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Studio-Connector (lokaler MCP-Server) für das Podcast-Studio - für Claude, Gemini CLI und andere MCP-Programme",
+  "type": "module",
+  "bin": {
+    "zir-mcp-studio": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.6.3"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

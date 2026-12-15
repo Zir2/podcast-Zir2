@@ -34,6 +34,13 @@ Deployment: [deploy/README.md](deploy/README.md).
    `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
    im Backup unter `/admin/backup` und beim Import, ohne dass es jemand merkt.
 7. **Backup-Dateien nie committen.** Sie enthalten personenbezogene Daten.
+8. **Studio (`/admin/studio`) geht nur ueber `/api/admin/studio`** (`server/api/studio.ts`).
+   Neue Studio-Tabelle: Migration, `STUDIO_TABLES` (erlaubte Aktionen) und
+   `BACKUP_TABLES` ergaenzen. Der Endpunkt `/db` laesst nur Tabellen aus
+   `STUDIO_TABLES` und echte Spaltennamen zu - nie freie SQL-Teile vom Client.
+   Dort gilt auch ein Studio-Schluessel (`Authorization: Bearer`, fuer den
+   Connector `tools/mcp-studio`); der Rest von `/api/admin` bleibt Session-only.
+9. **`data/` nie committen.** Dort liegen lokal die Einwilligungsformulare von Gaesten.
 
 ## Fallstricke
 
