@@ -4,6 +4,7 @@
  *   https://example.com
  *   Studie zu KI | https://example.com
  *   Studie zu KI - https://example.com - kurze Beschreibung
+ *   www.example.com   (https:// wird ergänzt)
  * Text vor der URL wird Titel, Text danach Beschreibung.
  * Ohne Titel wird der Domainname verwendet.
  */
@@ -13,7 +14,30 @@ export interface ParsedLink {
   description: string;
 }
 
-const URL_RE = /https?:\/\/[^\s<>"]+/i;
+const URL_RE = /(?:https?:\/\/|www\.)[^\s<>"|]+/i;
+
+/**
+ * Macht aus einer eingegebenen Adresse eine vollständige http(s)-URL.
+ * "www.test.de" und "test.de/seite" bekommen https:// vorne dran.
+ * Gibt null zurück, wenn es keine gültige Webadresse ist (z. B. "javascript:").
+ */
+export function normalizeUrl(input: string): string | null {
+  let value = input.trim();
+  if (!value) return null;
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    // Ohne Schema nur, wenn es wie ein Domainname aussieht
+    if (!/^[\w-]+(\.[\w-]+)*\.[a-z]{2,}(?::\d+)?([/?#]|$)/i.test(value)) return null;
+    value = `https://${value}`;
+  }
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (!url.hostname.includes('.')) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
 const TRIM_SEP = /^[\s|:;,–—-]+|[\s|:;,–—-]+$/g;
 
 export function parseLinks(text: string): { links: ParsedLink[]; skipped: string[] } {
@@ -30,14 +54,12 @@ export function parseLinks(text: string): { links: ParsedLink[]; skipped: string
       continue;
     }
     // Satzzeichen am Ende gehören meist nicht zur URL
-    const url = m[0].replace(/[.,;:!?)\]]+$/, '');
-    let host: string;
-    try {
-      host = new URL(url).hostname.replace(/^www\./, '');
-    } catch {
+    const url = normalizeUrl(m[0].replace(/[.,;:!?)\]]+$/, ''));
+    if (!url) {
       skipped.push(line);
       continue;
     }
+    const host = new URL(url).hostname.replace(/^www\./, '');
     if (seen.has(url)) continue;
     seen.add(url);
 

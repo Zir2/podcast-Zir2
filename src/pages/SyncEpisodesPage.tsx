@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { syncRSSFeed, SyncResult } from '../lib/episodesService';
+import AdminBackLink from '../components/AdminBackLink';
 
 export default function SyncEpisodesPage() {
   const [loading, setLoading] = useState(false);
@@ -24,6 +25,7 @@ export default function SyncEpisodesPage() {
   return (
     <div className="min-h-screen bg-gray-950 text-white pt-32 px-6">
       <div className="max-w-4xl mx-auto">
+        <AdminBackLink />
         <h1 className="text-4xl font-bold mb-8">RSS Feed Sync</h1>
 
         <div className="bg-gray-900 rounded-lg p-8">

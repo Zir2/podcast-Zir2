@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, DatabaseBackup, Download, Loader2 } from '
 import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { BACKUP_TABLES, BackupTable, createBackup, downloadBackup } from '../lib/backupService';
+import AdminBackLink from '../components/AdminBackLink';
 
 const TABLE_LABELS: Record<BackupTable, string> = {
   admin_users: 'Admins',
@@ -63,6 +64,7 @@ export default function AdminBackupPage() {
 
       <div className="relative mx-auto max-w-5xl px-6 md:px-8 py-12">
         <div className="mb-8">
+          <AdminBackLink />
           <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Backup
           </h1>

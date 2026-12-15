@@ -22,3 +22,20 @@ describe('parseLinks', () => {
     expect(skipped).toEqual(['nur Text']);
   });
 });
+
+describe('Adressen ergänzen', () => {
+  it('ergänzt https:// bei www und Domainnamen', async () => {
+    const { normalizeUrl } = await import('../src/lib/linkParser');
+    expect(normalizeUrl('www.test.de')).toBe('https://www.test.de');
+    expect(normalizeUrl(' test.de/seite?x=1 ')).toBe('https://test.de/seite?x=1');
+    expect(normalizeUrl('http://alt.de')).toBe('http://alt.de');
+    expect(normalizeUrl('javascript:alert(1)')).toBeNull();
+    expect(normalizeUrl('nur text')).toBeNull();
+    expect(normalizeUrl('localhost')).toBeNull();
+  });
+  it('erkennt www-Adressen auch beim Einfügen mehrerer Links', async () => {
+    const { parseLinks } = await import('../src/lib/linkParser');
+    const { links } = parseLinks('Studie | www.test.de/studie');
+    expect(links).toEqual([{ title: 'Studie', url: 'https://www.test.de/studie', description: '' }]);
+  });
+});

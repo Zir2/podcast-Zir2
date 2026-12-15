@@ -3,8 +3,9 @@ import { Plus, Trash2, Loader2, ListPlus } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { getAllEpisodes, getEpisodeByNumber, saveEpisodeLink, saveEpisodeLinks, deleteEpisodeLink } from '../lib/episodesService';
-import { parseLinks } from '../lib/linkParser';
+import { normalizeUrl, parseLinks } from '../lib/linkParser';
 import { PodcastEpisode, EpisodeLink } from '../types';
+import AdminBackLink from '../components/AdminBackLink';
 
 export default function AdminLinksPage() {
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -68,6 +69,12 @@ export default function AdminLinksPage() {
       return;
     }
 
+    const url = normalizeUrl(newLink.url);
+    if (!url) {
+      setMessage({ type: 'error', text: `„${newLink.url}“ ist keine gültige Webadresse. Beispiel: www.beispiel.de oder https://www.beispiel.de/artikel` });
+      return;
+    }
+
     setSaving(true);
     setMessage(null);
 
@@ -75,7 +82,7 @@ export default function AdminLinksPage() {
       await saveEpisodeLink({
         episode_id: selectedEpisode,
         title: newLink.title,
-        url: newLink.url,
+        url,
         description: newLink.description,
         display_order: links.length
       });
@@ -168,6 +175,7 @@ export default function AdminLinksPage() {
 
       <div className="relative mx-auto max-w-5xl px-6 md:px-8 py-12">
         <div className="mb-8">
+          <AdminBackLink />
           <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Links verwalten
           </h1>
@@ -219,11 +227,12 @@ export default function AdminLinksPage() {
                       URL *
                     </label>
                     <input
-                      type="url"
+                      type="text"
+                      inputMode="url"
                       value={newLink.url}
                       onChange={(e) => setNewLink({ ...newLink, url: e.target.value })}
                       className="w-full rounded-lg border border-white/10 bg-slate-900/60 px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
-                      placeholder="https://example.com"
+                      placeholder="www.beispiel.de oder https://www.beispiel.de/artikel"
                     />
                   </div>
 
