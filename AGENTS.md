@@ -142,8 +142,8 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
 
 ## Bekannte Baustellen
 
-- **Keine automatisierten Tests.** Die API wurde beim Umbau von Supabase per
-  Skript gegen die Live-Daten geprüft, aber es gibt keine Test-Suite im Repo.
+- **Tests nur für Studio und Hilfsfunktionen.** `npm test` (Vitest); die
+  Studio-API-Tests laufen gegen die Docker-Datenbank (`npm run db:up`). Die übrige API (Episoden, Links, Analytics) hat noch keine eigenen Tests.
 - **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
   `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
   `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).

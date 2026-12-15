@@ -93,3 +93,48 @@ describe('Sparsamer Prompt', () => {
     expect(compactVoice('')).toBe('–');
   });
 });
+
+describe('Leitfaden zum Mitnehmen', () => {
+  const topic = { episode_number: 33, title: 'Der Algorithmus erzieht dich', recording_date: '2027-01-05' };
+  const facts = [
+    { claim: 'TikTok hat über 1 Mrd. Nutzer', source_title: 'TikTok', source_url: 'https://newsroom.tiktok.com', source_date: '2021-09-27', status: 'geprueft' as const },
+    { claim: 'Falsche Zahl', source_title: null, source_url: null, source_date: null, status: 'falsch' as const },
+  ];
+  it('Textdatei mit Leitfaden und brauchbaren Fakten', async () => {
+    const { guideToText, guideFileName } = await import('../src/studio/guideExport');
+    const txt = guideToText(topic, '## Einstieg\n- Frage', facts);
+    expect(txt).toContain('#33 Der Algorithmus erzieht dich\nAufnahme: 05.01.2027');
+    expect(txt).toContain('- TikTok hat über 1 Mrd. Nutzer (TikTok, 27.09.2021)');
+    expect(txt).not.toContain('Falsche Zahl');
+    expect(guideFileName(topic)).toBe('leitfaden-33-der-algorithmus-erzieht-dich.txt');
+  });
+  it('Druckansicht maskiert eingeschleustes HTML', async () => {
+    const { guideToHtml } = await import('../src/studio/guideExport');
+    const html = guideToHtml({ ...topic, title: '<img src=x onerror=alert(1)>' }, '# Titel\n- **fett** <script>x</script>', facts);
+    expect(html).not.toContain('<script>x');
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('<h2>Titel</h2>');
+    expect(html).toContain('<li><strong>fett</strong> &lt;script&gt;');
+  });
+});
+
+describe('Quellen-Links', () => {
+  it('ergänzt https:// bei www-Links aus der KI-Antwort, verwirft javascript:', async () => {
+    const { parsePackageResult } = await import('../src/studio/ai');
+    const r = parsePackageResult(JSON.stringify({ leitfaden: 'x', fakten: [
+      { aussage: 'A', quelle: 'Q', url: 'www.test.de/studie', datum: '' },
+      { aussage: 'B', quelle: 'Q', url: 'javascript:alert(1)', datum: '' },
+    ] }));
+    expect(r.facts.map(f => f.source_url)).toEqual(['https://www.test.de/studie', null]);
+  });
+});
+
+describe('Fakten ohne Link', () => {
+  it('werden in Datei und Druck als „nicht belegt“ markiert', async () => {
+    const { guideToText, guideToHtml } = await import('../src/studio/guideExport');
+    const t = { episode_number: 1, title: 'T', recording_date: null };
+    const f = [{ claim: 'Ohne Link', source_title: 'Q', source_url: null, source_date: null, status: 'geprueft' as const }];
+    expect(guideToText(t, 'x', f)).toContain('- Ohne Link (Q) [nicht belegt]');
+    expect(guideToHtml(t, 'x', f)).toContain('[nicht belegt]');
+  });
+});

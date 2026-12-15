@@ -3,6 +3,7 @@ import { buildNotebookPrompt } from './prompt';
 import type { StudioTopic } from './types';
 import { notify } from './notify';
 import { tokens } from './archive';
+import { normalizeUrl } from '../lib/linkParser';
 
 // --- Typen ------------------------------------------------------------------
 
@@ -193,7 +194,8 @@ export function parsePackageResult(text: string): ParsedPackage {
           claim,
           source_title: typeof o.quelle === 'string' && o.quelle.trim() ? o.quelle.trim() : null,
           // nur http(s): verhindert javascript:-Links beim Anzeigen
-          source_url: /^https?:\/\//i.test(url) ? url : null,
+          // „www.…“ ohne https:// wird ergänzt, damit der Link anklickbar ist
+          source_url: normalizeUrl(url),
           source_date: isDate(date) ? date : null,
         });
       }

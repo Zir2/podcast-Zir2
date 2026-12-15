@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ClipboardCopy, ExternalLink, Plus, Save, Trash2 } from 'lucide-react';
+import { Check, ClipboardCopy, Download, ExternalLink, Plus, Printer, Save, Trash2 } from 'lucide-react';
 import { buildNotebookPrompt } from '../prompt';
 import type { StudioTopic } from '../types';
 import {
@@ -7,8 +7,13 @@ import {
   loadPackage, loadRuns, savePackageGuide, setFactStatus, StudioFact, StudioPackage, StudioRun,
 } from '../ai';
 import RunControls from '../RunControls';
+import { guideFileName, guideToText, printGuide } from '../guideExport';
+import { normalizeUrl } from '../../lib/linkParser';
+import { download } from '../studioService';
 import { btn, card, errorText, input } from './ui';
 import Notice from './Notice';
+
+const hostOf = (url: string) => { try { return new URL(url).hostname; } catch { return url; } };
 
 const FACT_BADGE: Record<FactStatus, string> = {
   ungeprueft: 'bg-amber-400/15 text-amber-200 border-amber-400/40',
@@ -76,11 +81,26 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Gesprächsleitfaden</h2>
-          <button onClick={() => act(async () => { setPkg(await savePackageGuide(topic.id, guide)); setNotice('Leitfaden gespeichert.'); })}
-            disabled={busy || guide === (pkg?.guide ?? '')} className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-            <Save className="h-4 w-4" /> Speichern
-          </button>
+          <div className="flex flex-wrap gap-2">
+            {/* Für die Aufnahme: ausdrucken, als PDF speichern oder als Textdatei aufs Handy */}
+            <button onClick={() => { if (!printGuide(topic, guide, facts)) setNotice('Druckansicht wurde blockiert. Bitte Pop-ups für diese Seite erlauben.'); }}
+              disabled={!guide.trim()} title="Druckansicht öffnen – dort drucken oder „Als PDF speichern“"
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Printer className="h-4 w-4" /> Drucken / PDF
+            </button>
+            <button onClick={() => download(guideFileName(topic), '\uFEFF' + guideToText(topic, guide, facts).replace(/\n/g, '\r\n'), 'text/plain;charset=utf-8')}
+              disabled={!guide.trim()} title="Leitfaden mit Fakten als Textdatei herunterladen"
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Download className="h-4 w-4" /> Als Datei
+            </button>
+            <button onClick={() => act(async () => { setPkg(await savePackageGuide(topic.id, guide)); setNotice('Leitfaden gespeichert.'); })}
+              disabled={busy || guide === (pkg?.guide ?? '')} title={guide === (pkg?.guide ?? '') ? 'Gespeichert – erst nach einer Änderung wieder aktiv' : 'Änderungen speichern'}
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Save className="h-4 w-4" /> Speichern
+            </button>
+          </div>
         </div>
+        {guide !== (pkg?.guide ?? '') && <p className="text-xs text-amber-200">Ungespeicherte Änderungen – Drucken und Datei nehmen schon den aktuellen Text.</p>}
         <textarea rows={16} className={`${input} font-mono`} value={guide} onChange={e => setGuide(e.target.value)} aria-label="Gesprächsleitfaden"
           placeholder="Noch kein Leitfaden. Oben „Mit KI erstellen“ oder hier selbst schreiben." />
       </section>
@@ -108,12 +128,27 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
                   className="text-slate-500 hover:text-rose-300"><Trash2 className="h-4 w-4" /></button>
               </div>
               <p className="mt-1 text-xs text-slate-400">
-                {f.source_title ?? 'Quelle fehlt'}{f.source_date && ` · ${f.source_date.split('-').reverse().join('.')}`}
-                {f.source_url && (
-                  <a href={f.source_url} target="_blank" rel="noopener noreferrer nofollow" className="ml-2 inline-flex items-center gap-1 text-cyan-300 hover:underline">
-                    öffnen <ExternalLink className="h-3 w-3" />
+                {f.source_url ? (
+                  // Quelle direkt anklickbar zum Gegenprüfen
+                  <a href={f.source_url} target="_blank" rel="noopener noreferrer nofollow" title={f.source_url}
+                    className="inline-flex items-center gap-1 text-cyan-300 underline decoration-cyan-300/40 hover:decoration-cyan-300">
+                    {f.source_title || hostOf(f.source_url)} <ExternalLink className="h-3 w-3" />
+                  </a>
+                ) : (
+                  <span>{f.source_title ?? 'Quelle fehlt'}</span>
+                )}
+                {f.source_date && ` · ${f.source_date.split('-').reverse().join('.')}`}
+                {f.source_url ? (
+                  <span className="ml-2 break-all text-slate-500">{f.source_url}</span>
+                ) : (
+                  // Ohne Link: Suche nach Aussage und Quelle, um sie selbst zu finden
+                  <a href={`https://duckduckgo.com/?q=${encodeURIComponent([f.claim, f.source_title].filter(Boolean).join(' '))}`}
+                    target="_blank" rel="noopener noreferrer nofollow"
+                    className="ml-2 inline-flex items-center gap-1 text-amber-200 hover:underline">
+                    kein Link – im Web suchen <ExternalLink className="h-3 w-3" />
                   </a>
                 )}
+                {!f.source_url && <span className="ml-2 rounded border border-amber-400/40 px-1.5 text-[11px] text-amber-200">nicht belegt</span>}
                 {f.checked_by_email && ` · geprüft von ${f.checked_by_email}`}
               </p>
             </li>
@@ -128,8 +163,8 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
             <input className={input} type="date" aria-label="Datum der Quelle" value={newFact.source_date} onChange={e => setNewFact(n => ({ ...n, source_date: e.target.value }))} />
             <button disabled={busy || !newFact.claim.trim()}
               onClick={() => act(async () => {
-                const url = newFact.source_url.trim();
-                if (url && !/^https?:\/\//i.test(url)) throw new Error('Der Link muss mit http:// oder https:// beginnen.');
+                const url = newFact.source_url.trim() ? normalizeUrl(newFact.source_url) : '';
+                if (url === null) throw new Error('Das ist keine gültige Webadresse (z. B. www.beispiel.de/artikel).');
                 const f = await addFact(topic.id, { claim: newFact.claim.trim(), source_title: newFact.source_title.trim() || null, source_url: url || null, source_date: newFact.source_date || null });
                 setFacts(l => [...l, f]);
                 setNewFact({ claim: '', source_title: '', source_url: '', source_date: '' });

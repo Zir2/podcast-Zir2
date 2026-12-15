@@ -1,3 +1,4 @@
+import { saveTranscription } from '../lib/episodesService';
 import { repo } from './repo';
 
 export type SegmentSource = 'einzelspur' | 'srt' | 'hand';
@@ -330,9 +331,9 @@ export const setSegmentSpeaker = (id: string, speaker: string | null) =>
 export async function publishTranscript(episodeNumber: number, segments: Segment[]) {
   const ep = await repo.get<{ id: string }>('episodes', { episode: episodeNumber });
   if (!ep) throw new Error(`Folge #${episodeNumber} ist noch nicht in der Tabelle episodes (erst nach dem RSS-Sync).`);
-  await repo.upsert('episode_transcriptions', {
-    episode_id: ep.id, transcription_text: transcriptForWebsite(segments), updated_at: new Date().toISOString(),
-  }, 'episode_id');
+  // Über den vorhandenen Admin-Endpunkt der Webseite; das Studio darf
+  // episode_transcriptions nur lesen (server/api/studio.ts, STUDIO_TABLES).
+  await saveTranscription(ep.id, transcriptForWebsite(segments));
 }
 
 export interface AvailableTranscriptEpisode {
