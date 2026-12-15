@@ -26,7 +26,8 @@ export function publicApi(sql: Sql) {
 
   api.get('/episodes/latest', async (c) => {
     const [episode] = await sql`
-      select * from episodes where not is_preview order by published_date desc limit 1
+      select e.*, exists (select 1 from episode_transcriptions t where t.episode_id = e.id) as has_transcript
+      from episodes e where not e.is_preview order by e.published_date desc limit 1
     `;
     return c.json(episode ?? null);
   });

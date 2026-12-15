@@ -17,3 +17,9 @@ supabase/
 zir-backup-*.json
 
 *.log
+
+# Lokale Studio-Dateien (Einwilligungen) und Werkzeug-Abhaengigkeiten
+data/
+tools/*/node_modules
+tools/*/dist
+tools/*/.env
