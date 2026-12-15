@@ -79,7 +79,7 @@ export default function AdminBackupPage() {
             <div>
               <h2 className="font-semibold text-white mb-2">Enthalten</h2>
               <p className="text-slate-400">
-                Episoden, Transkripte, Links, Admins, das RSS-Sync-Protokoll und alle Analytics-Daten.
+                Episoden, Transkripte, Links, Admins, das RSS-Sync-Protokoll, alle Analytics-Daten und das Studio (Redaktionsplan, Pakete, Clips, Social Media, Gäste mit Einwilligungs-Protokoll).
               </p>
             </div>
             <div>
@@ -88,6 +88,7 @@ export default function AdminBackupPage() {
                 <li>Passwörter: Nach einer Wiederherstellung setzt man sie per <code>npm run admin:password</code> neu.</li>
                 <li>Datenbank-Struktur: liegt als Migrationen im Repository (<code>db/migrations</code>).</li>
                 <li>Newsletter-Kontakte: liegen bei Brevo.</li>
+                <li>Unterschriebene Einwilligungsformulare der Gäste: liegen in der Datenbank (Tabelle studio_files) und sind im Postgres-Backup von Coolify enthalten, nicht in dieser Datei.</li>
               </ul>
             </div>
           </div>
