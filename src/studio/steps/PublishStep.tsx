@@ -5,7 +5,7 @@ import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../
 import { fmtTime, loadSegments, StoredSegment } from '../transcript';
 import {
   applyClipsRun, applyShownotesRun, ClipStatus, createClipsRun, createShownotesRun, deleteClip, loadClips,
-  PackageExtra, savePackageFields, setClipStatus, StudioClip,
+  PackageExtra, savePackageFields, setClipStatus, StudioClip, toHashtags,
 } from '../post';
 import RunControls from '../RunControls';
 import { btn, card, errorText, input, label } from './ui';
@@ -36,6 +36,8 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
   const [clips, setClips] = useState<StudioClip[]>([]);
   const [runs, setRuns] = useState<StudioRun[]>([]);
   const [fields, setFields] = useState({ description: '', chapters: '', tags: '', cut_plan: '' });
+  const [hashCopied, setHashCopied] = useState(false);
+  const hashtags = toHashtags(fields.tags);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -110,6 +112,18 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
         <div>
           <label className={label} htmlFor="p-tags">Suchbegriffe <span className="normal-case">(mit Komma getrennt)</span></label>
           <input id="p-tags" className={input} value={fields.tags} onChange={e => setFields(f => ({ ...f, tags: e.target.value }))} />
+          <p className="mt-1 text-xs text-slate-500">Für Podcast-Apps, Webseite und Suche.</p>
+        </div>
+        <div>
+          <div className="flex items-center justify-between gap-2">
+            <span className={label}>Social-Media-Hashtags <span className="normal-case">(automatisch aus den Suchbegriffen)</span></span>
+            <button type="button" disabled={!hashtags}
+              onClick={async () => { await navigator.clipboard.writeText(hashtags); setHashCopied(true); setTimeout(() => setHashCopied(false), 2000); }}
+              className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:underline disabled:opacity-40">
+              {hashCopied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />} Kopieren
+            </button>
+          </div>
+          <p className={`${input} min-h-[2.5rem] select-all text-slate-200`} data-testid="hashtags">{hashtags || '–'}</p>
         </div>
         {saveBtn}
       </section>

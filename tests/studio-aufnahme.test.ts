@@ -130,3 +130,11 @@ describe('Transkript einfügen und aus bestehenden Folgen laden', () => {
     expect(ep32[ep32.length - 1].end_ms).toBe(2_400_000);
   });
 });
+
+describe('Hashtags aus Suchbegriffen', () => {
+  it('macht aus Komma-Liste lesbare Hashtags ohne Doppelte', async () => {
+    const { toHashtags } = await import('../src/studio/post');
+    expect(toHashtags('Künstliche Intelligenz, KI-Gesetz, #Podcast, künstliche intelligenz, , Zukunft')).toBe('#KünstlicheIntelligenz #KIGesetz #Podcast #Zukunft');
+    expect(toHashtags('')).toBe('');
+  });
+});

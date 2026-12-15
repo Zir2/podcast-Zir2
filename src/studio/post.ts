@@ -160,3 +160,23 @@ export async function savePackageFields(topicId: string, fields: Partial<Package
     topic_id: topicId, ...fields, updated_at: new Date().toISOString(),
   }, 'topic_id');
 }
+
+/**
+ * Macht aus kommagetrennten Suchbegriffen Hashtags für Social Media:
+ * „Künstliche Intelligenz, KI-Gesetz“ → „#KünstlicheIntelligenz #KIGesetz“.
+ * Leerzeichen und Satzzeichen fallen weg, Wortanfänge werden groß (besser lesbar).
+ */
+export function toHashtags(tags: string): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of tags.split(/[,;\n]/)) {
+    const words = raw.replace(/^#+/, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    if (words.length === 0) continue;
+    const tag = words.map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('');
+    const key = tag.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(`#${tag}`);
+  }
+  return out.join(' ');
+}
