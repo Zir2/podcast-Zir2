@@ -313,7 +313,19 @@ export default function TopicEditor(props: Props) {
         </div>
         {draft.status !== 'veroeffentlicht' && (
           <div className="sm:col-span-4">
-            <DuplicateCheck text={`${draft.title}\n${draft.summary ?? ''}\n${draft.notes ?? ''}`} exclude={draft.episode_number} />
+            <DuplicateCheck
+              text={`${draft.title}\n${draft.summary ?? ''}\n${draft.notes ?? ''}`}
+              exclude={draft.episode_number}
+              onAdoptLinks={(episodeNumber, links) => {
+                const existing = draft.notes ?? '';
+                const additions = links
+                  .filter(l => !existing.includes(l.url))
+                  .map(l => `- Aus #${episodeNumber} (${l.title}): ${l.url}${l.description ? ` — ${l.description}` : ''}`);
+                if (additions.length === 0) return;
+                const block = `Links aus Folge #${episodeNumber}:\n${additions.join('\n')}`;
+                set('notes', existing.trim() ? `${existing.trim()}\n\n${block}` : block);
+              }}
+            />
           </div>
         )}
         <div>

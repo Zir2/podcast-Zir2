@@ -1,7 +1,7 @@
 import { repo } from './repo';
 import { createTopic } from './studioService';
-import { renderTemplate, type StudioRun, type RunMode, loadTemplates } from './ai';
-import { frequentTermsWithoutEpisode, tokens, type ArchiveEpisode } from './archive';
+import { renderTemplate, shortTitle, type StudioRun, type RunMode, loadTemplates } from './ai';
+import { collectArchiveLinks, frequentTermsWithoutEpisode, tokens, type ArchiveEpisode } from './archive';
 import type { StudioTopic, TopicDraft } from './types';
 
 export type Pattern = 'pushen' | 'halten' | 'pausieren';
@@ -78,15 +78,16 @@ export function parseTopicsResult(text: string): TopicSuggestion[] {
   return out;
 }
 
-const norm = (s: string) => tokens(s).sort().join(' ');
+const stem = (w: string) => (w.length >= 5 ? w.replace(/(en|er|es|e|n|s)$/, '') : w);
+const norm = (s: string) => tokens(s).map(stem).sort().join(' ');
 
-/** true, wenn es schon ein Thema mit (fast) gleichem Titel gibt. */
+/** true, wenn es schon ein Thema mit (fast) gleichem Titel gibt (auch Singular/Plural wie Robotaxi/Robotaxis). */
 export function isDuplicateTitle(title: string, existing: { title: string }[]): boolean {
   const n = norm(title);
-  const words = new Set(tokens(title));
+  const words = new Set(tokens(title).map(stem));
   return existing.some(e => {
     if (norm(e.title) === n) return true;
-    const other = new Set(tokens(e.title));
+    const other = new Set(tokens(e.title).map(stem));
     if (words.size === 0 || other.size === 0) return false;
     const shared = [...words].filter(w => other.has(w)).length;
     return shared / Math.min(words.size, other.size) >= 0.8;
@@ -103,6 +104,114 @@ export function suggestionNotes(s: TopicSuggestion, today = new Date()): string 
   ].filter(Boolean).join('\n');
 }
 
+/**
+ * Fasst erschienene Folgen kompakt in drei Zeilen zusammen (Stark / Schwach / Übrige),
+ * mit Kurztiteln statt voller Untertitel – spart rund zwei Drittel der Tokens.
+ */
+export function compactSuccessPattern(
+  published: Pick<StudioTopic, 'episode_number' | 'title' | 'views_first_7_days'>[],
+): string {
+  const rows = successPattern(published);
+  if (rows.length === 0) return '–';
+  const strong = rows
+    .filter(r => r.pattern === 'pushen')
+    .sort((a, b) => (b.views ?? 0) - (a.views ?? 0))
+    .map(r => `#${r.number} ${shortTitle(r.title)} (${r.views})`);
+  const weak = rows
+    .filter(r => r.pattern === 'pausieren')
+    .sort((a, b) => (a.views ?? 0) - (b.views ?? 0))
+    .map(r => `#${r.number} ${shortTitle(r.title)} (${r.views})`);
+  const other = rows
+    .filter(r => r.pattern !== 'pushen' && r.pattern !== 'pausieren')
+    .map(r => `#${r.number} ${shortTitle(r.title)}`);
+
+  const lines: string[] = [];
+  if (strong.length) lines.push(`Stark (mehr davon): ${strong.join('; ')}`);
+  if (weak.length) lines.push(`Schwach (meiden): ${weak.join('; ')}`);
+  if (other.length) lines.push(`Weitere erschienene Folgen (nicht wiederholen): ${other.join('; ')}`);
+  return lines.join('\n');
+}
+
+/** Kompakte Einzeiler-Liste echter Seitenthemen aus den Transkripten. */
+export function compactFrequentTerms(archive: ArchiveEpisode[], maxTerms = 12): string {
+  const list = frequentTermsWithoutEpisode(archive, maxTerms);
+  if (list.length === 0) return '–';
+  return list
+    .map(t => {
+      const eps = t.episodes.slice(0, 6).map(n => `#${n}`).join(',');
+      const more = t.episodes.length > 6 ? ',…' : '';
+      return `${t.label ?? t.term} (${eps}${more})`;
+    })
+    .join('; ');
+}
+
+/** Entdoppelt geplante Folgen & Ideen (Planung zuerst) und kürzt auf Kurztitel in einer Zeile. */
+export function compactExistingTopics(
+  topics: Pick<StudioTopic, 'episode_number' | 'title' | 'status'>[],
+): string {
+  const open = topics
+    .filter(t => t.status !== 'veroeffentlicht' && t.status !== 'abgelehnt')
+    .sort((a, b) => {
+      if (a.episode_number !== null && b.episode_number !== null) return a.episode_number - b.episode_number;
+      if (a.episode_number !== null) return -1;
+      if (b.episode_number !== null) return 1;
+      return 0;
+    });
+  const kept: Pick<StudioTopic, 'episode_number' | 'title'>[] = [];
+  for (const t of open) {
+    if (isDuplicateTitle(t.title, kept)) continue;
+    kept.push(t);
+  }
+  if (kept.length === 0) return '–';
+  return kept
+    .map(t => `${t.episode_number !== null ? `#${t.episode_number} ` : ''}${shortTitle(t.title)}`)
+    .join('; ');
+}
+
+/** Kürzt das Stimmprofil für die Themensuche (ohne Begrüßungsformel und Überschriften). */
+export function compactVoiceForTopics(voice: string): string {
+  const lines = voice
+    .split(/\r?\n/)
+    .map(l => l.trim().replace(/^[-*]\s*/, ''))
+    .filter(Boolean)
+    .filter(l => !/^(merkmale|entwurf)\b/i.test(l))
+    .filter(l => !/^einstieg\s*:/i.test(l));
+  if (lines.length === 0) return '–';
+  const out: string[] = [];
+  let inNever = false;
+  let total = 0;
+  for (const l of lines) {
+    if (/^nie\s*:?$/i.test(l)) {
+      inNever = true;
+      continue;
+    }
+    const entry = inNever ? `Nie: ${l}` : l;
+    if (out.length > 0 && total + entry.length > 340) break;
+    out.push(entry);
+    total += entry.length + 2;
+  }
+  return out.join('; ');
+}
+
+/** Formatiert gesammelte Links aus früheren Folgen & Notizen kompakt für den Themenfinder-Prompt. */
+export function linksForTopicsPrompt(
+  archive: ArchiveEpisode[],
+  topics: Pick<StudioTopic, 'id' | 'episode_number' | 'title' | 'notes'>[] = [],
+  maxLinks = 15,
+): string {
+  const all = collectArchiveLinks(archive, topics).slice(0, maxLinks);
+  if (all.length === 0) return '–';
+  return all
+    .map(l => {
+      const prefix = l.episodeNumber !== null ? `#${l.episodeNumber} ${shortTitle(l.contextTitle)}` : shortTitle(l.contextTitle);
+      const shortDesc = l.description
+        ? ` — ${l.description.length > 70 ? `${l.description.slice(0, 69).trimEnd()}…` : l.description}`
+        : '';
+      return `- ${prefix} → ${l.title} (${l.url})${shortDesc}`;
+    })
+    .join('\n');
+}
+
 export async function createTopicsRun(
   topics: StudioTopic[],
   archive: ArchiveEpisode[],
@@ -114,22 +223,31 @@ export async function createTopicsRun(
   if (!tpl) throw new Error('Vorlage „themen“ fehlt. Bitte die Migration für Stufe 3 ausführen.');
   const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
   const published = topics.filter(t => t.status === 'veroeffentlicht');
+  const gesammelteLinks = linksForTopicsPrompt(archive, topics);
   const vars = {
     anzahl: String(count),
-    erfolgsmuster: successPattern(published)
-      .map(r => `- #${r.number} ${r.title}: ${r.views ?? '–'} Abrufe${r.pattern ? ` (${r.pattern})` : ''}`).join('\n') || '–',
-    haeufige_begriffe: frequentTermsWithoutEpisode(archive)
-      .map(t => `- ${t.term}: ${t.episodes.length} Folgen (${t.episodes.map(n => `#${n}`).join(', ')})`).join('\n') || '–',
-    vorhandene_themen: topics.filter(t => t.status !== 'veroeffentlicht' && t.status !== 'abgelehnt')
-      .map(t => `- ${t.episode_number !== null ? `#${t.episode_number} ` : ''}${t.title}`).join('\n') || '–',
-    stimmprofil: voice.trim() || '–',
+    erfolgsmuster: compactSuccessPattern(published),
+    haeufige_begriffe: compactFrequentTerms(archive),
+    gesammelte_links: gesammelteLinks,
+    vorhandene_themen: compactExistingTopics(topics),
+    stimmprofil: compactVoiceForTopics(voice),
   };
+  let renderedPrompt = renderTemplate(tpl.user_prompt, vars);
+  if (gesammelteLinks === '–') {
+    // Leeren Link-Block komplett entfernen, um Tokens zu sparen
+    renderedPrompt = renderedPrompt.replace(/\n*[^\n]*Links[^\n]*:\n–\n*/gi, '\n\n');
+  } else if (!tpl.user_prompt.includes('gesammelte_links')) {
+    const block = `\nGesammelte Links aus früheren Folgen (für Fortsetzungen):\n${gesammelteLinks}\n`;
+    renderedPrompt = renderedPrompt.includes('</daten>')
+      ? renderedPrompt.replace('</daten>', `${block}</daten>`)
+      : `${renderedPrompt}\n${block}`;
+  }
   return repo.insert<StudioRun>('studio_runs', {
     kind: 'themen',
     topic_id: null,
     mode,
     system_prompt: renderTemplate(tpl.system_prompt, vars),
-    prompt: renderTemplate(tpl.user_prompt, vars),
+    prompt: renderedPrompt.replace(/\n{3,}/g, '\n\n').trim(),
   });
 }
 

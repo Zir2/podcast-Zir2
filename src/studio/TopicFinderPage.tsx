@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Lightbulb, Loader2, Search } from 'lucide-react';
 import RunControls from './RunControls';
 import AdminNav from '../components/AdminNav';
-import { loadStudio } from './studioService';
+import { createTopic, loadStudio } from './studioService';
 import type { StudioTopic } from './types';
 import { AiSettings, loadSettings, monthCostUsd, StudioRun } from './ai';
-import { ArchiveEpisode, frequentTermsWithoutEpisode, loadArchive } from './archive';
+import {
+  ArchiveEpisode,
+  CollectedLink,
+  collectArchiveLinks,
+  frequentTermsWithoutEpisode,
+  loadArchive,
+  parseSearchTerms,
+} from './archive';
 import { applyTopicsRun, createTopicsRun, loadTopicRuns, Pattern, successPattern } from './topicFinder';
 
 const PATTERN_CLASS: Record<Pattern, string> = {
@@ -27,6 +34,8 @@ export default function TopicFinderPage() {
   const [spent, setSpent] = useState(0);
   const [runs, setRuns] = useState<StudioRun[]>([]);
   const [count, setCount] = useState(5);
+  const [linkFilter, setLinkFilter] = useState('');
+  const [creatingFromLink, setCreatingFromLink] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ created: StudioTopic[]; skipped: string[] } | null>(null);
@@ -54,6 +63,41 @@ export default function TopicFinderPage() {
 
   const pattern = useMemo(() => successPattern(topics.filter(t => t.status === 'veroeffentlicht')), [topics]);
   const terms = useMemo(() => frequentTermsWithoutEpisode(archive, 20), [archive]);
+  const allLinks = useMemo(() => collectArchiveLinks(archive, topics), [archive, topics]);
+  const filteredLinks = useMemo(() => {
+    const searchTerms = parseSearchTerms(linkFilter);
+    if (searchTerms.length === 0) return allLinks;
+    return allLinks.filter(l => {
+      const hay = `${l.episodeNumber !== null ? `#${l.episodeNumber}` : ''} ${l.contextTitle} ${l.title} ${l.description} ${l.url}`.toLowerCase();
+      return searchTerms.every(t => hay.includes(t));
+    });
+  }, [allLinks, linkFilter]);
+
+  const handleIdeaFromLink = async (l: CollectedLink) => {
+    setCreatingFromLink(l.url);
+    setError(null);
+    try {
+      const ref = l.episodeNumber !== null ? `Folge #${l.episodeNumber} („${l.contextTitle}“)` : `„${l.contextTitle}“`;
+      const created = await createTopic({
+        episode_number: null,
+        title: `Neuer Blick: ${l.title}`.slice(0, 180),
+        status: 'vorschlag',
+        recording_date: null,
+        publish_date: null,
+        summary: `Anknüpfung an ${ref} – was hat sich rund um diese Quelle seitdem verändert?`,
+        notes: `Aus ${ref}:\n- ${l.title}: ${l.url}${l.description ? ` (${l.description})` : ''}`,
+        duration_minutes: null,
+        transcript_state: null,
+        views_first_7_days: null,
+      });
+      setTopics(prev => [created, ...prev]);
+      setNotice({ created: [created], skipped: [] });
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setCreatingFromLink(null);
+    }
+  };
 
   const finish = async (done: StudioRun) => {
     setNotice(null);
@@ -79,7 +123,7 @@ export default function TopicFinderPage() {
         <div>
           <h1 className="text-2xl md:text-3xl font-bold">Themen suchen</h1>
           <p className="text-slate-400 mt-1 text-sm">
-            Neue Vorschläge auf Basis eurer Abrufe, häufiger Begriffe aus den Transkripten und der vorhandenen Planung.
+            Neue Vorschläge auf Basis eurer Abrufe, häufiger Begriffe aus den Transkripten, gesammelter Links aus früheren Folgen und der vorhandenen Planung.
             Vorschläge landen unter „Themenideen“; bestehende Themen werden nie verändert.
           </p>
         </div>
@@ -125,18 +169,83 @@ export default function TopicFinderPage() {
           </section>
           <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5">
             <h2 className="text-lg font-semibold mb-1">Oft erwähnt, nie eigene Folge</h2>
-            <p className="text-xs text-slate-400 mb-3">Begriffe aus den Transkripten, die in keinem Folgentitel vorkommen.</p>
+            <p className="text-xs text-slate-400 mb-3">Wiederkehrende Substantive & Fachbegriffe aus euren Gesprächen, die in keinem Folgentitel stehen.</p>
             {archive.length === 0 && !archiveError ? <Loader2 className="h-5 w-5 animate-spin text-cyan-400" /> : (
-              <ul className="text-sm space-y-1 max-h-96 overflow-auto pr-2">
+              <ul className="text-sm space-y-1.5 max-h-96 overflow-auto pr-2">
                 {terms.map(t => (
-                  <li key={t.term} className="flex justify-between gap-3">
-                    <span>{t.term}</span><span className="text-slate-400">{t.episodes.length} Folgen</span>
+                  <li key={t.term} className="flex items-baseline justify-between gap-3">
+                    <span className="font-medium text-slate-200">{t.label ?? t.term}</span>
+                    <span className="text-xs text-slate-400 text-right">
+                      {t.episodes.length} Folgen ({t.episodes.map(n => `#${n}`).join(', ')})
+                    </span>
                   </li>
                 ))}
               </ul>
             )}
           </section>
         </div>
+
+        <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5 space-y-3" data-testid="collected-links-panel">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <h2 className="text-lg font-semibold">Gesammelte Links aus Folgen & Recherche ({allLinks.length})</h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Fließen automatisch in „Themen mit KI suchen“ ein. Du kannst hier auch direkt nach alten Quellen filtern und mit einem Klick eine neue Themenidee anlegen.
+              </p>
+            </div>
+            <Link to="/admin/links" className="text-xs text-cyan-300 hover:underline">
+              Links verwalten
+            </Link>
+          </div>
+          <label className="relative block">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <input
+              value={linkFilter}
+              onChange={e => setLinkFilter(e.target.value)}
+              placeholder="Gesammelte Links nach Stichwort, Folge oder Domain durchsuchen …"
+              className="w-full rounded-lg bg-slate-800/80 border border-white/10 pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-400"
+            />
+          </label>
+          {filteredLinks.length === 0 ? (
+            <p className="text-sm text-slate-400 py-2">
+              {allLinks.length === 0
+                ? 'Noch keine Links zu Folgen oder Themen gespeichert.'
+                : 'Kein gespeicherter Link passt zum Filter.'}
+            </p>
+          ) : (
+            <ul className="space-y-2 max-h-80 overflow-auto pr-1">
+              {filteredLinks.map(l => (
+                <li
+                  key={`${l.episodeNumber ?? l.topicId ?? 'x'}-${l.url}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-slate-950/40 px-3 py-2 text-sm">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <a
+                        href={l.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 font-medium text-cyan-300 hover:underline">
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                        {l.title}
+                      </a>
+                      <span className="text-xs text-slate-500">
+                        {l.episodeNumber !== null ? `#${l.episodeNumber} ` : ''}{l.contextTitle}
+                      </span>
+                    </div>
+                    {l.description && <p className="text-xs text-slate-400 mt-0.5">{l.description}</p>}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={creatingFromLink === l.url}
+                    onClick={() => handleIdeaFromLink(l)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1 text-xs text-cyan-200 hover:bg-cyan-400/20 shrink-0 disabled:opacity-50">
+                    <Lightbulb className="h-3.5 w-3.5" /> Neue Idee daraus
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
 
         {runs.length > 0 && (
           <section className="rounded-2xl border border-white/10 bg-slate-900/70 p-5">

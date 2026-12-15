@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { frequentTermsWithoutEpisode, searchArchive, similarEpisodes, tokens, type ArchiveEpisode } from '../src/studio/archive';
+import {
+  collectArchiveLinks,
+  frequentTermsWithoutEpisode,
+  searchArchive,
+  similarEpisodes,
+  tokens,
+  type ArchiveEpisode,
+} from '../src/studio/archive';
 
-const ep = (number: number, title: string, transcript: string, description = ''): ArchiveEpisode =>
-  ({ id: `e${number}`, number, title, description, date: '2026-01-01', transcript });
+const ep = (number: number, title: string, transcript: string, description = '', links: ArchiveEpisode['links'] = []): ArchiveEpisode =>
+  ({ id: `e${number}`, number, title, description, date: '2026-01-01', transcript, links });
 
 const archive = [
   ep(31, 'Buchrücken ab, Scanner an', 'Die Konzerne scannen Bücher für Trainingsdaten. Urheberrecht ist das Problem. Robotaxi kurz erwähnt.'),
@@ -31,9 +38,47 @@ describe('Archiv', () => {
     expect(similarEpisodes('', archive)).toEqual([]);
   });
 
-  it('häufige Begriffe ohne eigene Folge', () => {
-    const t = frequentTermsWithoutEpisode(archive, 10, 3);
-    expect(t.find(x => x.term === 'robotaxi')?.episodes).toEqual([10, 15, 31]);
+  it('häufige Begriffe ohne eigene Folge: findet echte Substantive und filtert Verben/Füllwörter aus', () => {
+    const noisy = archive.map(e => ({
+      ...e,
+      transcript: `${e.transcript} Wir bekommen und bringen meistens spannende Arbeit in der Firma, müsste funktionieren, weißt du.`,
+    }));
+    const t = frequentTermsWithoutEpisode(noisy, 10, 3);
+    const robotaxi = t.find(x => x.term === 'robotaxi');
+    expect(robotaxi?.episodes).toEqual([10, 15, 31]);
+    expect(robotaxi?.label).toBe('Robotaxi');
     expect(t.find(x => x.term === 'roboter')).toBeUndefined(); // steht im Titel von #15
+    for (const filler of ['bekommen', 'bringen', 'meistens', 'spannende', 'müsste', 'funktioniert', 'weißt', 'arbeit', 'firma']) {
+      expect(t.find(x => x.term === filler)).toBeUndefined();
+    }
+  });
+
+  it('durchsucht angehängte Folgen-Links und berücksichtigt sie beim Dopplungs-Check', () => {
+    const withLinks = [
+      ...archive,
+      ep(20, 'Gesundheit der Zukunft', 'Kurzes Gespräch über Ärzte.', '', [
+        {
+          title: 'Fraunhofer-Studie zu Quantensensoren in Kliniken',
+          url: 'https://www.fraunhofer.de/studie-quantensensoren-2026',
+          description: 'Früherkennung mit neuer Sensorik',
+        },
+      ]),
+    ];
+
+    const hitsByDomain = searchArchive(withLinks, 'fraunhofer quantensensoren');
+    expect(hitsByDomain.map(h => h.episode.number)).toEqual([20]);
+    expect(hitsByDomain[0].matchedLinks).toHaveLength(1);
+    expect(hitsByDomain[0].matchedLinks[0].url).toContain('fraunhofer.de');
+
+    const sim = similarEpisodes('Neue Folge über Quantensensoren in Kliniken laut Fraunhofer', withLinks);
+    expect(sim[0].episode.number).toBe(20);
+
+    const collected = collectArchiveLinks(withLinks, [
+      { id: 't-plan', episode_number: 39, title: 'Neue Idee', notes: 'Spannend: https://example.org/ki-gesetz' },
+    ]);
+    expect(collected.map(l => l.url)).toEqual([
+      'https://www.fraunhofer.de/studie-quantensensoren-2026',
+      'https://example.org/ki-gesetz',
+    ]);
   });
 });
