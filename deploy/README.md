@@ -48,9 +48,9 @@ Im selben Projekt und auf demselben Server wie die App:
 | `OPENROUTER_API_KEY` | Studio: KI-Knoepfe (optional) | nein |
 | `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | Studio: E-Mail-Hinweise (optional) | nein |
 
-Dazu unter *Storages* ein **Volume mit Ziel `/app/data`** anlegen: Dort
-speichert das Studio die unterschriebenen Einwilligungen von Gaesten. Ohne
-Volume sind sie nach dem naechsten Deploy weg.
+Kein Volume noetig: Auch die unterschriebenen Einwilligungen von Gaesten
+liegen in der Datenbank (Tabelle `studio_files`) und sind damit im
+Postgres-Backup aus Schritt 1 enthalten.
 
 Das war's. Die früheren `VITE_SUPABASE_*`-Variablen werden nicht mehr gebraucht
 und können raus.

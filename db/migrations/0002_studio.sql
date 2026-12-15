@@ -541,7 +541,7 @@ CREATE TABLE IF NOT EXISTS studio_guests (
 );
 CREATE INDEX IF NOT EXISTS studio_guests_topic_idx ON studio_guests (topic_id);
 
--- Einwilligungen liegen als Dateien auf dem Server (STUDIO_FILES_DIR), nicht in der Datenbank.
+-- Einwilligungsformulare: Tabelle studio_files (0004_studio_files.sql), kein Storage-Bucket.
 
 -- 4. Eigene Gastauftritte ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS studio_appearances (

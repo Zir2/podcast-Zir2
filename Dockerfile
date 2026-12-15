@@ -36,12 +36,6 @@ COPY db/migrations ./db/migrations
 # Einmalige Importe (Redaktionsplan, fehlende Transkripte): node cli.mjs seed db/seed/<datei>
 COPY db/seed ./db/seed
 
-# Ablage fuer Studio-Dateien (unterschriebene Einwilligungen von Gaesten).
-# In Coolify als Persistent Storage einhaengen, sonst sind die Dateien nach
-# dem naechsten Deploy weg (siehe deploy/README.md).
-ENV STUDIO_FILES_DIR=/app/data/studio-files
-RUN mkdir -p /app/data/studio-files && chown -R node:node /app/data
-
 USER node
 
 # Port 3000, weil Coolify das als Default fuer "Ports Exposes" annimmt.

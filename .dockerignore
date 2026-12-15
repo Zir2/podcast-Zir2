@@ -18,8 +18,7 @@ zir-backup-*.json
 
 *.log
 
-# Lokale Studio-Dateien (Einwilligungen) und Werkzeug-Abhaengigkeiten
-data/
+# Werkzeug-Abhaengigkeiten
 tools/*/node_modules
 tools/*/dist
 tools/*/.env

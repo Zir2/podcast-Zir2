@@ -32,7 +32,7 @@ Dann im Browser `http://localhost:5173/login` öffnen und mit dem lokalen Admin
 ## Live (Coolify)
 
 1. **Code:** Pull Request gegen `vps-deploy`. Beim Deploy spielt der Server die
-   Migrationen `0002_studio.sql` und `0003_studio_api_tokens.sql` selbst ein.
+   Migrationen `0002` bis `0004` (Studio, Schlüssel, Dateien) selbst ein.
 2. **Umgebungsvariablen** (Coolify › Environment Variables, keine Build-Variablen):
 
    | Name | Wofür | Pflicht? |
@@ -43,9 +43,9 @@ Dann im Browser `http://localhost:5173/login` öffnen und mit dem lokalen Admin
 
    Bei OpenRouter zusätzlich ein Ausgabenlimit **am Schlüssel** setzen. Das
    Monatslimit im Studio ist die zweite Sicherung.
-3. **Persistent Storage:** Coolify › Storages › Volume mit Ziel `/app/data`.
-   Dort liegen die unterschriebenen Einwilligungsformulare der Gäste. Ohne
-   Volume sind sie nach dem nächsten Deploy weg.
+3. **Kein Volume nötig:** Die unterschriebenen Einwilligungsformulare liegen
+   in der Datenbank (Tabelle `studio_files`), verknüpft mit Gast und Folge. Sie
+   sind im Postgres-Backup von Coolify enthalten, nicht im JSON-Backup.
 4. **Mitglieder:** Jede Person mit Admin-Login wird beim ersten Öffnen des
    Studios Mitglied. Namen setzen (im Container: `node cli.mjs studio-member <email> Patrick`).
 5. **Plan und Transkripte importieren** (einmalig, Coolify › Terminal im Container):
@@ -71,7 +71,7 @@ erzeugt einen Schlüssel, der nur für das Studio gilt.
 | RLS-Regeln | Die API prüft: nur Admins, nur freigegebene Tabellen, Freigabe nur in der eigenen Spalte, KI-Protokoll nicht löschbar |
 | Edge Function `studio-ai` | `POST /api/admin/studio/ai/run` |
 | Edge Function `studio-notify` | `POST /api/admin/studio/notify` |
-| Storage-Bucket `studio-einwilligungen` | Dateien unter `STUDIO_FILES_DIR` (Docker: `/app/data/studio-files`) |
+| Storage-Bucket `studio-einwilligungen` | Tabelle `studio_files` in Postgres, an Gast und Folge |
 | Mitglieder per SQL anlegen | automatisch beim ersten Besuch, Name per `studio:member` |
 | Connector mit Passwort | Connector mit Studio-Schlüssel |
 | Test-Modus ohne Login (`lokal/demo-modus`) | echter lokaler Login `admin@zir.test` mit Docker-Datenbank |

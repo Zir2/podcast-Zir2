@@ -24,9 +24,6 @@ deploy/deploy.env
 .claude/settings.local.json
 .cursor/hooks.json
 
-# Studio-Dateien (unterschriebene Einwilligungen von Gaesten) - personenbezogen, nie ins Repo
-data/
-
 # Lokale Python-Umgebung des Transkriptions-Skripts
 tools/transkription/.venv/
 __pycache__/

@@ -155,6 +155,8 @@ export default function EpisodePage() {
               onNextStep={() => go('veroeffentlichen')}
             />
           )}
+          {/* Gäste mit Einwilligungsformular auch bei der Aufnahme, damit man sie dort findet */}
+          {step === 'aufnahme' && <GuestsPanel topicId={topic.id} onChanged={setGuests} />}
           {step === 'veroeffentlichen' && (
             <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} consentReason={block.reason} />
           )}

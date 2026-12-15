@@ -9,7 +9,7 @@ export default tseslint.config(
     // ESLint liest die .gitignore nicht - Build-Artefakte deshalb hier
     // ausschliessen. supabase/functions ist das alte Deno-Backend und wird
     // nicht mehr gebaut.
-    ignores: ['dist', 'dist-server', '.next', 'supabase/functions', 'tools/mcp-studio/dist', 'tools/mcp-studio/node_modules', 'data'],
+    ignores: ['dist', 'dist-server', '.next', 'supabase/functions', 'tools/mcp-studio/dist', 'tools/mcp-studio/node_modules'],
   },
   {
     // App-Code: laeuft im Browser

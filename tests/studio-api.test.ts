@@ -6,9 +6,6 @@
  * danach wieder - die normale Entwicklungsdatenbank bleibt unberuehrt.
  * Ohne erreichbares Postgres wird der Test uebersprungen (mit Hinweis).
  */
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.ts';
@@ -42,7 +39,6 @@ const testUrl = (() => {
 
 let sql: Sql;
 let app: ReturnType<typeof createApp>;
-let filesDir: string;
 const sent: { url: string; body: Record<string, unknown> }[] = [];
 let aiResponse: Record<string, unknown> = {};
 
@@ -77,7 +73,6 @@ describe.skipIf(!available)('Studio-API', () => {
     await migrate(sql, () => {});
     const hash = await hashPassword('ein-sehr-langes-passwort');
     await sql`insert into admin_users (email, password_hash) values (${PATRICK}, ${hash}), (${TOBIAS}, ${hash})`;
-    filesDir = await mkdtemp(join(tmpdir(), 'studio-files-'));
     const fetchFn = (async (url: string | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}'));
       sent.push({ url: String(url), body });
@@ -92,7 +87,6 @@ describe.skipIf(!available)('Studio-API', () => {
       },
       log: () => {},
       studio: {
-        filesDir,
         fetchFn,
         env: { OPENROUTER_API_KEY: 'test', RESEND_API_KEY: 'test', STUDIO_MAIL_FROM: 'Studio <s@test.invalid>' },
       },
@@ -106,13 +100,13 @@ describe.skipIf(!available)('Studio-API', () => {
 
   afterAll(async () => {
     await sql?.end({ timeout: 5 });
-    if (filesDir) await rm(filesDir, { recursive: true, force: true });
     const admin = postgres(BASE_URL, { max: 1, onnotice: () => {} });
     await admin.unsafe(`drop database if exists ${TEST_DB} with (force)`);
     await admin.end();
   });
 
   let topicId = '';
+  let keepGuestId = '';
 
   it('verlangt eine Anmeldung', async () => {
     expect((await call('GET', '/api/admin/studio/me')).status).toBe(401);
@@ -250,13 +244,20 @@ describe.skipIf(!available)('Studio-API', () => {
   });
 
   it('Einwilligungsformulare: hochladen, abrufen, loeschen, keine fremden Pfade', async () => {
-    const path = '/api/admin/studio/files/studio-einwilligungen/gast-1/123-formular.pdf';
+    const guest = await db(PATRICK, { op: 'insert', table: 'studio_guests', row: { topic_id: topicId, name: 'Erika Muster' } });
+    const guestId = (guest.json as unknown as { id: string }).id;
+    const path = `/api/admin/studio/files/studio-einwilligungen/${guestId}/123-formular.pdf`;
     const data = Buffer.from('%PDF-1.4 test').toString('base64');
     expect((await call('POST', path, { as: PATRICK, body: { content_type: 'application/pdf', data } })).status).toBe(201);
     const got = await call('GET', path, { as: PATRICK });
     expect(got.status).toBe(200);
     expect(got.res.headers.get('content-type')).toBe('application/pdf');
     expect(got.text).toBe('%PDF-1.4 test');
+    // Haengt an Gast und Folge, liegt in der Datenbank (kein Volume noetig)
+    const [row] = await sql<{ topic_id: string; guest_id: string; size_bytes: number }[]>`select topic_id, guest_id, size_bytes from studio_files`;
+    expect(row).toEqual({ topic_id: topicId, guest_id: guestId, size_bytes: 13 });
+    // Die Dateien selbst sind ueber /db nicht abrufbar
+    expect((await db(PATRICK, { op: 'select', table: 'studio_files' })).status).toBe(403);
     expect((await call('GET', path)).status).toBe(401);
     const fakePdf = Buffer.from('<html><script>alert(1)</script>').toString('base64');
     expect((await call('POST', '/api/admin/studio/files/studio-einwilligungen/gast-1/fake.pdf', { as: PATRICK, body: { content_type: 'application/pdf', data: fakePdf } })).status).toBe(400);
@@ -265,6 +266,15 @@ describe.skipIf(!available)('Studio-API', () => {
     expect((await call('GET', '/api/admin/studio/files/anderer-bucket/a.pdf', { as: PATRICK })).status).toBe(404);
     expect((await call('DELETE', path, { as: PATRICK })).status).toBe(200);
     expect((await call('GET', path, { as: PATRICK })).status).toBe(404);
+    // Gast loeschen raeumt seine Formulare mit ab
+    await call('POST', path, { as: PATRICK, body: { content_type: 'application/pdf', data } });
+    await db(PATRICK, { op: 'delete', table: 'studio_guests', eq: { id: guestId } });
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from studio_files`;
+    expect(n).toBe(0);
+    // Fuer den Backup-Test: ein Formular, das das Einspielen ueberleben muss
+    const keep = await db(PATRICK, { op: 'insert', table: 'studio_guests', row: { topic_id: topicId, name: 'Max Muster' } });
+    keepGuestId = (keep.json as unknown as { id: string }).id;
+    await call('POST', `/api/admin/studio/files/studio-einwilligungen/${keepGuestId}/1-form.pdf`, { as: PATRICK, body: { content_type: 'application/pdf', data } });
   });
 
   it('Backup: Studio-Tabellen sind drin, Import doppelt den Verlauf nicht', async () => {
@@ -281,6 +291,10 @@ describe.skipIf(!available)('Studio-API', () => {
     const counts = await importBackup(sql, backup, { replace: true });
     expect(counts.studio_topic_history).toBe(historyBefore);
     expect(counts.studio_topics).toBe(1);
+    // Formulare (nicht im JSON-Backup) bleiben erhalten und haengen am selben Gast
+    const files = await sql<{ guest_id: string }[]>`select guest_id from studio_files`;
+    expect(files.map((f) => f.guest_id)).toEqual([keepGuestId]);
+    expect(counts.studio_guests).toBe(1);
 
     // Nach dem Import laufen neue Verlaufs-Eintraege weiter (Sequenz). Direkt
     // per SQL: der Import hat die Sitzungen (Cookies) beendet.

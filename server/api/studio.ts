@@ -1,6 +1,4 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { dirname, resolve, sep } from 'node:path';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
 import { SESSION_COOKIE, getSessionAdmin, type AdminIdentity } from '../auth.ts';
@@ -18,7 +16,7 @@ import { buildMail, isNotifyEvent, recipients } from '../../shared/studioNotifyC
 //   GET  /month-cost    KI-Kosten im laufenden Monat (fuer das Limit)
 //   POST /ai/run        KI-Auftrag ueber OpenRouter ausfuehren
 //   POST /notify        E-Mail-Hinweis an das andere Mitglied (Resend)
-//   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare auf dem Server
+//   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare (Tabelle studio_files)
 //
 // Zugang: Admin-Session (Cookie) ODER ein Studio-Schluessel
 // (Authorization: Bearer ...), siehe db/migrations/0003_studio_api_tokens.sql.
@@ -61,9 +59,6 @@ const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
 
 export interface StudioOptions {
-  // Ablage fuer Einwilligungsformulare. In Docker/Coolify als Volume einhaengen,
-  // sonst sind die Dateien nach dem naechsten Deploy weg.
-  filesDir?: string;
   fetchFn?: typeof fetch;
   env?: Record<string, string | undefined>;
 }
@@ -128,7 +123,6 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
   const api = new Hono<AppEnv>();
   const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
-  const filesDir = resolve(options.filesDir ?? env.STUDIO_FILES_DIR ?? 'data/studio-files');
   const columns = columnCache(sql);
 
   api.use('*', requireStudioAccess(sql));
@@ -326,6 +320,10 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
           if (Object.keys(eq).length === 0) fail(400, 'Loeschen ohne Filter ist nicht erlaubt.');
           const rows = await asUser(admin.email, async (tx) => {
             await ownApproval(tx, eq, []);
+            if (table === 'studio_guests') {
+              // Einwilligungsformulare des Gasts mit loeschen (kein Fremdschluessel, siehe 0004)
+              await tx`delete from studio_files where guest_id in (select id from studio_guests ${where(tx, eq)})`;
+            }
             return tx`delete from ${tx(table)} ${where(tx, eq)} returning 1`;
           });
           return c.json({ deleted: rows.length });
@@ -471,16 +469,16 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
   });
 
   // --- Dateien (vorher privater Supabase-Bucket) -----------------------------
+  // Liegen in der Tabelle studio_files (db/migrations/0004_studio_files.sql),
+  // verknuepft mit Gast und Folge. Kein Volume noetig.
 
-  const filePath = (bucket: string, path: string): string => {
+  const checkPath = (bucket: string, path: string) => {
     if (bucket !== CONSENT_BUCKET) fail(404, 'Unbekannter Speicher.');
     const parts = path.split('/');
     if (parts.length < 1 || parts.length > 2 || parts.some((p) => !/^[A-Za-z0-9][A-Za-z0-9._-]{0,150}$/.test(p) || p.includes('..'))) {
       fail(400, 'Ungueltiger Dateipfad.');
     }
-    const full = resolve(filesDir, bucket, ...parts);
-    if (!full.startsWith(resolve(filesDir, bucket) + sep)) fail(400, 'Ungueltiger Dateipfad.');
-    return full;
+    return parts;
   };
   const pathParam = (c: { req: { path: string } }, bucket: string) =>
     decodeURIComponent(c.req.path.split(`/files/${bucket}/`)[1] ?? '');
@@ -488,7 +486,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
   api.post('/files/:bucket/*', async (c) => {
     const bucket = c.req.param('bucket');
     const path = pathParam(c, bucket);
-    const full = filePath(bucket, path);
+    const parts = checkPath(bucket, path);
     const body = await readBody(c);
     const type = body.content_type;
     if (typeof type !== 'string' || !FILE_TYPES.has(type)) fail(400, 'Bitte ein PDF, JPG oder PNG hochladen.');
@@ -503,42 +501,50 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       'image/png': [0x89, 0x50, 0x4e, 0x47],
     };
     if (!magic[type].every((b, i) => bytes[i] === b)) fail(400, 'Die Datei passt nicht zum Dateityp (PDF, JPG oder PNG).');
-    await mkdir(dirname(full), { recursive: true });
-    await writeFile(full, bytes, { flag: 'wx' }).catch((e) => {
-      if ((e as { code?: string }).code === 'EEXIST') fail(409, 'Datei existiert schon.');
+
+    // Pfad beginnt mit der Gast-ID (siehe src/studio/guests.ts) -> Gast und Folge zuordnen
+    const guestId = /^[0-9a-f-]{36}$/i.test(parts[0]) && parts.length === 2 ? parts[0] : null;
+    try {
+      await asUser(c.get('admin').email, (tx) => tx`
+        insert into studio_files (bucket, path, topic_id, guest_id, content_type, size_bytes, data)
+        values (
+          ${bucket}, ${path},
+          (select topic_id from studio_guests where id = ${guestId}),
+          (select id from studio_guests where id = ${guestId}),
+          ${type}, ${bytes.length}, ${bytes}
+        )
+      `);
+    } catch (e) {
+      if (hasPgCode(e, '23505')) fail(409, 'Datei existiert schon.');
       throw e;
-    });
-    await writeFile(`${full}.type`, type);
+    }
     return c.json({ path }, 201);
   });
 
   api.get('/files/:bucket/*', async (c) => {
     const bucket = c.req.param('bucket');
-    const full = filePath(bucket, pathParam(c, bucket));
-    let data: Buffer;
-    let type = 'application/octet-stream';
-    try {
-      data = await readFile(full);
-      type = (await readFile(`${full}.type`, 'utf8').catch(() => type)).trim();
-    } catch {
-      fail(404, 'Datei nicht gefunden.');
-    }
-    if (!FILE_TYPES.has(type)) type = 'application/octet-stream';
-    return c.body(new Uint8Array(data), 200, {
+    const path = pathParam(c, bucket);
+    checkPath(bucket, path);
+    const [file] = await sql<{ content_type: string; data: Buffer }[]>`
+      select content_type, data from studio_files where bucket = ${bucket} and path = ${path}
+    `;
+    if (!file) fail(404, 'Datei nicht gefunden.');
+    const type = FILE_TYPES.has(file.content_type) ? file.content_type : 'application/octet-stream';
+    return c.body(new Uint8Array(file.data), 200, {
       'Content-Type': type,
       'Content-Disposition': 'inline',
       'Cache-Control': 'private, no-store',
-      // Nur PDF/JPG/PNG werden ausgeliefert (sonst octet-stream), dazu nosniff
-      // (setzt app.ts). Bewusst keine CSP mit "sandbox": Damit zeigt Chrome
-      // PDFs nicht mehr im Browser an.
+      // Nur PDF/JPG/PNG (Typ und Inhalt beim Hochladen geprueft), dazu nosniff
+      // aus app.ts. Bewusst keine CSP mit "sandbox": Damit zeigt Chrome PDFs
+      // nicht mehr im Browser an.
     });
   });
 
   api.delete('/files/:bucket/*', async (c) => {
     const bucket = c.req.param('bucket');
-    const full = filePath(bucket, pathParam(c, bucket));
-    await rm(full, { force: true });
-    await rm(`${full}.type`, { force: true });
+    const path = pathParam(c, bucket);
+    checkPath(bucket, path);
+    await asUser(c.get('admin').email, (tx) => tx`delete from studio_files where bucket = ${bucket} and path = ${path}`);
     return c.json({ ok: true });
   });
 

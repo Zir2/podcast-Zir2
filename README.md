@@ -107,7 +107,6 @@ Der Server liest sie zur Laufzeit; keine davon landet im Browser-Bundle.
 | `MIGRATIONS_DIR` | `db/migrations` | Ordner mit den SQL-Migrationen |
 | `OPENROUTER_API_KEY` | — | Studio: KI-Knöpfe über OpenRouter (Modell wählt man im Studio) |
 | `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | — | Studio: E-Mail-Hinweise |
-| `STUDIO_FILES_DIR` | `data/studio-files` | Studio: Einwilligungsformulare der Gäste (Docker: `/app/data/studio-files`) |
 
 In Coolify ist nur `DATABASE_URL` Pflicht; die Studio-Variablen sind optional.
 

@@ -40,7 +40,10 @@ Deployment: [deploy/README.md](deploy/README.md).
    `STUDIO_TABLES` und echte Spaltennamen zu - nie freie SQL-Teile vom Client.
    Dort gilt auch ein Studio-Schluessel (`Authorization: Bearer`, fuer den
    Connector `tools/mcp-studio`); der Rest von `/api/admin` bleibt Session-only.
-9. **`data/` nie committen.** Dort liegen lokal die Einwilligungsformulare von Gaesten.
+9. **Studio-Dateien liegen in `studio_files` (bytea), nicht im Dateisystem.**
+   Der Container hat kein Volume; alles, was einen Deploy ueberleben muss,
+   gehoert in die Datenbank. `studio_files` ist bewusst nicht in `BACKUP_TABLES`
+   (Groesse, unterschriebene Formulare) - gesichert wird sie mit dem Postgres-Backup.
 
 ## Fallstricke
 

@@ -21,5 +21,5 @@ Legt regelmäßig eine Sicherung der Datenbank auf eurem eigenen Server ab. Die 
 
 - **Das Passwort liegt im Klartext in der `.env`.** Deshalb: eigener Zugang nur für die Sicherung, `chmod 600`, und den Server selbst gut schützen. Wird der Server kompromittiert, Passwort sofort ändern (`admin-password`).
 - Die Sicherungsdateien enthalten **personenbezogene Daten** (z. B. Gäste mit Kontaktdaten, Analytics). Sie werden nur für den Besitzer lesbar gespeichert (`600`). Nicht in öffentliche Ordner legen und nicht ins Repo.
-- Unterschriebene Einwilligungsformulare liegen als Dateien auf dem Server (`/app/data/studio-files`) und sind **nicht** in dieser Sicherung enthalten. Das Coolify-Volume separat sichern.
+- Unterschriebene Einwilligungsformulare liegen in der Datenbank (Tabelle `studio_files`), sind aber **nicht** in dieser JSON-Sicherung enthalten. Sie stecken im Postgres-Backup von Coolify.
 - Es bleiben die letzten 30 Dateien (`SICHERUNG_BEHALTEN`), ältere werden gelöscht. Gelöscht werden nur Dateien, die nach dem Muster `zir-backup-JJJJ-MM-TT_HH-MM.json` benannt sind.
