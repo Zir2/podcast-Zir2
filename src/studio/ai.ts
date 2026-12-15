@@ -2,6 +2,7 @@ import { repo } from './repo';
 import { buildNotebookPrompt } from './prompt';
 import type { StudioTopic } from './types';
 import { notify } from './notify';
+import { tokens } from './archive';
 
 // --- Typen ------------------------------------------------------------------
 
@@ -88,6 +89,57 @@ export function renderTemplate(text: string, vars: Record<string, string>): stri
   return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k] ?? '');
 }
 
+/** Kurzer Titel: nur der Teil vor „ – “, „: “ oder „? “, höchstens 50 Zeichen. */
+export function shortTitle(title: string): string {
+  const head = title.split(/\s[–-]\s|:\s|\?\s/)[0].trim();
+  const t = head.length >= 8 ? head : title.trim();
+  return t.length > 50 ? `${t.slice(0, 49).trimEnd()}…` : t;
+}
+
+/**
+ * Archiv für den Prompt, sparsam: Die bis zu 5 Folgen, die am besten zum
+ * Thema passen, mit Kurzbeschreibung; alle anderen nur mit Nummer und
+ * Kurztitel in einer Zeile. Die Folge selbst wird nicht aufgeführt.
+ * Spart bei 30+ Folgen gut die Hälfte des Prompts.
+ */
+export function compactArchive(
+  topic: Pick<StudioTopic, 'episode_number' | 'title' | 'summary' | 'notes'>,
+  archive: Pick<StudioTopic, 'episode_number' | 'title' | 'summary'>[],
+  top = 5,
+): string {
+  const others = archive.filter(a => a.episode_number === null || a.episode_number !== topic.episode_number);
+  if (others.length === 0) return '–';
+  // Wortstamm grob über die ersten 6 Buchstaben: „Urheberrecht“ passt zu „Urheberrechtsbruch“
+  const stems = (text: string) => new Set(tokens(text).map(t => t.slice(0, 6)));
+  const q = stems(`${topic.title} ${topic.summary ?? ''} ${topic.notes ?? ''}`);
+  const scored = others.map(a => {
+    let score = 0;
+    for (const t of stems(a.title)) if (q.has(t)) score += 2;
+    for (const t of stems(a.summary ?? '')) if (q.has(t)) score += 1;
+    return { a, score };
+  });
+  const best = scored.filter(x => x.score > 0).sort((x, y) => y.score - x.score).slice(0, top).map(x => x.a);
+  const rest = others
+    .filter(a => !best.includes(a))
+    .sort((a, b) => (b.episode_number ?? 0) - (a.episode_number ?? 0));
+  const num = (a: { episode_number: number | null }) => (a.episode_number !== null ? `#${a.episode_number} ` : '');
+  const lines: string[] = [];
+  if (best.length) {
+    lines.push('Passend zum Thema:');
+    for (const a of best) lines.push(`- ${num(a)}${a.title}${a.summary ? ` – ${a.summary}` : ''}`);
+  }
+  if (rest.length) {
+    lines.push(`${best.length ? 'Weitere' : 'Alle'} Folgen (nur Titel): ${rest.map(a => `${num(a)}${shortTitle(a.title)}`).join(' · ')}`);
+  }
+  return lines.join('\n');
+}
+
+/** Stimmprofil ohne den Hinweis „Entwurf, bitte … ergänzen“ (kostet nur Tokens). */
+export function compactVoice(voice: string): string {
+  const cleaned = voice.replace(/^Entwurf[^\n]*\n+/i, '').trim();
+  return cleaned || '–';
+}
+
 export function topicVars(
   topic: Pick<StudioTopic, 'episode_number' | 'title' | 'summary' | 'notes' | 'recording_date'>,
   archive: Pick<StudioTopic, 'episode_number' | 'title' | 'summary'>[],
@@ -99,11 +151,8 @@ export function topicVars(
     worum: topic.summary?.trim() || '–',
     notizen: topic.notes?.trim() || '–',
     aufnahme: topic.recording_date ? topic.recording_date.split('-').reverse().join('.') : 'noch offen',
-    archiv: [...archive]
-      .sort((a, b) => (b.episode_number ?? 0) - (a.episode_number ?? 0))
-      .map(a => `- ${a.episode_number !== null ? `#${a.episode_number} ` : ''}${a.title}${a.summary ? ` – ${a.summary}` : ''}`)
-      .join('\n') || '–',
-    stimmprofil: stimmprofil.trim() || '–',
+    archiv: compactArchive(topic, archive),
+    stimmprofil: compactVoice(stimmprofil),
   };
 }
 

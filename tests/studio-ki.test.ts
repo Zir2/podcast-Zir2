@@ -71,3 +71,25 @@ describe('Vorlagen und Paket-Ergebnis', () => {
     expect(localPromptText('', 'Auftrag')).toBe('Auftrag');
   });
 });
+
+describe('Sparsamer Prompt', () => {
+  const archive = [
+    { episode_number: 31, title: 'Buchrücken ab, Scanner an – Wie KI-Konzerne unser Weltwissen schreddern', summary: 'Bücher als Trainingsdaten: Urheberrechtsbruch?' },
+    { episode_number: 5, title: 'Kreativität oder Kopie? Wenn die KI zur Muse wird!', summary: 'Generatoren und das Urheberrecht' },
+    { episode_number: 4, title: 'Dein Job gehört dem Bot!', summary: 'Jobverlust durch KI' },
+  ];
+  it('lässt die Folge selbst weg, passende mit Beschreibung, Rest nur Titel', async () => {
+    const { compactArchive } = await import('../src/studio/ai');
+    const out = compactArchive({ ...archive[0], notes: null }, archive);
+    expect(out).not.toContain('#31');
+    expect(out).toContain('Passend zum Thema:\n- #5 Kreativität oder Kopie? Wenn die KI zur Muse wird! – Generatoren und das Urheberrecht');
+    expect(out).toContain('Weitere Folgen (nur Titel): #4 Dein Job gehört dem Bot!');
+    expect(out).not.toContain('Jobverlust');
+  });
+  it('kürzt Titel und entfernt den Entwurfs-Hinweis im Stimmprofil', async () => {
+    const { shortTitle, compactVoice } = await import('../src/studio/ai');
+    expect(shortTitle('Das Chip-Dilemma – Warum Europa leer ausgeht!')).toBe('Das Chip-Dilemma');
+    expect(compactVoice('Entwurf, bitte ergänzen.\n\nMerkmale:\n- locker')).toBe('Merkmale:\n- locker');
+    expect(compactVoice('')).toBe('–');
+  });
+});
