@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import { AiSettings, loadSettings, loadTemplates, monthCostUsd, PromptTemplate, saveSettings, saveTemplate } from './ai';
-import { activePlatforms, ALL_PLATFORMS, PLATFORM_LABELS, type SocialPlatform } from './social';
+import { activePlatforms, ALL_PLATFORMS, loadSocialWebhookConfig, PLATFORM_LABELS, type SocialPlatform } from './social';
 
 const input = 'w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400';
 const btn = 'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
@@ -62,6 +62,8 @@ export default function SettingsPage() {
   const [web, setWeb] = useState(false);
   const [platforms, setPlatforms] = useState<SocialPlatform[]>([]);
   const [notify, setNotify] = useState(false);
+  const [cloudFolderUrl, setCloudFolderUrl] = useState('');
+  const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -69,11 +71,18 @@ export default function SettingsPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [s, t, c] = await Promise.all([loadSettings(), loadTemplates(), monthCostUsd()]);
+        const [s, t, c, wh] = await Promise.all([loadSettings(), loadTemplates(), monthCostUsd(), loadSocialWebhookConfig()]);
         setSettings(s);
         setTemplates(t);
         setSpent(c);
-        if (s) { setModel(s.model); setLimit(String(s.monthly_limit_usd)); setWeb(s.web_search); setNotify(!!s.notify_email); }
+        setWebhookConfigured(wh.configured);
+        if (s) {
+          setModel(s.model);
+          setLimit(String(s.monthly_limit_usd));
+          setWeb(s.web_search);
+          setNotify(!!s.notify_email);
+          setCloudFolderUrl(s.cloud_folder_url ?? '');
+        }
         setPlatforms(activePlatforms(s));
       } catch (e) {
         setMsg(errorText(e));
@@ -89,7 +98,14 @@ export default function SettingsPage() {
     setBusy(true); setMsg(null);
     try {
       if (platforms.length === 0) { setMsg('Bitte mindestens einen Social-Media-Kanal ankreuzen.'); return; }
-      const s = await saveSettings({ model: model.trim(), monthly_limit_usd: l, web_search: web, active_platforms: platforms, notify_email: notify });
+      const s = await saveSettings({
+        model: model.trim(),
+        monthly_limit_usd: l,
+        web_search: web,
+        active_platforms: platforms,
+        notify_email: notify,
+        cloud_folder_url: cloudFolderUrl.trim() || null,
+      });
       setSettings(s);
       setMsg('Einstellungen gespeichert.');
     } catch (e) {
@@ -144,6 +160,38 @@ export default function SettingsPage() {
                 </label>
               ))}
             </div>
+          </div>
+          <div>
+            <label className={label} htmlFor="s-cloud-folder">
+              Gemeinsamer Cloud-Ordner für Clip-Videos (Google Drive, OneDrive …)
+            </label>
+            <input
+              id="s-cloud-folder"
+              className={input}
+              placeholder="https://drive.google.com/drive/folders/… oder https://onedrive.live.com/…"
+              value={cloudFolderUrl}
+              onChange={e => setCloudFolderUrl(e.target.value)}
+            />
+            <p className="mt-1 text-xs text-slate-400">
+              Erscheint im Schritt „Social Media“ als Direkt-Button, damit ihr fertige Videos sofort im gemeinsamen Ordner ablegen und am Clip verlinken könnt.
+            </p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-white">Offene Social-Media-Schnittstelle (n8n / Postiz auf Coolify)</span>
+              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${
+                webhookConfigured
+                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                  : 'border-white/15 bg-white/5 text-slate-400'
+              }`}>
+                {webhookConfigured ? 'Webhook aktiv' : 'Noch nicht gesetzt'}
+              </span>
+            </div>
+            <p className="text-slate-400">
+              Für gebündeltes Veröffentlichen auf allen Kanälen <code>STUDIO_SOCIAL_WEBHOOK_URL</code> (und optional{' '}
+              <code>STUDIO_SOCIAL_WEBHOOK_SECRET</code>) in <code>.env</code> bzw. Coolify eintragen. Das Studio sendet dann Folgen,
+              Beitragstexte, Termine und Cloud-Video-Links im offenen JSON-Format <code>zir.social.publish.v1</code>.
+            </p>
           </div>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={notify} onChange={e => setNotify(e.target.checked)} />

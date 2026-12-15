@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Calendar, Check, Copy, Plus, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, Save, Send, Trash2 } from 'lucide-react';
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { loadClips, PackageExtra, StudioClip } from '../post';
 import RunControls from '../RunControls';
@@ -8,6 +8,7 @@ import PostResult from './PostResult';
 import {
   addDaysIso,
   applySocialRun,
+  buildSocialExportPayload,
   createSocialPost,
   createSocialRun,
   deleteSocialPost,
@@ -15,8 +16,11 @@ import {
   formatPostForCopy,
   isPostOverdue,
   loadSocialPosts,
+  loadSocialWebhookConfig,
   PLATFORM_LABELS,
+  publishSocialPosts,
   saveClipVideoPrompt,
+  saveClipVideoUrl,
   SOCIAL_STATUS_LABELS,
   SocialPlatform,
   SocialStatus,
@@ -81,6 +85,8 @@ export default function SocialStep({
   const [posts, setPosts] = useState<StudioSocialPost[]>([]);
   const [runs, setRuns] = useState<StudioRun[]>([]);
   const [promptEdits, setPromptEdits] = useState<Record<string, string>>({});
+  const [videoUrlEdits, setVideoUrlEdits] = useState<Record<string, string>>({});
+  const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [postEdits, setPostEdits] = useState<Record<string, {
     platform: SocialPlatform;
     scheduled_date: string;
@@ -102,6 +108,7 @@ export default function SocialStep({
 
   const syncEdits = (clipList: StudioClip[], postList: StudioSocialPost[]) => {
     setPromptEdits(Object.fromEntries(clipList.map(c => [c.id, c.video_prompt ?? ''])));
+    setVideoUrlEdits(Object.fromEntries(clipList.map(c => [c.id, c.video_url ?? ''])));
     setPostEdits(Object.fromEntries(postList.map(p => [p.id, {
       platform: p.platform,
       scheduled_date: p.scheduled_date ?? '',
@@ -113,16 +120,18 @@ export default function SocialStep({
   };
 
   const reload = useCallback(async () => {
-    const [c, p, s, r] = await Promise.all([
+    const [c, p, s, r, wh] = await Promise.all([
       loadClips(topic.id),
       loadPackage(topic.id),
       loadSocialPosts(topic.id),
       loadRuns(topic.id),
+      loadSocialWebhookConfig(),
     ]);
     setClips(c);
     setPkg(p as Pkg);
     setPosts(s);
     setRuns(r);
+    setWebhookConfigured(wh.configured);
     syncEdits(c, s);
   }, [topic.id]);
 
@@ -197,8 +206,21 @@ export default function SocialStep({
   });
 
   const promptsReady = approvedClips.filter(c => !!c.video_prompt?.trim()).length;
+  const videosLinked = approvedClips.filter(c => !!c.video_url?.trim()).length;
   const scheduledCount = posts.filter(p => p.status === 'geplant' || p.status === 'veroeffentlicht').length;
+  const sendablePosts = useMemo(() => sortedPosts.filter(p => p.status !== 'veroeffentlicht'), [sortedPosts]);
+  const clipById = useMemo(() => new Map(clips.map(c => [c.id, c])), [clips]);
   const hasUnscheduled = !!topic.publish_date && posts.some(p => !p.scheduled_date);
+  const cloudFolderUrl = settings?.cloud_folder_url?.trim() || null;
+
+  const handlePublishWebhook = (postIds?: string[]) => act(async () => {
+    const res = await publishSocialPosts(topic.id, postIds);
+    await reload();
+    setNotice(
+      `${res.sent} ${res.sent === 1 ? 'Beitrag' : 'Beiträge'} an den Webhook (n8n / Postiz) übergeben` +
+      (res.updated > 0 ? ` (${res.updated} Status/Links aktualisiert).` : '.'),
+    );
+  });
 
   return (
     <div className="space-y-6">
@@ -220,15 +242,33 @@ export default function SocialStep({
       <section className={card}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold">Video-Prompts für eure Clips (9:16)</h2>
+            <h2 className="text-lg font-semibold">Video-Prompts & Cloud-Videos für eure Clips (9:16)</h2>
             <p className="text-xs text-slate-400 mt-0.5">
-              {promptsReady} von {approvedClips.length} freigegebenen Clips mit Video-Prompt
+              {promptsReady} von {approvedClips.length} freigegebenen Clips mit Video-Prompt · {videosLinked} mit Cloud-Video verknüpft
             </p>
           </div>
-          <Link to="/admin/studio/kalender"
-            className="inline-flex items-center gap-1.5 text-sm text-cyan-300 hover:text-cyan-200 hover:underline">
-            <Calendar className="h-4 w-4" /> Social-Media-Kalender öffnen
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            {cloudFolderUrl ? (
+              <a
+                href={cloudFolderUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="cloud-folder-button"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-400/20">
+                <FolderOpen className="h-3.5 w-3.5" /> Cloud-Ordner öffnen
+              </a>
+            ) : (
+              <Link
+                to="/admin/studio/einstellungen"
+                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-200 hover:underline">
+                <FolderOpen className="h-3.5 w-3.5" /> Cloud-Ordner hinterlegen
+              </Link>
+            )}
+            <Link to="/admin/studio/kalender"
+              className="inline-flex items-center gap-1.5 text-sm text-cyan-300 hover:text-cyan-200 hover:underline">
+              <Calendar className="h-4 w-4" /> Social-Media-Kalender öffnen
+            </Link>
+          </div>
         </div>
 
         <RunControls
@@ -260,6 +300,9 @@ export default function SocialStep({
             {approvedClips.map((c, idx) => {
               const current = promptEdits[c.id] ?? '';
               const dirty = current.trim() !== (c.video_prompt ?? '').trim();
+              const currentVideoUrl = videoUrlEdits[c.id] ?? '';
+              const videoUrlDirty = currentVideoUrl.trim() !== (c.video_url ?? '').trim();
+              const validVideoUrl = /^https?:\/\//i.test(currentVideoUrl.trim()) ? currentVideoUrl.trim() : null;
               return (
                 <li key={c.id} className="rounded-xl border border-white/10 bg-slate-950/40 p-3 space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -307,6 +350,57 @@ export default function SocialStep({
                       <Save className="h-4 w-4" /> Video-Prompt speichern
                     </button>
                   )}
+                  <div className="pt-1 border-t border-white/5 space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className={label} htmlFor={`vu-${c.id}`}>
+                        Fertiges Video in der Cloud <span className="normal-case">(Google Drive, OneDrive, Dropbox …)</span>
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {cloudFolderUrl && (
+                          <a
+                            href={cloudFolderUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-cyan-200">
+                            <FolderOpen className="h-3.5 w-3.5" /> Ordner öffnen
+                          </a>
+                        )}
+                        {validVideoUrl && (
+                          <a
+                            href={validVideoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-testid={`clip-video-open-${c.id}`}
+                            className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200">
+                            <ExternalLink className="h-3.5 w-3.5" /> Video in Cloud öffnen
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        id={`vu-${c.id}`}
+                        className={`${input} flex-1 min-w-[14rem]`}
+                        placeholder="https://drive.google.com/… oder https://1drv.ms/…"
+                        value={currentVideoUrl}
+                        onChange={e => setVideoUrlEdits(m => ({ ...m, [c.id]: e.target.value }))}
+                      />
+                      {videoUrlDirty && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => act(async () => {
+                            const saved = await saveClipVideoUrl(c.id, currentVideoUrl);
+                            setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
+                            setVideoUrlEdits(m => ({ ...m, [c.id]: saved.video_url ?? '' }));
+                            setNotice('Cloud-Video-Link am Clip gespeichert.');
+                          })}
+                          className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
+                          <Save className="h-4 w-4" /> Video-Link speichern
+                        </button>
+                      )}
+                    </div>
+                  </div>
                 </li>
               );
             })}
@@ -325,6 +419,42 @@ export default function SocialStep({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {sortedPosts.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  disabled={busy || sendablePosts.length === 0 || !!consentReason}
+                  title={
+                    consentReason
+                      ? 'Gesperrt bis zur Einwilligung des Gasts.'
+                      : webhookConfigured
+                        ? 'Sendet alle noch nicht veröffentlichten Beiträge samt Cloud-Video-Link an STUDIO_SOCIAL_WEBHOOK_URL'
+                        : 'STUDIO_SOCIAL_WEBHOOK_URL in .env / Coolify setzen, um direkt an n8n oder Postiz zu senden'
+                  }
+                  onClick={() => handlePublishWebhook()}
+                  data-testid="social-webhook-send"
+                  className={`${btn} ${
+                    webhookConfigured
+                      ? 'bg-cyan-500 text-slate-900 hover:bg-cyan-400'
+                      : 'border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10'
+                  }`}>
+                  <Send className="h-4 w-4" /> An Webhook senden (n8n / Postiz)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = sendablePosts.length > 0 ? sendablePosts : sortedPosts;
+                    const payload = buildSocialExportPayload(topic, target, clips);
+                    void copyText('webhook-json', JSON.stringify(payload, null, 2));
+                    setNotice('Schnittstellen-JSON (zir.social.publish.v1) in die Zwischenablage kopiert.');
+                  }}
+                  data-testid="social-webhook-copy"
+                  className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+                  {copiedId === 'webhook-json' ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  Schnittstellen-JSON
+                </button>
+              </>
+            )}
             {hasUnscheduled && (
               <button type="button" disabled={busy} onClick={handleAutoSchedule}
                 className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
@@ -362,6 +492,8 @@ export default function SocialStep({
                 edit.hashtags.trim() !== (p.hashtags ?? '').trim();
               const overdue = isPostOverdue(p);
               const isShorts = edit.platform === 'youtube_shorts';
+              const linkedClip = edit.clip_id ? clipById.get(edit.clip_id) ?? null : null;
+              const linkedVideoUrl = linkedClip?.video_url?.trim() || null;
 
               return (
                 <li key={p.id} className={`rounded-xl border p-4 space-y-3 ${STATUS_STYLE[p.status]}`}>
@@ -371,6 +503,15 @@ export default function SocialStep({
                         {PLATFORM_LABELS[edit.platform]}
                       </span>
                       <span className="text-xs text-slate-400">{SOCIAL_STATUS_LABELS[p.status]}</span>
+                      {linkedVideoUrl && (
+                        <a
+                          href={linkedVideoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2 py-0.5 text-[11px] text-cyan-200 hover:bg-cyan-400/20">
+                          <ExternalLink className="h-3 w-3" /> Clip-Video
+                        </a>
+                      )}
                       {overdue && (
                         <span className="rounded-full border border-amber-400/50 bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-200">
                           Überfällig
@@ -404,6 +545,15 @@ export default function SocialStep({
                           {SOCIAL_STATUS_LABELS[st]}
                         </button>
                       ))}
+                      {webhookConfigured && p.status !== 'veroeffentlicht' && !consentReason && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handlePublishWebhook([p.id])}
+                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 px-2.5 py-1 text-xs text-cyan-200 hover:bg-cyan-400/10">
+                          <Send className="h-3.5 w-3.5" /> Senden
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => copyText(`post-${p.id}`, formatPostForCopy(edit))}

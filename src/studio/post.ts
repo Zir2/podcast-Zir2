@@ -19,6 +19,7 @@ export interface StudioClip {
   outro: string | null;
   status: ClipStatus;
   video_prompt: string | null;
+  video_url: string | null;
   run_id: string | null;
   created_at: string;
 }
@@ -66,7 +67,7 @@ export function parseShownotes(text: string): ParsedShownotes {
 }
 
 export interface ParsedClips {
-  clips: Omit<StudioClip, 'id' | 'topic_id' | 'status' | 'video_prompt' | 'run_id' | 'created_at'>[];
+  clips: Omit<StudioClip, 'id' | 'topic_id' | 'status' | 'video_prompt' | 'video_url' | 'run_id' | 'created_at'>[];
   cutPlan: string;
 }
 

@@ -21,6 +21,8 @@ export interface AiSettings {
   active_platforms?: string[];
   /** E-Mail an den anderen bei Gelb/Rot und fertigem Paket */
   notify_email?: boolean;
+  /** Gemeinsamer Cloud-Ordner für fertige Clip-Videos (Google Drive, OneDrive usw.) */
+  cloud_folder_url?: string | null;
   updated_at: string;
 }
 
@@ -218,10 +220,20 @@ export function localPromptText(systemPrompt: string, prompt: string): string {
 
 export const loadSettings = () => repo.get<AiSettings>('studio_ai_settings', { id: 1 });
 
-export async function saveSettings(patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search' | 'active_platforms' | 'notify_email'>>) {
+export async function saveSettings(
+  patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search' | 'active_platforms' | 'notify_email' | 'cloud_folder_url'>>,
+) {
+  const clean: Record<string, unknown> = { ...patch };
+  if ('cloud_folder_url' in patch) {
+    const url = patch.cloud_folder_url?.trim() || null;
+    if (url && !/^https?:\/\//i.test(url)) {
+      throw new Error('Der Cloud-Ordner-Link muss mit http:// oder https:// beginnen.');
+    }
+    clean.cloud_folder_url = url;
+  }
   const email = await repo.userEmail();
   return repo.update<AiSettings>('studio_ai_settings', { id: 1 }, {
-    ...patch, updated_at: new Date().toISOString(), updated_by_email: email,
+    ...clean, updated_at: new Date().toISOString(), updated_by_email: email,
   });
 }
 

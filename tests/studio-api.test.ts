@@ -88,7 +88,13 @@ describe.skipIf(!available)('Studio-API', () => {
       log: () => {},
       studio: {
         fetchFn,
-        env: { OPENROUTER_API_KEY: 'test', RESEND_API_KEY: 'test', STUDIO_MAIL_FROM: 'Studio <s@test.invalid>' },
+        env: {
+          OPENROUTER_API_KEY: 'test',
+          RESEND_API_KEY: 'test',
+          STUDIO_MAIL_FROM: 'Studio <s@test.invalid>',
+          STUDIO_SOCIAL_WEBHOOK_URL: 'https://n8n.test.invalid/webhook/zir-social',
+          STUDIO_SOCIAL_WEBHOOK_SECRET: 'geheimer-webhook-schluessel',
+        },
       },
     });
     for (const email of [PATRICK, TOBIAS]) {
@@ -291,6 +297,95 @@ describe.skipIf(!available)('Studio-API', () => {
     const keep = await db(PATRICK, { op: 'insert', table: 'studio_guests', row: { topic_id: topicId, name: 'Max Muster' } });
     keepGuestId = (keep.json as unknown as { id: string }).id;
     await call('POST', `/api/admin/studio/files/studio-einwilligungen/${keepGuestId}/1-form.pdf`, { as: PATRICK, body: { content_type: 'application/pdf', data } });
+  });
+
+  it('Cloud-Links & Social-Webhook: sperrt ohne Gast-Einwilligung und uebergibt Video-Link an n8n/Postiz', async () => {
+    const cfg = await call('GET', '/api/admin/studio/social/config', { as: PATRICK });
+    expect(cfg.status).toBe(200);
+    expect(cfg.json).toEqual({ configured: true });
+
+    // Cloud-Ordner in Einstellungen + Cloud-Video-Link am Clip speichern
+    const settingsRes = await db(PATRICK, {
+      op: 'update',
+      table: 'studio_ai_settings',
+      eq: { id: 1 },
+      patch: { cloud_folder_url: 'https://drive.google.com/drive/folders/zir-clips' },
+    });
+    expect(settingsRes.status).toBe(200);
+
+    const clipRes = await db(PATRICK, {
+      op: 'insert',
+      table: 'studio_clips',
+      row: {
+        topic_id: topicId,
+        headline: 'KI im Alltag',
+        status: 'freigegeben',
+        video_url: 'https://drive.google.com/file/d/clip1/view',
+      },
+    });
+    expect(clipRes.status).toBe(200);
+    const clipId = (clipRes.json as unknown as { id: string }).id;
+
+    const postRes = await db(PATRICK, {
+      op: 'insert',
+      table: 'studio_social_posts',
+      row: {
+        topic_id: topicId,
+        clip_id: clipId,
+        platform: 'tiktok',
+        scheduled_date: '2027-01-12',
+        hook: 'Erste Sekunde',
+        body: 'Beitragstext',
+        hashtags: '#KI',
+        status: 'entwurf',
+      },
+    });
+    expect(postRes.status).toBe(200);
+    const postId = (postRes.json as unknown as { id: string }).id;
+
+    // Solange Gast keepGuestId noch auf "offen" steht, blockiert der Webhook-Versand mit 409
+    const blocked = await call('POST', '/api/admin/studio/social/publish', {
+      as: PATRICK,
+      body: { topic_id: topicId },
+    });
+    expect(blocked.status).toBe(409);
+
+    // Einwilligung erteilen -> Versand an Webhook laeuft durch und setzt Entwurf auf geplant
+    await db(PATRICK, {
+      op: 'update',
+      table: 'studio_guests',
+      eq: { id: keepGuestId },
+      patch: { consent_status: 'erteilt' },
+    });
+    sent.length = 0;
+    const pub = await call('POST', '/api/admin/studio/social/publish', {
+      as: PATRICK,
+      body: { topic_id: topicId, post_ids: [postId] },
+    });
+    expect(pub.status).toBe(200);
+    expect(pub.json).toEqual({ ok: true, sent: 1, updated: 1 });
+    expect(sent).toHaveLength(1);
+    expect(sent[0].url).toBe('https://n8n.test.invalid/webhook/zir-social');
+    expect(sent[0].body).toMatchObject({
+      schema: 'zir.social.publish.v1',
+      topic: { id: topicId },
+      posts: [
+        {
+          id: postId,
+          platform: 'tiktok',
+          clip: { id: clipId, video_url: 'https://drive.google.com/file/d/clip1/view' },
+        },
+      ],
+    });
+
+    const updatedPosts = await db(PATRICK, { op: 'select', table: 'studio_social_posts', eq: { id: postId } });
+    expect((updatedPosts.json as unknown as Array<{ status: string }>)[0].status).toBe('geplant');
+
+    // Episoden-Links duerfen im Studio fuer Volltextsuche & Themenfinder gelesen, aber nicht direkt beschrieben werden
+    const linksRead = await db(PATRICK, { op: 'select', table: 'episode_links' });
+    expect(linksRead.status).toBe(200);
+    const linksWrite = await db(PATRICK, { op: 'delete', table: 'episode_links', eq: { title: 'x' } });
+    expect(linksWrite.status).toBe(403);
   });
 
   it('Backup: Studio-Tabellen sind drin, Import doppelt den Verlauf nicht', async () => {

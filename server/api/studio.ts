@@ -6,6 +6,14 @@ import type { Sql, Tx } from '../db.ts';
 import { fail, hasPgCode, readBody, uuid, type AppEnv, type Body } from '../http.ts';
 import { buildOpenRouterBody, limitError, parseOpenRouterResponse } from '../../shared/studioAiCore.ts';
 import { buildMail, isNotifyEvent, recipients } from '../../shared/studioNotifyCore.ts';
+import {
+  buildSocialWebhookPayload,
+  parseSocialWebhookResponse,
+  type WebhookClipInput,
+  type WebhookPostInput,
+  type WebhookSocialStatus,
+  type WebhookTopicInput,
+} from '../../shared/studioSocialWebhook.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -28,9 +36,10 @@ const ALL: Op[] = ['select', 'insert', 'update', 'delete'];
 
 // Entspricht den frueheren RLS-Policies der Studio-Migrationen.
 export const STUDIO_TABLES: Record<string, Op[]> = {
-  // Oeffentliche Daten der Webseite, im Studio nur gelesen (Archiv, Transkripte)
+  // Oeffentliche Daten der Webseite, im Studio nur gelesen (Archiv, Transkripte, Links)
   episodes: ['select'],
   episode_transcriptions: ['select'],
+  episode_links: ['select'],
   // Mitglieder legt der Server an (siehe memberFor), der Verlauf entsteht per Trigger
   studio_members: ['select'],
   studio_topic_history: ['select'],
@@ -59,6 +68,7 @@ const CONSENT_BUCKET = 'studio-einwilligungen';
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
+const SOCIAL_WEBHOOK_TIMEOUT_MS = 30_000;
 
 export interface StudioOptions {
   fetchFn?: typeof fetch;
@@ -468,6 +478,132 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     });
     if (!res.ok) return c.json({ error: `Versand fehlgeschlagen (${res.status})` }, 502);
     return c.json({ sent: to.length });
+  });
+
+  // --- Offene Social-Media-Schnittstelle (n8n / Postiz auf Coolify) ----------
+
+  api.get('/social/config', (c) => {
+    return c.json({ configured: Boolean(env.STUDIO_SOCIAL_WEBHOOK_URL?.trim()) });
+  });
+
+  api.post('/social/publish', async (c) => {
+    const body = await readBody(c);
+    const topicId = uuid(body.topic_id, 'Themen-ID');
+    let postIds: string[] | null = null;
+    if (body.post_ids !== undefined) {
+      if (!Array.isArray(body.post_ids) || body.post_ids.length === 0) {
+        fail(400, 'post_ids: nichtleere Liste erwartet.');
+      }
+      postIds = body.post_ids.map((id) => uuid(id, 'Beitrags-ID'));
+    }
+    const markPlanned = body.mark_planned !== false;
+
+    const webhookUrl = env.STUDIO_SOCIAL_WEBHOOK_URL?.trim() ?? '';
+    if (!webhookUrl) {
+      fail(
+        400,
+        'STUDIO_SOCIAL_WEBHOOK_URL ist auf dem Server nicht gesetzt. Lokal in .env eintragen, in Coolify als Umgebungsvariable (z. B. n8n-Webhook oder Postiz-Adapter).'
+      );
+    }
+    if (!/^https?:\/\//i.test(webhookUrl)) {
+      fail(400, 'STUDIO_SOCIAL_WEBHOOK_URL muss mit http:// oder https:// beginnen.');
+    }
+
+    const [topic] = await sql<WebhookTopicInput[]>`
+      select id, episode_number, title, publish_date from studio_topics where id = ${topicId}
+    `;
+    if (!topic) fail(404, 'Thema nicht gefunden.');
+
+    const blockedGuests = await sql<{ id: string }[]>`
+      select id from studio_guests where topic_id = ${topicId} and consent_status <> 'erteilt' limit 1
+    `;
+    if (blockedGuests.length > 0) {
+      fail(409, 'Gesperrt: Einwilligung des Gasts fehlt oder wurde widerrufen.');
+    }
+
+    const posts = postIds
+      ? await sql<WebhookPostInput[]>`
+          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags
+          from studio_social_posts
+          where topic_id = ${topicId} and id in ${sql(postIds)}
+          order by scheduled_date asc nulls last, platform asc
+        `
+      : await sql<WebhookPostInput[]>`
+          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags
+          from studio_social_posts
+          where topic_id = ${topicId} and status <> 'veroeffentlicht'
+          order by scheduled_date asc nulls last, platform asc
+        `;
+    if (posts.length === 0) {
+      fail(400, 'Keine offenen oder geplanten Beiträge zum Senden vorhanden.');
+    }
+
+    const clips = await sql<WebhookClipInput[]>`
+      select id, headline, start_ms, end_ms, quote, video_url
+      from studio_clips
+      where topic_id = ${topicId}
+    `;
+
+    const email = c.get('admin').email;
+    const payload = buildSocialWebhookPayload({
+      topic,
+      posts,
+      clips,
+      sentBy: email,
+      siteUrl: env.STUDIO_SITE_URL,
+    });
+
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    const secret = env.STUDIO_SOCIAL_WEBHOOK_SECRET?.trim();
+    if (secret) {
+      headers.Authorization = `Bearer ${secret}`;
+      headers['X-Studio-Secret'] = secret;
+    }
+
+    let rawJson: unknown = null;
+    try {
+      const res = await fetchFn(webhookUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(SOCIAL_WEBHOOK_TIMEOUT_MS),
+        headers,
+        body: JSON.stringify(payload),
+      });
+      rawJson = await res.json().catch(() => null);
+      if (!res.ok) {
+        const detail =
+          rawJson && typeof rawJson === 'object' && 'error' in rawJson && typeof (rawJson as { error: unknown }).error === 'string'
+            ? `: ${(rawJson as { error: string }).error}`
+            : '';
+        return c.json({ error: `Webhook antwortete mit HTTP ${res.status}${detail}` }, 502);
+      }
+    } catch (e) {
+      const msg = e instanceof Error
+        ? (e.name === 'TimeoutError' ? 'Zeitueberschreitung beim Webhook' : e.message)
+        : 'Webhook nicht erreichbar';
+      return c.json({ error: msg }, 502);
+    }
+
+    const returnedUpdates = new Map(
+      parseSocialWebhookResponse(rawJson, new Set(posts.map((p) => p.id))).map((u) => [u.post_id, u])
+    );
+
+    let updated = 0;
+    await asUser(email, async (tx) => {
+      for (const p of posts) {
+        const ret = returnedUpdates.get(p.id);
+        const nextStatus: WebhookSocialStatus | undefined =
+          ret?.status ?? (markPlanned && p.status === 'entwurf' ? 'geplant' : undefined);
+        const nextUrl = ret?.published_url;
+        if (!nextStatus && !nextUrl) continue;
+        const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        if (nextStatus) patch.status = nextStatus;
+        if (nextUrl) patch.published_url = nextUrl;
+        await tx`update studio_social_posts set ${tx(patch, Object.keys(patch))} where id = ${p.id}`;
+        updated++;
+      }
+    });
+
+    return c.json({ ok: true, sent: posts.length, updated });
   });
 
   // --- Dateien (vorher privater Supabase-Bucket) -----------------------------

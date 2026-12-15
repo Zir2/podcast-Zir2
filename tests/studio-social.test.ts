@@ -146,11 +146,100 @@ describe('Social Media (Stufe 5)', () => {
   });
 });
 
-import { activePlatforms, activePlatformsText } from '../src/studio/social';
+import { activePlatforms, activePlatformsText, buildSocialExportPayload, saveClipVideoUrl } from '../src/studio/social';
+import { parseSocialWebhookResponse, SOCIAL_WEBHOOK_SCHEMA } from '../shared/studioSocialWebhook';
+
 describe('Aktive Kanäle', () => {
   it('nimmt die Einstellung, sonst die Kanäle aus dem Plan', () => {
     expect(activePlatforms(null)).toEqual(['tiktok', 'instagram', 'facebook']);
     expect(activePlatforms({ active_platforms: ['linkedin', 'quatsch'] })).toEqual(['linkedin']);
     expect(activePlatformsText({ active_platforms: ['tiktok'] })).toBe('tiktok (TikTok)');
+  });
+});
+
+describe('Cloud-Video-Links & offene Webhook-Schnittstelle (n8n / Postiz)', () => {
+  it('prüft http(s) beim Speichern des Cloud-Video-Links am Clip', async () => {
+    let savedPatch: Record<string, unknown> | null = null;
+    setRepo({
+      ...apiRepo,
+      async update(_table, _eq, patch) {
+        savedPatch = patch;
+        return { id: 'c-1', ...patch } as never;
+      },
+    });
+    try {
+      await expect(saveClipVideoUrl('c-1', 'ftp://drive.example/video.mp4')).rejects.toThrow(/http/);
+      await saveClipVideoUrl('c-1', '  https://drive.google.com/file/d/abc/view  ');
+      expect(savedPatch).toEqual({ video_url: 'https://drive.google.com/file/d/abc/view' });
+      await saveClipVideoUrl('c-1', '   ');
+      expect(savedPatch).toEqual({ video_url: null });
+    } finally {
+      setRepo(apiRepo);
+    }
+  });
+
+  it('baut das offene Webhook-JSON inkl. Cloud-Video-Link und liest Rückmeldungen', () => {
+    const topic = {
+      id: 't-33',
+      episode_number: 33,
+      title: 'Der Algorithmus erzieht dich',
+      publish_date: '2027-01-12',
+    } as StudioTopic;
+    const clips = [
+      {
+        id: 'c-1',
+        headline: 'TikTok-Aufmerksamkeit',
+        start_ms: 15000,
+        end_ms: 48000,
+        quote: 'Drei Sekunden entscheiden.',
+        video_url: 'https://1drv.ms/v/s!BeispielVideo',
+      },
+    ] as StudioClip[];
+    const posts = [
+      {
+        id: 'p-1',
+        clip_id: 'c-1',
+        platform: 'tiktok',
+        status: 'entwurf',
+        scheduled_date: '2027-01-12',
+        hook: '3 Sekunden!',
+        body: 'Wie stark formt uns der Feed?',
+        hashtags: '#KI #TikTok',
+      },
+    ] as StudioSocialPost[];
+
+    const payload = buildSocialExportPayload(topic, posts, clips);
+    expect(payload.schema).toBe(SOCIAL_WEBHOOK_SCHEMA);
+    expect(payload.topic).toEqual({
+      id: 't-33',
+      episode_number: 33,
+      title: 'Der Algorithmus erzieht dich',
+      publish_date: '2027-01-12',
+    });
+    expect(payload.posts).toHaveLength(1);
+    expect(payload.posts[0]).toMatchObject({
+      id: 'p-1',
+      platform: 'tiktok',
+      platform_label: 'TikTok',
+      copy_text: '3 Sekunden!\n\nWie stark formt uns der Feed?\n\n#KI #TikTok',
+      clip: {
+        id: 'c-1',
+        video_url: 'https://1drv.ms/v/s!BeispielVideo',
+      },
+    });
+
+    const updates = parseSocialWebhookResponse(
+      {
+        results: [
+          { post_id: 'p-1', status: 'veroeffentlicht', published_url: 'https://www.tiktok.com/@zir/video/123' },
+          { post_id: 'unbekannt', status: 'geplant' },
+          { post_id: 'p-1', status: 'entwurf' },
+        ],
+      },
+      new Set(['p-1']),
+    );
+    expect(updates).toEqual([
+      { post_id: 'p-1', status: 'veroeffentlicht', published_url: 'https://www.tiktok.com/@zir/video/123' },
+    ]);
   });
 });

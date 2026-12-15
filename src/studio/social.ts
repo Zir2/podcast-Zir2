@@ -1,3 +1,5 @@
+import { api } from '../lib/api';
+import { buildSocialWebhookPayload, type SocialWebhookPayload } from '../../shared/studioSocialWebhook';
 import { repo } from './repo';
 import { loadSettings, loadTemplates, renderTemplate, type AiSettings, type RunMode, type StudioRun } from './ai';
 import type { StudioClip } from './post';
@@ -230,6 +232,69 @@ export const loadAllSocialPosts = () =>
 
 export const saveClipVideoPrompt = (clipId: string, videoPrompt: string | null) =>
   repo.update<StudioClip>('studio_clips', { id: clipId }, { video_prompt: videoPrompt?.trim() ? videoPrompt.trim() : null });
+
+/** Speichert den Cloud-Link (Google Drive, OneDrive usw.) des fertigen Clip-Videos. */
+export async function saveClipVideoUrl(clipId: string, videoUrl: string | null): Promise<StudioClip> {
+  const url = videoUrl?.trim() || null;
+  if (url && !/^https?:\/\//i.test(url)) {
+    throw new Error('Der Video-Link muss mit http:// oder https:// beginnen.');
+  }
+  return repo.update<StudioClip>('studio_clips', { id: clipId }, { video_url: url });
+}
+
+/** Prüft auf dem Server, ob STUDIO_SOCIAL_WEBHOOK_URL gesetzt ist. */
+export async function loadSocialWebhookConfig(): Promise<{ configured: boolean }> {
+  try {
+    return await api<{ configured: boolean }>('/admin/studio/social/config');
+  } catch {
+    return { configured: false };
+  }
+}
+
+/** Sendet alle offenen/geplanten (oder gezielt ausgewählte) Beiträge an den n8n-/Postiz-Webhook. */
+export async function publishSocialPosts(
+  topicId: string,
+  postIds?: string[],
+): Promise<{ ok: boolean; sent: number; updated: number }> {
+  return api<{ ok: boolean; sent: number; updated: number }>('/admin/studio/social/publish', {
+    method: 'POST',
+    body: postIds && postIds.length > 0 ? { topic_id: topicId, post_ids: postIds } : { topic_id: topicId },
+  });
+}
+
+/** Baut das offene Webhook-JSON (zir.social.publish.v1), z. B. zum Kopieren oder Testen in n8n / Postiz. */
+export function buildSocialExportPayload(
+  topic: StudioTopic,
+  posts: StudioSocialPost[],
+  clips: StudioClip[],
+): SocialWebhookPayload {
+  return buildSocialWebhookPayload({
+    topic: {
+      id: topic.id,
+      episode_number: topic.episode_number,
+      title: topic.title,
+      publish_date: topic.publish_date,
+    },
+    posts: posts.map(p => ({
+      id: p.id,
+      clip_id: p.clip_id,
+      platform: p.platform,
+      status: p.status,
+      scheduled_date: p.scheduled_date,
+      hook: p.hook,
+      body: p.body,
+      hashtags: p.hashtags,
+    })),
+    clips: clips.map(c => ({
+      id: c.id,
+      headline: c.headline,
+      start_ms: c.start_ms,
+      end_ms: c.end_ms,
+      quote: c.quote,
+      video_url: c.video_url ?? null,
+    })),
+  });
+}
 
 export async function createSocialPost(
   topicId: string,
