@@ -1,0 +1,274 @@
+import { repo } from './repo';
+import { buildNotebookPrompt } from './prompt';
+import type { StudioTopic } from './types';
+import { notify } from './notify';
+
+// --- Typen ------------------------------------------------------------------
+
+export type RunKind = 'paket' | 'themen' | 'shownotes' | 'clips' | 'social' | 'stimmprofil';
+export type RunMode = 'server' | 'lokal';
+export type RunStatus = 'offen' | 'laeuft' | 'fertig' | 'fehler';
+export type FactStatus = 'ungeprueft' | 'geprueft' | 'falsch';
+
+export interface AiSettings {
+  id: number;
+  model: string;
+  monthly_limit_usd: number;
+  web_search: boolean;
+  /** Aktive Social-Media-Kanäle (Ergänzungen) */
+  active_platforms?: string[];
+  /** E-Mail an den anderen bei Gelb/Rot und fertigem Paket */
+  notify_email?: boolean;
+  updated_at: string;
+}
+
+export interface PromptTemplate {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  system_prompt: string;
+  user_prompt: string;
+  updated_at: string;
+}
+
+export interface Citation { url: string; title: string }
+
+export interface StudioRun {
+  id: string;
+  kind: RunKind;
+  topic_id: string | null;
+  mode: RunMode;
+  status: RunStatus;
+  system_prompt: string;
+  prompt: string;
+  result: string | null;
+  citations: Citation[] | null;
+  model: string | null;
+  cost_usd: number | null;
+  error: string | null;
+  created_by_email: string | null;
+  created_at: string;
+  finished_at: string | null;
+}
+
+export interface StudioPackage {
+  id: string;
+  topic_id: string;
+  notebook_prompt: string | null;
+  guide: string | null;
+  run_id: string | null;
+  updated_at: string;
+}
+
+export interface StudioFact {
+  id: string;
+  topic_id: string;
+  claim: string;
+  source_title: string | null;
+  source_url: string | null;
+  source_date: string | null;
+  status: FactStatus;
+  checked_by_email: string | null;
+  checked_at: string | null;
+  run_id: string | null;
+  created_at: string;
+}
+
+export const FACT_STATUS_LABELS: Record<FactStatus, string> = {
+  ungeprueft: 'Ungeprüft',
+  geprueft: 'Geprüft',
+  falsch: 'Falsch',
+};
+
+// --- Reine Funktionen (getestet) ----------------------------------------------
+
+/** Ersetzt {{name}}-Platzhalter. Unbekannte Platzhalter werden leer. */
+export function renderTemplate(text: string, vars: Record<string, string>): string {
+  return text.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, k: string) => vars[k] ?? '');
+}
+
+export function topicVars(
+  topic: Pick<StudioTopic, 'episode_number' | 'title' | 'summary' | 'notes' | 'recording_date'>,
+  archive: Pick<StudioTopic, 'episode_number' | 'title' | 'summary'>[],
+  stimmprofil: string,
+): Record<string, string> {
+  return {
+    titel: topic.title.trim(),
+    nummer: topic.episode_number !== null ? `Folge #${topic.episode_number}: ` : '',
+    worum: topic.summary?.trim() || '–',
+    notizen: topic.notes?.trim() || '–',
+    aufnahme: topic.recording_date ? topic.recording_date.split('-').reverse().join('.') : 'noch offen',
+    archiv: [...archive]
+      .sort((a, b) => (b.episode_number ?? 0) - (a.episode_number ?? 0))
+      .map(a => `- ${a.episode_number !== null ? `#${a.episode_number} ` : ''}${a.title}${a.summary ? ` – ${a.summary}` : ''}`)
+      .join('\n') || '–',
+    stimmprofil: stimmprofil.trim() || '–',
+  };
+}
+
+export interface ParsedFact {
+  claim: string;
+  source_title: string | null;
+  source_url: string | null;
+  source_date: string | null;
+}
+
+export interface ParsedPackage {
+  guide: string;
+  facts: ParsedFact[];
+}
+
+const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+/**
+ * Liest das Ergebnis eines Paket-Auftrags. Tolerant gegenüber Code-Blöcken und
+ * Text um das JSON herum (kommt bei eingefügten Chat-Antworten häufig vor).
+ * Ist kein JSON zu finden, wird der ganze Text als Leitfaden übernommen.
+ */
+export function parsePackageResult(text: string): ParsedPackage {
+  const raw = text.trim();
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try {
+      const j = JSON.parse(raw.slice(start, end + 1)) as { leitfaden?: unknown; fakten?: unknown };
+      const facts: ParsedFact[] = [];
+      for (const f of Array.isArray(j.fakten) ? j.fakten : []) {
+        const o = (f ?? {}) as Record<string, unknown>;
+        const claim = typeof o.aussage === 'string' ? o.aussage.trim() : '';
+        if (!claim) continue;
+        const url = typeof o.url === 'string' ? o.url.trim() : '';
+        const date = typeof o.datum === 'string' ? o.datum.trim() : '';
+        facts.push({
+          claim,
+          source_title: typeof o.quelle === 'string' && o.quelle.trim() ? o.quelle.trim() : null,
+          // nur http(s): verhindert javascript:-Links beim Anzeigen
+          source_url: /^https?:\/\//i.test(url) ? url : null,
+          source_date: isDate(date) ? date : null,
+        });
+      }
+      if (typeof j.leitfaden === 'string' || facts.length) {
+        return { guide: typeof j.leitfaden === 'string' ? j.leitfaden.trim() : '', facts };
+      }
+    } catch {
+      // kein gültiges JSON: unten als Text übernehmen
+    }
+  }
+  return { guide: raw, facts: [] };
+}
+
+/** Kompletter Text für den lokalen Modus (in jeden Chat einfügbar). */
+export function localPromptText(systemPrompt: string, prompt: string): string {
+  return systemPrompt.trim() ? `${systemPrompt.trim()}\n\n---\n\n${prompt}` : prompt;
+}
+
+// --- Datenzugriff ------------------------------------------------------------
+
+export const loadSettings = () => repo.get<AiSettings>('studio_ai_settings', { id: 1 });
+
+export async function saveSettings(patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search' | 'active_platforms' | 'notify_email'>>) {
+  const email = await repo.userEmail();
+  return repo.update<AiSettings>('studio_ai_settings', { id: 1 }, {
+    ...patch, updated_at: new Date().toISOString(), updated_by_email: email,
+  });
+}
+
+export const loadTemplates = () => repo.list<PromptTemplate>('studio_prompt_templates', { order: 'name' });
+
+export async function saveTemplate(id: string, patch: Pick<PromptTemplate, 'system_prompt' | 'user_prompt'>) {
+  const email = await repo.userEmail();
+  return repo.update<PromptTemplate>('studio_prompt_templates', { id }, {
+    ...patch, updated_at: new Date().toISOString(), updated_by_email: email,
+  });
+}
+
+export const monthCostUsd = async () => Number(await repo.rpc<number>('studio_month_cost_usd')) || 0;
+
+export const loadPackage = (topicId: string) => repo.get<StudioPackage>('studio_packages', { topic_id: topicId });
+export const loadFacts = (topicId: string) =>
+  repo.list<StudioFact>('studio_facts', { eq: { topic_id: topicId }, order: 'created_at' });
+export const loadRuns = (topicId: string) =>
+  repo.list<StudioRun>('studio_runs', { eq: { topic_id: topicId }, order: 'created_at', ascending: false, limit: 20 });
+export const loadRun = (id: string) => repo.get<StudioRun>('studio_runs', { id });
+
+/** Legt einen Paket-Auftrag an; der Prompt wird hier aus der Vorlage gebaut. */
+export async function createPackageRun(
+  topic: StudioTopic,
+  archive: StudioTopic[],
+  mode: RunMode,
+): Promise<StudioRun> {
+  const templates = await loadTemplates();
+  const tpl = templates.find(t => t.key === 'paket');
+  if (!tpl) throw new Error('Vorlage „paket“ fehlt. Bitte die Migration für Stufe 2 ausführen.');
+  const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
+  const vars = topicVars(topic, archive, voice);
+  return repo.insert<StudioRun>('studio_runs', {
+    kind: 'paket',
+    topic_id: topic.id,
+    mode,
+    system_prompt: renderTemplate(tpl.system_prompt, vars),
+    prompt: renderTemplate(tpl.user_prompt, vars),
+  });
+}
+
+/** Server-Modus: KI-Auftrag auf dem Server ausführen lassen (OpenRouter); liefert den aktualisierten Auftrag. */
+export async function executeOnServer(run: StudioRun): Promise<StudioRun> {
+  const res = await repo.invoke('studio-ai', { run_id: run.id });
+  if (res === null) throw new Error('Der Server-Modus ist hier nicht verfügbar. Bitte den lokalen Modus nutzen.');
+  const updated = await loadRun(run.id);
+  if (res.error && (!updated || updated.status !== 'fertig')) throw new Error(res.error);
+  if (!updated) throw new Error('Auftrag nicht gefunden');
+  return updated;
+}
+
+/** Lokaler Modus: eingefügtes Ergebnis speichern. */
+/** Auftrag neu laden, z. B. wenn der Claude-Connector eine Antwort hinterlegt hat. */
+export const reloadRun = (id: string) => repo.get<StudioRun>('studio_runs', { id });
+
+export async function completeLocalRun(run: StudioRun, resultText: string): Promise<StudioRun> {
+  if (!resultText.trim()) throw new Error('Bitte das Ergebnis aus dem Chat einfügen.');
+  return repo.update<StudioRun>('studio_runs', { id: run.id }, {
+    status: 'fertig', result: resultText, model: 'lokal (Chat)', finished_at: new Date().toISOString(),
+  });
+}
+
+/**
+ * Übernimmt ein fertiges Paket-Ergebnis: Leitfaden und NotebookLM-Prompt ins Paket,
+ * Fakten als neue, ungeprüfte Einträge (bestehende Fakten bleiben erhalten).
+ */
+export async function applyPackageRun(topic: StudioTopic, archive: StudioTopic[], run: StudioRun) {
+  if (run.status !== 'fertig' || !run.result) throw new Error('Auftrag ist noch nicht fertig');
+  const parsed = parsePackageResult(run.result);
+  const pkg = await repo.upsert<StudioPackage>('studio_packages', {
+    topic_id: topic.id,
+    guide: parsed.guide,
+    notebook_prompt: buildNotebookPrompt(topic, archive),
+    run_id: run.id,
+    updated_at: new Date().toISOString(),
+  }, 'topic_id');
+  await repo.insertMany('studio_facts', parsed.facts.map(f => ({ ...f, topic_id: topic.id, run_id: run.id })));
+  notify('paket', topic.id);
+  return { pkg, factCount: parsed.facts.length };
+}
+
+export async function savePackageGuide(topicId: string, guide: string) {
+  return repo.upsert<StudioPackage>('studio_packages', {
+    topic_id: topicId, guide, updated_at: new Date().toISOString(),
+  }, 'topic_id');
+}
+
+export async function addFact(topicId: string, f: ParsedFact) {
+  return repo.insert<StudioFact>('studio_facts', { ...f, topic_id: topicId });
+}
+
+export async function setFactStatus(id: string, status: FactStatus) {
+  const email = await repo.userEmail();
+  return repo.update<StudioFact>('studio_facts', { id }, {
+    status,
+    checked_by_email: status === 'ungeprueft' ? null : email,
+    checked_at: status === 'ungeprueft' ? null : new Date().toISOString(),
+  });
+}
+
+export const deleteFact = (id: string) => repo.remove('studio_facts', { id });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Clock, Calendar, ExternalLink, Loader2 } from 'lucide-react';
 import { EpisodeDetail } from '../types';
 import { getEpisodeByNumber } from '../lib/episodesService';
@@ -11,6 +11,9 @@ import StructuredData from '../components/StructuredData';
 
 export default function EpisodeDetailPage() {
   const { episodeNumber } = useParams<{ episodeNumber: string }>();
+  // Nur wer über das Admin-Dashboard kommt, sieht den Knopf zurück zum Dashboard
+  const navState = useLocation().state as { fromAdmin?: boolean } | null;
+  const fromAdmin = navState?.fromAdmin === true;
   const [episode, setEpisode] = useState<EpisodeDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +63,7 @@ export default function EpisodeDetailPage() {
             <p className="text-red-400 mb-4">{error || 'Episode nicht gefunden'}</p>
             <Link
               to="/episoden"
+              state={navState}
               className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-cyan-500 text-slate-900 font-medium hover:bg-cyan-400 transition-colors"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -87,13 +91,25 @@ export default function EpisodeDetailPage() {
         <GalaxyBackground />
 
         <div className="relative mx-auto w-full max-w-5xl px-6 md:px-8 pt-32 pb-20">
-          <Link
-            to="/episoden"
-            className="inline-flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors mb-8"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Zurück zu allen Episoden
-          </Link>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mb-8">
+            <Link
+              to="/episoden"
+              state={navState}
+              className="inline-flex items-center gap-2 text-cyan-400 hover:text-cyan-300 transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              Zurück zu allen Episoden
+            </Link>
+            {fromAdmin && (
+              <Link
+                to="/admin"
+                className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:border-cyan-400/50 hover:text-cyan-300 transition-colors"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Zurück zum Dashboard
+              </Link>
+            )}
+          </div>
 
           <div className="mb-8">
             <img

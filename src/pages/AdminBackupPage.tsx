@@ -13,6 +13,21 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   analytics_sessions: 'Analytics: Sitzungen',
   analytics_page_views: 'Analytics: Seitenaufrufe',
   analytics_events: 'Analytics: Ereignisse',
+  studio_members: 'Redaktionsplan: Mitglieder',
+  studio_topics: 'Redaktionsplan: Themen',
+  studio_approvals: 'Redaktionsplan: Freigaben',
+  studio_topic_history: 'Redaktionsplan: Verlauf',
+  studio_ai_settings: 'Studio: KI-Einstellungen',
+  studio_prompt_templates: 'Studio: Prompt-Vorlagen',
+  studio_runs: 'Studio: KI-Aufträge',
+  studio_packages: 'Studio: Folgen-Pakete',
+  studio_facts: 'Studio: Fakten',
+  studio_transcript_segments: 'Studio: Transkript-Abschnitte',
+  studio_clips: 'Studio: Clips',
+  studio_social_posts: 'Studio: Social-Media-Beiträge',
+  studio_stats_daily: 'Studio: Tageswerte Spotify',
+  studio_guests: 'Studio: Gäste',
+  studio_appearances: 'Studio: Gastauftritte',
 };
 
 export default function AdminBackupPage() {

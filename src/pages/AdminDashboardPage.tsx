@@ -56,6 +56,7 @@ export default function AdminDashboardPage() {
 
           <Link
             to="/episoden"
+            state={{ fromAdmin: true }}
             className="group rounded-2xl border border-white/10 bg-slate-900/40 backdrop-blur-sm p-8 hover:border-cyan-400/50 hover:bg-slate-900/60 transition-all"
           >
             <div className="flex items-center gap-4 mb-4">

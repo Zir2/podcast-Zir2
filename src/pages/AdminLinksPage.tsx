@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
-import { Plus, Trash2, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Loader2, ListPlus } from 'lucide-react';
 import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
-import { getAllEpisodes, getEpisodeByNumber, saveEpisodeLink, deleteEpisodeLink } from '../lib/episodesService';
+import { getAllEpisodes, getEpisodeByNumber, saveEpisodeLink, saveEpisodeLinks, deleteEpisodeLink } from '../lib/episodesService';
+import { parseLinks } from '../lib/linkParser';
 import { PodcastEpisode, EpisodeLink } from '../types';
 
 export default function AdminLinksPage() {
@@ -18,6 +19,8 @@ export default function AdminLinksPage() {
     url: '',
     description: ''
   });
+  const [bulkText, setBulkText] = useState('');
+  const bulkPreview = parseLinks(bulkText);
 
   useEffect(() => {
     const fetchEpisodes = async () => {
@@ -89,7 +92,45 @@ export default function AdminLinksPage() {
       }
     } catch (error) {
       console.error('Failed to save link:', error);
-      setMessage({ type: 'error', text: 'Fehler beim Speichern. Bitte versuche es erneut.' });
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Fehler beim Speichern. Bitte versuche es erneut.' });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAddBulk = async () => {
+    const { links: parsed, skipped } = bulkPreview;
+    if (!selectedEpisode || parsed.length === 0) {
+      setMessage({ type: 'error', text: 'Keine Links erkannt. Bitte eine URL pro Zeile einfügen.' });
+      return;
+    }
+
+    setSaving(true);
+    setMessage(null);
+
+    try {
+      await saveEpisodeLinks(parsed.map((l, i) => ({
+        episode_id: selectedEpisode,
+        title: l.title,
+        url: l.url,
+        description: l.description,
+        display_order: links.length + i
+      })));
+
+      const hint = skipped.length > 0 ? ` ${skipped.length} Zeile(n) ohne URL übersprungen.` : '';
+      setMessage({ type: 'success', text: `${parsed.length} Link(s) hinzugefügt!${hint}` });
+      setBulkText('');
+
+      const episode = episodes.find(e => e.id === selectedEpisode);
+      if (episode) {
+        const episodeDetail = await getEpisodeByNumber(episode.episode);
+        if (episodeDetail?.links) {
+          setLinks(episodeDetail.links);
+        }
+      }
+    } catch (error) {
+      console.error('Failed to save links:', error);
+      setMessage({ type: 'error', text: error instanceof Error ? error.message : 'Fehler beim Speichern. Bitte versuche es erneut.' });
     } finally {
       setSaving(false);
     }
@@ -229,6 +270,35 @@ export default function AdminLinksPage() {
                     )}
                   </button>
                 </div>
+              </div>
+
+              <div className="mb-8 pt-6 border-t border-white/10">
+                <h3 className="text-lg font-semibold mb-2">Mehrere Links auf einmal</h3>
+                <p className="text-sm text-slate-400 mb-4">
+                  Eine Zeile pro Link. Nur die URL reicht; optional davor ein Titel und danach eine Beschreibung,
+                  z.&nbsp;B. <span className="font-mono text-slate-300">Studie zu KI | https://… - Kurzfassung</span>
+                </p>
+                <textarea
+                  value={bulkText}
+                  onChange={(e) => setBulkText(e.target.value)}
+                  rows={6}
+                  className="w-full rounded-lg border border-white/10 bg-slate-900/60 px-4 py-3 text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 font-mono text-sm"
+                  placeholder={'https://example.com\nTitel | https://example.org - Beschreibung'}
+                />
+                {bulkText.trim() && (
+                  <p className="mt-2 text-sm text-slate-400">
+                    {bulkPreview.links.length} Link(s) erkannt
+                    {bulkPreview.skipped.length > 0 && `, ${bulkPreview.skipped.length} Zeile(n) ohne URL werden übersprungen`}
+                  </p>
+                )}
+                <button
+                  onClick={handleAddBulk}
+                  disabled={saving || bulkPreview.links.length === 0}
+                  className="mt-4 flex items-center gap-2 px-6 py-3 rounded-lg bg-cyan-500 text-slate-900 font-medium hover:bg-cyan-400 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {saving ? <Loader2 className="h-5 w-5 animate-spin" /> : <ListPlus className="h-5 w-5" />}
+                  Alle Links hinzufügen
+                </button>
               </div>
 
               {links.length > 0 && (

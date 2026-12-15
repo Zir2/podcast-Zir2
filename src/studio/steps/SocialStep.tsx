@@ -1,0 +1,599 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { AlertTriangle, Calendar, Check, Copy, Plus, Save, Trash2 } from 'lucide-react';
+import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
+import { loadClips, PackageExtra, StudioClip } from '../post';
+import RunControls from '../RunControls';
+import PostResult from './PostResult';
+import {
+  addDaysIso,
+  applySocialRun,
+  createSocialPost,
+  createSocialRun,
+  deleteSocialPost,
+  evaluateViews7d,
+  formatPostForCopy,
+  isPostOverdue,
+  loadSocialPosts,
+  PLATFORM_LABELS,
+  saveClipVideoPrompt,
+  SOCIAL_STATUS_LABELS,
+  SocialPlatform,
+  SocialStatus,
+  sortCalendarPosts,
+  StudioSocialPost,
+  updateSocialPost,
+  activePlatforms,
+} from '../social';
+import { updateTopic } from '../studioService';
+import { fmtTime } from '../transcript';
+import type { StudioTopic, TopicDraft } from '../types';
+import Notice from './Notice';
+import { btn, card, errorText, input, label } from './ui';
+
+type Pkg = (StudioPackage & Partial<PackageExtra>) | null;
+
+const STATUS_STYLE: Record<SocialStatus, string> = {
+  entwurf: 'border-white/10',
+  geplant: 'border-cyan-400/40 bg-cyan-400/5',
+  veroeffentlicht: 'border-emerald-500/40 bg-emerald-500/5',
+};
+
+const RATING_TEXT = {
+  pushen: { badge: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40', text: 'Über eurem Mittelwert – solches Thema pushen' },
+  halten: { badge: 'bg-slate-500/15 text-slate-200 border-slate-500/40', text: 'Im Normalbereich – Thema trägt stabil' },
+  pausieren: { badge: 'bg-amber-400/15 text-amber-200 border-amber-400/40', text: 'Unter eurem Mittelwert – Winkel schärfen oder pausieren' },
+} as const;
+
+function toTopicDraft(t: StudioTopic): TopicDraft {
+  return {
+    episode_number: t.episode_number,
+    title: t.title,
+    status: t.status,
+    recording_date: t.recording_date,
+    publish_date: t.publish_date,
+    summary: t.summary,
+    notes: t.notes,
+    duration_minutes: t.duration_minutes,
+    transcript_state: t.transcript_state,
+    views_first_7_days: t.views_first_7_days,
+  };
+}
+
+interface Props {
+  topic: StudioTopic;
+  archive: StudioTopic[];
+  settings: AiSettings | null;
+  spent: number;
+  onSpentChanged: () => void;
+  onChanged: () => void;
+  onTopicUpdated: (topic: StudioTopic) => void;
+  /** Fehlende oder widerrufene Gast-Einwilligung: sperrt die KI-Erstellung */
+  consentReason?: string | null;
+}
+
+/** Schritt 5: 9:16-Video-Prompts, Social-Media-Beiträge/Kalender und 7-Tage-Abrufe. */
+export default function SocialStep({
+  topic, archive, settings, spent, onSpentChanged, onChanged, onTopicUpdated, consentReason,
+}: Props) {
+  const [clips, setClips] = useState<StudioClip[]>([]);
+  const [pkg, setPkg] = useState<Pkg>(null);
+  const [posts, setPosts] = useState<StudioSocialPost[]>([]);
+  const [runs, setRuns] = useState<StudioRun[]>([]);
+  const [promptEdits, setPromptEdits] = useState<Record<string, string>>({});
+  const [postEdits, setPostEdits] = useState<Record<string, {
+    platform: SocialPlatform;
+    scheduled_date: string;
+    clip_id: string;
+    hook: string;
+    body: string;
+    hashtags: string;
+  }>>({});
+  const [viewsInput, setViewsInput] = useState(topic.views_first_7_days !== null ? String(topic.views_first_7_days) : '');
+  const [markPublished, setMarkPublished] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setViewsInput(topic.views_first_7_days !== null ? String(topic.views_first_7_days) : '');
+  }, [topic.id, topic.views_first_7_days]);
+
+  const syncEdits = (clipList: StudioClip[], postList: StudioSocialPost[]) => {
+    setPromptEdits(Object.fromEntries(clipList.map(c => [c.id, c.video_prompt ?? ''])));
+    setPostEdits(Object.fromEntries(postList.map(p => [p.id, {
+      platform: p.platform,
+      scheduled_date: p.scheduled_date ?? '',
+      clip_id: p.clip_id ?? '',
+      hook: p.hook ?? '',
+      body: p.body,
+      hashtags: p.hashtags ?? '',
+    }])));
+  };
+
+  const reload = useCallback(async () => {
+    const [c, p, s, r] = await Promise.all([
+      loadClips(topic.id),
+      loadPackage(topic.id),
+      loadSocialPosts(topic.id),
+      loadRuns(topic.id),
+    ]);
+    setClips(c);
+    setPkg(p as Pkg);
+    setPosts(s);
+    setRuns(r);
+    syncEdits(c, s);
+  }, [topic.id]);
+
+  useEffect(() => {
+    reload().catch(e => setError(errorText(e)));
+  }, [reload]);
+
+  const approvedClips = useMemo(() => clips.filter(c => c.status === 'freigegeben'), [clips]);
+  const sortedPosts = useMemo(() => sortCalendarPosts(posts), [posts]);
+  const openLocalRun = useMemo(
+    () => runs.find(r => r.kind === 'social' && r.mode === 'lokal' && r.status === 'offen') ?? null,
+    [runs],
+  );
+  const eval7d = useMemo(() => evaluateViews7d(topic, archive), [topic, archive]);
+
+  const act = async (fn: () => Promise<void>) => {
+    setBusy(true); setError(null); setNotice(null);
+    try { await fn(); onChanged(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
+  };
+
+  const copyText = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(curr => (curr === id ? null : curr)), 2000);
+  };
+
+  const handleAddPost = () => act(async () => {
+    const offsets = [0, 2, 5];
+    const scheduled = addDaysIso(topic.publish_date, offsets[posts.length % offsets.length]);
+    const created = await createSocialPost(topic.id, {
+      platform: activePlatforms(settings)[posts.length % activePlatforms(settings).length],
+      scheduled_date: scheduled,
+      clip_id: approvedClips[0]?.id ?? null,
+      hook: '',
+      body: '',
+      hashtags: '',
+    });
+    const next = [...posts, created];
+    setPosts(next);
+    syncEdits(clips, next);
+    setNotice('Neuer Beitrag angelegt.');
+  });
+
+  const handleAutoSchedule = () => act(async () => {
+    if (!topic.publish_date) return;
+    const offsets = [0, 2, 5];
+    const unscheduled = sortedPosts.filter(p => !p.scheduled_date);
+    const updated: StudioSocialPost[] = [];
+    for (let i = 0; i < unscheduled.length; i++) {
+      const date = addDaysIso(topic.publish_date, offsets[i % offsets.length]);
+      updated.push(await updateSocialPost(unscheduled[i].id, { scheduled_date: date }));
+    }
+    const map = new Map(updated.map(u => [u.id, u]));
+    const next = posts.map(p => map.get(p.id) ?? p);
+    setPosts(next);
+    syncEdits(clips, next);
+    setNotice(`${updated.length} Termine ab Veröffentlichung gestaffelt.`);
+  });
+
+  const handleSaveViews = () => act(async () => {
+    const trimmed = viewsInput.trim();
+    const num = trimmed === '' ? null : Math.max(0, parseInt(trimmed, 10) || 0);
+    const draft = toTopicDraft(topic);
+    draft.views_first_7_days = num;
+    if (markPublished && topic.status !== 'veroeffentlicht') {
+      draft.status = 'veroeffentlicht';
+    }
+    const saved = await updateTopic(topic.id, draft);
+    onTopicUpdated(saved);
+    setMarkPublished(false);
+    setNotice('7-Tage-Abrufe gespeichert.');
+  });
+
+  const promptsReady = approvedClips.filter(c => !!c.video_prompt?.trim()).length;
+  const scheduledCount = posts.filter(p => p.status === 'geplant' || p.status === 'veroeffentlicht').length;
+  const hasUnscheduled = !!topic.publish_date && posts.some(p => !p.scheduled_date);
+
+  return (
+    <div className="space-y-6">
+      {consentReason && (
+        <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" data-testid="consent-block">
+          Gesperrt: {consentReason} Im Schritt „Thema“ die Einwilligung eintragen.
+        </p>
+      )}
+      <Notice error={error} notice={notice} />
+
+      {approvedClips.length === 0 && (
+        <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+          Im Schritt „Veröffentlichen“ ist noch kein Clip auf „Nehmen“ gesetzt. Sobald mindestens ein Clip freigegeben ist,
+          erstellt die KI daraus die 9:16-Video-Prompts und Social-Media-Beiträge.
+        </p>
+      )}
+
+      {/* 1. KI-Knopf & Video-Prompts pro freigegebenem Clip */}
+      <section className={card}>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Video-Prompts für eure Clips (9:16)</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {promptsReady} von {approvedClips.length} freigegebenen Clips mit Video-Prompt
+            </p>
+          </div>
+          <Link to="/admin/studio/kalender"
+            className="inline-flex items-center gap-1.5 text-sm text-cyan-300 hover:text-cyan-200 hover:underline">
+            <Calendar className="h-4 w-4" /> Social-Media-Kalender öffnen
+          </Link>
+        </div>
+
+        <RunControls
+          label="Video-Prompts & Beiträge mit KI erstellen"
+          settings={settings}
+          spent={spent}
+          disabled={approvedClips.length === 0 || !!consentReason}
+          disabledHint={consentReason ? 'Gesperrt bis zur Einwilligung des Gasts.' : 'Erst im Schritt „Veröffentlichen“ mindestens einen Clip auf „Nehmen“ setzen.'}
+          openLocalRun={openLocalRun}
+          onError={setError}
+          onSpentChanged={onSpentChanged}
+          create={mode => createSocialRun(topic, approvedClips, pkg?.description ?? null, mode)}
+          apply={async done => {
+            const res = await applySocialRun(topic, done, approvedClips, posts);
+            await reload();
+            onChanged();
+            const kept: string[] = [];
+            if (res.promptsPreserved > 0) kept.push(`${res.promptsPreserved} vorhandener Video-Prompt blieb erhalten`);
+            if (res.postsPreserved > 0) kept.push(`${res.postsPreserved} geplanter/veröffentlichter Beitrag blieb erhalten`);
+            setNotice(
+              `${res.promptsSet} Video-Prompts und ${res.postsCreated} Beitrags-Entwürfe übernommen` +
+              (kept.length ? ` (${kept.join(', ')}).` : '.'),
+            );
+          }}
+        />
+
+        {approvedClips.length > 0 && (
+          <ul className="space-y-3" data-testid="video-prompt-list">
+            {approvedClips.map((c, idx) => {
+              const current = promptEdits[c.id] ?? '';
+              const dirty = current.trim() !== (c.video_prompt ?? '').trim();
+              return (
+                <li key={c.id} className="rounded-xl border border-white/10 bg-slate-950/40 p-3 space-y-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <p className="font-medium text-white text-sm">
+                      Clip {idx + 1}: {c.headline ?? '(ohne Überschrift)'}
+                      <span className="ml-2 text-xs font-normal text-slate-400">
+                        {c.start_ms !== null ? fmtTime(c.start_ms) : '?'}–{c.end_ms !== null ? fmtTime(c.end_ms) : '?'}
+                      </span>
+                    </p>
+                    {current.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => copyText(`vp-${c.id}`, current.trim())}
+                        className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200">
+                        {copiedId === `vp-${c.id}` ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        Prompt kopieren
+                      </button>
+                    )}
+                  </div>
+                  {c.quote && <p className="text-xs text-slate-400">Kernsatz: „{c.quote}“</p>}
+                  <div>
+                    <label className={label} htmlFor={`vp-${c.id}`}>
+                      9:16-Bildaufbau, B-Roll & Untertitel-Fokus <span className="normal-case">(leeren, falls die KI ihn neu schreiben soll)</span>
+                    </label>
+                    <textarea
+                      id={`vp-${c.id}`}
+                      rows={3}
+                      className={input}
+                      placeholder="Erste 3 Sekunden im Bild, B-Roll-/Schnitt-Idee, hervorgehobene Untertitel-Wörter, Überleitung zur Folge …"
+                      value={current}
+                      onChange={e => setPromptEdits(m => ({ ...m, [c.id]: e.target.value }))}
+                    />
+                  </div>
+                  {dirty && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => act(async () => {
+                        const saved = await saveClipVideoPrompt(c.id, current);
+                        setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
+                        setPromptEdits(m => ({ ...m, [c.id]: saved.video_prompt ?? '' }));
+                        setNotice('Video-Prompt gespeichert.');
+                      })}
+                      className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+                      <Save className="h-4 w-4" /> Video-Prompt speichern
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* 2. Social-Media-Beiträge der Folge */}
+      <section className={card}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-lg font-semibold">Beiträge & Termine dieser Folge</h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {scheduledCount} von {posts.length} Beiträgen geplant oder veröffentlicht
+              {!topic.publish_date && ' · Tipp: Im Schritt „Thema“ ein Veröffentlichungsdatum eintragen, damit Termine automatisch gestaffelt werden'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {hasUnscheduled && (
+              <button type="button" disabled={busy} onClick={handleAutoSchedule}
+                className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
+                <Calendar className="h-4 w-4" /> Termine ab Veröffentlichung staffeln
+              </button>
+            )}
+            <button type="button" disabled={busy} onClick={handleAddPost}
+              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              <Plus className="h-4 w-4" /> Eigener Beitrag
+            </button>
+          </div>
+        </div>
+
+        {sortedPosts.length === 0 ? (
+          <p className="text-sm text-slate-400 py-4 text-center">
+            Noch keine Beiträge vorhanden. Oben mit KI erstellen oder einen eigenen Beitrag anlegen.
+          </p>
+        ) : (
+          <ul className="space-y-3" data-testid="social-post-list">
+            {sortedPosts.map(p => {
+              const edit = postEdits[p.id] ?? {
+                platform: p.platform,
+                scheduled_date: p.scheduled_date ?? '',
+                clip_id: p.clip_id ?? '',
+                hook: p.hook ?? '',
+                body: p.body,
+                hashtags: p.hashtags ?? '',
+              };
+              const dirty =
+                edit.platform !== p.platform ||
+                edit.scheduled_date !== (p.scheduled_date ?? '') ||
+                edit.clip_id !== (p.clip_id ?? '') ||
+                edit.hook.trim() !== (p.hook ?? '').trim() ||
+                edit.body.trim() !== p.body.trim() ||
+                edit.hashtags.trim() !== (p.hashtags ?? '').trim();
+              const overdue = isPostOverdue(p);
+              const isShorts = edit.platform === 'youtube_shorts';
+
+              return (
+                <li key={p.id} className={`rounded-xl border p-4 space-y-3 ${STATUS_STYLE[p.status]}`}>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white">
+                        {PLATFORM_LABELS[edit.platform]}
+                      </span>
+                      <span className="text-xs text-slate-400">{SOCIAL_STATUS_LABELS[p.status]}</span>
+                      {overdue && (
+                        <span className="rounded-full border border-amber-400/50 bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-200">
+                          Überfällig
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['entwurf', 'geplant', 'veroeffentlicht'] as SocialStatus[]).map(st => (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={busy || p.status === st}
+                          onClick={() => act(async () => {
+                            const saved = await updateSocialPost(p.id, {
+                              platform: edit.platform,
+                              scheduled_date: edit.scheduled_date || null,
+                              clip_id: edit.clip_id || null,
+                              hook: edit.hook,
+                              body: edit.body,
+                              hashtags: edit.hashtags,
+                              status: st,
+                            });
+                            setPosts(list => list.map(x => (x.id === saved.id ? saved : x)));
+                          })}
+                          className={`rounded-lg px-2.5 py-1 text-xs transition-colors ${
+                            p.status === st
+                              ? 'bg-cyan-500 text-slate-900 font-medium'
+                              : 'border border-white/15 text-slate-300 hover:bg-white/5'
+                          }`}>
+                          {SOCIAL_STATUS_LABELS[st]}
+                        </button>
+                      ))}
+                      <button
+                        type="button"
+                        onClick={() => copyText(`post-${p.id}`, formatPostForCopy(edit))}
+                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-xs text-cyan-200 hover:bg-white/5">
+                        {copiedId === `post-${p.id}` ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        Kopieren
+                      </button>
+                      <button
+                        type="button"
+                        aria-label="Beitrag löschen"
+                        disabled={busy}
+                        onClick={() => window.confirm('Beitrag wirklich löschen?') && act(async () => {
+                          await deleteSocialPost(p.id);
+                          setPosts(list => list.filter(x => x.id !== p.id));
+                        })}
+                        className="text-slate-500 hover:text-rose-300 px-1">
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {p.status === 'veroeffentlicht' && (
+                    <PostResult post={p} onError={setError}
+                      onSaved={saved => setPosts(list => list.map(x => (x.id === saved.id ? saved : x)))} />
+                  )}
+
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    <div>
+                      <label className={label} htmlFor={`sp-plat-${p.id}`}>Kanal</label>
+                      <select
+                        id={`sp-plat-${p.id}`}
+                        className={input}
+                        value={edit.platform}
+                        onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, platform: e.target.value as SocialPlatform } }))}>
+                        {Object.entries(PLATFORM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className={label} htmlFor={`sp-date-${p.id}`}>Geplant am</label>
+                      <input
+                        id={`sp-date-${p.id}`}
+                        type="date"
+                        className={input}
+                        value={edit.scheduled_date}
+                        onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, scheduled_date: e.target.value } }))}
+                      />
+                    </div>
+                    <div>
+                      <label className={label} htmlFor={`sp-clip-${p.id}`}>Zugehöriger Clip</label>
+                      <select
+                        id={`sp-clip-${p.id}`}
+                        className={input}
+                        value={edit.clip_id}
+                        onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, clip_id: e.target.value } }))}>
+                        <option value="">Kein fester Clip</option>
+                        {approvedClips.map((c, idx) => (
+                          <option key={c.id} value={c.id}>Clip {idx + 1}: {c.headline ?? '(ohne Überschrift)'}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className={label} htmlFor={`sp-hook-${p.id}`}>
+                      {isShorts ? 'Shorts-Titel' : 'Aufhänger / Erste Zeile'}
+                      {isShorts && (
+                        <span className={`ml-2 normal-case ${edit.hook.length > 60 ? 'text-amber-200' : 'text-slate-500'}`}>
+                          ({edit.hook.length}/60 Zeichen)
+                        </span>
+                      )}
+                    </label>
+                    <input
+                      id={`sp-hook-${p.id}`}
+                      className={input}
+                      value={edit.hook}
+                      onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, hook: e.target.value } }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={label} htmlFor={`sp-body-${p.id}`}>Beitragstext</label>
+                    <textarea
+                      id={`sp-body-${p.id}`}
+                      rows={4}
+                      className={input}
+                      value={edit.body}
+                      onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, body: e.target.value } }))}
+                    />
+                  </div>
+
+                  <div>
+                    <label className={label} htmlFor={`sp-tags-${p.id}`}>Hashtags</label>
+                    <input
+                      id={`sp-tags-${p.id}`}
+                      className={input}
+                      placeholder="#KI #Gesellschaft"
+                      value={edit.hashtags}
+                      onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, hashtags: e.target.value } }))}
+                    />
+                  </div>
+
+                  {dirty && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => act(async () => {
+                        const saved = await updateSocialPost(p.id, {
+                          platform: edit.platform,
+                          scheduled_date: edit.scheduled_date || null,
+                          clip_id: edit.clip_id || null,
+                          hook: edit.hook,
+                          body: edit.body,
+                          hashtags: edit.hashtags,
+                        });
+                        setPosts(list => list.map(x => (x.id === saved.id ? saved : x)));
+                        setNotice('Beitrag gespeichert.');
+                      })}
+                      className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+                      <Save className="h-4 w-4" /> Beitrag speichern
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* 3. Erfolg nach 7 Tagen (Spotify for Creators) */}
+      <section className={card} data-testid="views-7d-card">
+        <div>
+          <h2 className="text-lg font-semibold">Erfolg nach 7 Tagen (Spotify for Creators)</h2>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Maßstab ohne Bot-Verzerrung: eine Woche nach Veröffentlichung die Abrufe der ersten 7 Tage eintragen.
+            Der Themenfinder lernt direkt aus dieser Zahl.
+          </p>
+        </div>
+
+        {eval7d.dueReminder && (
+          <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+            <span>Die Veröffentlichung liegt mindestens 7 Tage zurück – jetzt die 7-Tage-Abrufe aus Spotify for Creators nachtragen.</span>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="w-48">
+            <label className={label} htmlFor="s-views7d">Abrufe erste 7 Tage</label>
+            <input
+              id="s-views7d"
+              inputMode="numeric"
+              className={input}
+              placeholder="z. B. 21"
+              value={viewsInput}
+              onChange={e => setViewsInput(e.target.value)}
+            />
+          </div>
+
+          {topic.status !== 'veroeffentlicht' && (
+            <label className="inline-flex items-center gap-2 text-sm text-slate-300 pb-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={markPublished}
+                onChange={e => setMarkPublished(e.target.checked)}
+                className="rounded border-white/20 bg-slate-800 text-cyan-500 focus:ring-cyan-400"
+              />
+              Folge zugleich auf „Veröffentlicht“ setzen
+            </label>
+          )}
+
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleSaveViews}
+            className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+            <Save className="h-4 w-4" /> Abrufe speichern
+          </button>
+        </div>
+
+        {eval7d.median !== null && (
+          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
+            <span>Mittelwert (Median) eurer bisherigen Folgen: <strong className="text-white">{eval7d.median} Abrufe</strong></span>
+            {eval7d.rating && (
+              <span className={`rounded-full border px-2.5 py-0.5 text-xs ${RATING_TEXT[eval7d.rating].badge}`}>
+                {RATING_TEXT[eval7d.rating].text}
+              </span>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
