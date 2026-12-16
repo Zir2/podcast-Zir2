@@ -91,11 +91,11 @@ export const FIELD_LABELS: Record<string, string> = {
 
 export type View = 'planung' | 'ideen' | 'archiv' | 'abgelehnt' | 'alle';
 
-/** Jedes Thema landet genau in einer Ansicht (außer "Alle"). */
+/** Interne Einordnung; im Redaktionsplan stehen 'planung' und 'ideen' gemeinsam unter „Themenideen“. */
 export function viewOf(t: Pick<StudioTopic, 'status' | 'episode_number'>): Exclude<View, 'alle'> {
   if (t.status === 'veroeffentlicht') return 'archiv';
   if (t.status === 'abgelehnt') return 'abgelehnt';
-  if (t.status === 'vorschlag' && t.episode_number === null) return 'ideen';
+  if (t.status === 'vorschlag') return 'ideen';
   return 'planung';
 }
 
@@ -121,7 +121,7 @@ export function allRejected(topicId: string, members: StudioMember[], approvals:
 
 /**
  * Alle Mitglieder stehen auf Grün -> ein Vorschlag gilt automatisch als angenommen
- * und wandert damit von den Themenideen in die Planung.
+ * (bleibt unter Themenideen, oben bei den geplanten Folgen, sobald es eine Nummer hat).
  */
 export function allApproved(topicId: string, members: StudioMember[], approvals: StudioApproval[]): boolean {
   return members.length > 0 &&
@@ -131,8 +131,8 @@ export function allApproved(topicId: string, members: StudioMember[], approvals:
 /**
  * Ergibt sich aus den gesammelten Ampel-Stimmen ein automatischer Statuswechsel?
  * - Alle Rot -> 'abgelehnt' (außer bei bereits veröffentlichten Folgen)
- * - War das Thema 'abgelehnt' und mindestens jemand stimmt jetzt Grün oder Gelb -> 'angenommen' (zurück in die Planung)
- * - Alle Grün bei einem 'vorschlag' -> 'angenommen' (wandert in die Planung; 'in_arbeit' bleibt erhalten)
+ * - War das Thema 'abgelehnt' und mindestens jemand stimmt jetzt Grün oder Gelb -> 'angenommen' (zurück unter Themenideen)
+ * - Alle Grün bei einem 'vorschlag' -> 'angenommen' ('in_arbeit' bleibt erhalten)
  */
 export function nextStatusAfterApprovals(
   currentStatus: TopicStatus,
@@ -152,6 +152,20 @@ export function nextStatusAfterApprovals(
     return 'angenommen';
   }
   return null;
+}
+
+/**
+ * Folgennummer gibt es erst, wenn alle auf „Passt“ stehen. Bis dahin bleibt ein Thema eine Idee.
+ * Liefert die zu vergebende Nummer oder null, wenn (noch) keine vergeben wird.
+ */
+export function numberAfterApproval(
+  topic: Pick<StudioTopic, 'id' | 'status' | 'episode_number'>,
+  topics: Pick<StudioTopic, 'episode_number'>[],
+  members: StudioMember[],
+  approvals: StudioApproval[],
+): number | null {
+  if (topic.episode_number !== null || topic.status === 'veroeffentlicht' || topic.status === 'abgelehnt') return null;
+  return allApproved(topic.id, members, approvals) ? nextEpisodeNumber(topics) : null;
 }
 
 /** Nächste freie Folgennummer: höchste vergebene Nummer + 1. */

@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Copy, Loader2, Upload } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import { loadStudio } from './studioService';
 import type { StudioTopic } from './types';
 import { repo } from './repo';
@@ -74,8 +73,7 @@ export default function ReportPage() {
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
-      <AdminNav />
-      <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
+      <main className="w-full px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft className="h-4 w-4" /> Alle Themen</Link>
         <h1 className="text-2xl md:text-3xl font-bold">Zahlen und Monatsbericht</h1>
         <Notice error={error} notice={notice} />

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import { AiSettings, loadSettings, loadTemplates, monthCostUsd, PromptTemplate, saveSettings, saveTemplate } from './ai';
 import { activePlatforms, ALL_PLATFORMS, loadSocialWebhookConfig, PLATFORM_LABELS, type SocialPlatform } from './social';
 
@@ -121,8 +120,7 @@ export default function SettingsPage() {
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
-      <AdminNav />
-      <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
+      <main className="w-full px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
           <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>

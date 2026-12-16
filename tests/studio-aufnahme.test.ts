@@ -70,6 +70,28 @@ describe('Shownotes und Clips', () => {
     expect(r.cutPlan).toBe('- 00:00 Intro');
   });
 
+  it('ein gemeinsamer Auftrag liefert Shownotes, Clips und Video-Prompts aus derselben Antwort', () => {
+    const segs = parseSrt(SPOTIFY);
+    const answer = JSON.stringify({
+      titel: ['Titel'], beschreibung: 'Text', kapitel: [{ zeit: '00:00', titel: 'Start' }], tags: ['KI', 'Podcast'],
+      clips: [{ start: '00:01', ende: '00:06', ueberschrift: 'Wir sind online', zitat: 'Hey, willkommen zurück.', video_prompt: '9:16: Erste 3 s …' }],
+      schnittplan: '- 00:00 Intro',
+    });
+    expect(parseShownotes(answer)).toMatchObject({ titles: ['Titel'], chapters: '00:00 Start', tags: 'KI, Podcast' });
+    const c = parseClips(answer, segs);
+    expect(c.clips[0]).toMatchObject({ quote_verified: true, video_prompt: '9:16: Erste 3 s …' });
+    expect(c.cutPlan).toBe('- 00:00 Intro');
+    // ohne video_prompt bleibt das Feld leer (getrennter Clip-Auftrag)
+    expect(parseClips(JSON.stringify({ clips: [{ ueberschrift: 'X' }] }), segs).clips[0].video_prompt).toBeNull();
+  });
+
+  it('Vorlage für den gemeinsamen Auftrag nutzt nur bekannte Platzhalter', () => {
+    const sql = readFileSync('db/migrations/0010_studio_nachbereitung.sql', 'utf8');
+    const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
+    expect(used.size).toBeGreaterThan(0);
+    for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil']).toContain(k);
+  });
+
   it('Vorlagen nutzen nur bekannte Platzhalter', () => {
     const sql = migrationPart('20261214150000_studio_stufe4_nach_der_aufnahme.sql');
     const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));

@@ -1,11 +1,10 @@
 import { useState, useEffect } from 'react';
 import { Plus, Trash2, Loader2, ListPlus } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
+import EpisodeShare from '../components/EpisodeShare';
 import { getAllEpisodes, getEpisodeByNumber, saveEpisodeLink, saveEpisodeLinks, deleteEpisodeLink } from '../lib/episodesService';
 import { normalizeUrl, parseLinks } from '../lib/linkParser';
 import { PodcastEpisode, EpisodeLink } from '../types';
-import AdminBackLink from '../components/AdminBackLink';
 
 export default function AdminLinksPage() {
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -160,7 +159,6 @@ export default function AdminLinksPage() {
     return (
       <div className="min-h-screen bg-page-bg text-white">
         <GalaxyBackground />
-        <AdminNav />
         <div className="relative flex items-center justify-center min-h-[50vh]">
           <Loader2 className="h-12 w-12 text-cyan-400 animate-spin" />
         </div>
@@ -171,11 +169,9 @@ export default function AdminLinksPage() {
   return (
     <div className="min-h-screen bg-page-bg text-white">
       <GalaxyBackground />
-      <AdminNav />
 
-      <div className="relative mx-auto max-w-5xl px-6 md:px-8 py-12">
+      <div className="relative w-full px-6 md:px-8 py-12">
         <div className="mb-8">
-          <AdminBackLink />
           <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Links verwalten
           </h1>
@@ -205,6 +201,10 @@ export default function AdminLinksPage() {
 
           {selectedEpisode && (
             <>
+              {(() => {
+                const ep = episodes.find(x => x.id === selectedEpisode);
+                return ep ? <EpisodeShare number={ep.episode} title={ep.title} /> : null;
+              })()}
               <div className="mb-6">
                 <h3 className="text-lg font-semibold mb-4">Neuen Link hinzufügen</h3>
 

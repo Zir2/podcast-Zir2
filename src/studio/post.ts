@@ -67,7 +67,7 @@ export function parseShownotes(text: string): ParsedShownotes {
 }
 
 export interface ParsedClips {
-  clips: Omit<StudioClip, 'id' | 'topic_id' | 'status' | 'video_prompt' | 'video_url' | 'run_id' | 'created_at'>[];
+  clips: Omit<StudioClip, 'id' | 'topic_id' | 'status' | 'video_url' | 'run_id' | 'created_at'>[];
   cutPlan: string;
 }
 
@@ -90,6 +90,8 @@ export function parseClips(text: string, segments: Segment[]): ParsedClips {
         quote_verified: quote ? quoteInTranscript(quote, segments) : false,
         reason: str(c.warum) || null,
         outro: str(c.schluss) || null,
+        // nur im gemeinsamen Auftrag „Nachbereitung“ dabei, sonst leer
+        video_prompt: str(c.video_prompt) || null,
       };
     })
     .filter(c => c.headline || c.quote || c.hook);
@@ -98,7 +100,7 @@ export function parseClips(text: string, segments: Segment[]): ParsedClips {
 
 // --- Aufträge ----------------------------------------------------------------
 
-async function createRun(kind: 'shownotes' | 'clips', topic: StudioTopic, segments: Segment[], mode: RunMode) {
+async function createRun(kind: 'shownotes' | 'clips' | 'nachbereitung', topic: StudioTopic, segments: Segment[], mode: RunMode) {
   if (segments.length === 0) throw new Error('Erst das Transkript hochladen.');
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === kind);
@@ -119,6 +121,21 @@ async function createRun(kind: 'shownotes' | 'clips', topic: StudioTopic, segmen
 
 export const createShownotesRun = (t: StudioTopic, s: Segment[], m: RunMode) => createRun('shownotes', t, s, m);
 export const createClipsRun = (t: StudioTopic, s: Segment[], m: RunMode) => createRun('clips', t, s, m);
+
+/**
+ * Ein Auftrag für alles nach der Aufnahme: Shownotes, Kapitel, Tags, Clips mit Video-Prompt und Schnittplan.
+ * Das Transkript geht dabei nur einmal an die KI. Fehlt eine Gast-Einwilligung, entstehen nur die Shownotes.
+ */
+export const createNachbereitungRun = (t: StudioTopic, s: Segment[], m: RunMode, clipsAllowed: boolean) =>
+  createRun(clipsAllowed ? 'nachbereitung' : 'shownotes', t, s, m);
+
+/** Übernimmt Shownotes und – beim gemeinsamen Auftrag – die Clips samt Video-Prompts und Schnittplan. */
+export async function applyNachbereitungRun(topicId: string, run: StudioRun, segments: Segment[]) {
+  await applyShownotesRun(topicId, run);
+  if (run.kind !== 'nachbereitung') return { clips: 0, unverified: 0 };
+  const p = await applyClipsRun(topicId, run, segments);
+  return { clips: p.clips.length, unverified: p.clips.filter(c => !c.quote_verified).length };
+}
 
 export async function applyShownotesRun(topicId: string, run: StudioRun) {
   if (run.status !== 'fertig' || !run.result) throw new Error('Auftrag ist noch nicht fertig');

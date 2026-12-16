@@ -82,3 +82,18 @@ describe('Archiv', () => {
     ]);
   });
 });
+
+describe('Suche: Bindestriche und kurze Begriffe', () => {
+  const eps = [
+    ep(15, 'Kung-Fu-Roboter aus China', 'In China trainieren Roboter Kampfsport.'),
+    ep(9, 'Die digitale Enteignung', 'Der RAM wird teuer, jeder PC kostet mehr.'),
+    ep(23, 'Coden ist tot', 'Programmieren und Rahmenbedingungen ändern sich.'),
+  ];
+  it('„China-Roboter“ sucht beide Wörter einzeln', () => {
+    expect(searchArchive(eps, 'China-Roboter').map(h => h.episode.number)).toEqual([15]);
+  });
+  it('„RAM“ und „PC“ nur als ganzes Wort', () => {
+    expect(searchArchive(eps, 'RAM').map(h => h.episode.number)).toEqual([9]);
+    expect(searchArchive(eps, 'pc').map(h => h.episode.number)).toEqual([9]);
+  });
+});

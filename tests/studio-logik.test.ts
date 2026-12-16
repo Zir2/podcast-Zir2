@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { summarizeApprovals, viewOf, StudioMember, StudioApproval, StudioTopic } from '../src/studio/types';
-import { approvalForStatus, allApproved, allRejected, nextStatusAfterApprovals, nextEpisodeNumber } from '../src/studio/types';
+import { approvalForStatus, allApproved, allRejected, nextStatusAfterApprovals, nextEpisodeNumber, numberAfterApproval } from '../src/studio/types';
 import { topicsToCsv } from '../src/studio/studioService';
 
 const members: StudioMember[] = [
@@ -27,7 +27,7 @@ describe('Freigabe', () => {
 describe('Ansichten', () => {
   it('ordnet jedes Thema genau einer Ansicht zu', () => {
     expect(viewOf({ status: 'vorschlag', episode_number: null })).toBe('ideen');
-    expect(viewOf({ status: 'vorschlag', episode_number: 33 })).toBe('planung');
+    expect(viewOf({ status: 'vorschlag', episode_number: 33 })).toBe('ideen');
     expect(viewOf({ status: 'angenommen', episode_number: null })).toBe('planung');
     expect(viewOf({ status: 'in_arbeit', episode_number: null })).toBe('planung');
     expect(viewOf({ status: 'veroeffentlicht', episode_number: 32 })).toBe('archiv');
@@ -88,5 +88,18 @@ describe('Neues Thema in der Planung', () => {
   it('bekommt die nächste freie Folgennummer', () => {
     expect(nextEpisodeNumber([{ episode_number: 38 }, { episode_number: null }, { episode_number: 32 }])).toBe(39);
     expect(nextEpisodeNumber([])).toBe(1);
+  });
+});
+
+describe('Folgennummer erst nach Freigabe', () => {
+  const members = [{ id: 'p', email: 'p@x', name: 'P' }, { id: 't', email: 't@x', name: 'T' }];
+  const g = (member_id: string) => ({ topic_id: 'x', member_id, color: 'gruen' as const, comment: null, updated_at: '' });
+  const all = [{ episode_number: 34 }, { episode_number: null }];
+  it('nur wenn alle auf Grün stehen und noch keine Nummer da ist', () => {
+    const t = { id: 'x', status: 'vorschlag' as const, episode_number: null };
+    expect(numberAfterApproval(t, all, members, [g('p')])).toBeNull();
+    expect(numberAfterApproval(t, all, members, [g('p'), g('t')])).toBe(35);
+    expect(numberAfterApproval({ ...t, episode_number: 12 }, all, members, [g('p'), g('t')])).toBeNull();
+    expect(numberAfterApproval({ ...t, status: 'abgelehnt' }, all, members, [g('p'), g('t')])).toBeNull();
   });
 });

@@ -188,7 +188,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
           )}
         </div>
         <p className="text-sm text-slate-400">
-          Egal ob normaler Fließtext, Text mit <code>Patrick:</code> / <code>Tobias:</code>, Zeilen mit Zeitmarken (<code>[12:34]</code>) oder kompletter SRT-Inhalt: einfach hier reinkopieren und speichern.
+          Egal ob normaler Fließtext, Text mit <code>Patrick:</code> / <code>Tobias:</code>, Zeilen mit Zeitmarken (<code>[12:34]</code>) oder kompletter SRT-Inhalt: einfach hier reinkopieren und übernehmen.
         </p>
         <textarea
           rows={7}
@@ -206,7 +206,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
             data-testid="save-pasted-transcript"
             className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}
           >
-            <ClipboardPaste className="h-4 w-4" /> Eingefügtes Transkript speichern
+            <ClipboardPaste className="h-4 w-4" /> Eingefügtes Transkript übernehmen
           </button>
           {pastedText && (
             <button onClick={() => setPastedText('')} disabled={busy} className={`${btn} text-slate-300 hover:text-white`}>
@@ -256,7 +256,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
               {preview.slice(0, 6).map((s, i) => <li key={i}>[{fmtTime(s.start_ms)}] {s.speaker ?? '–'}: {s.text}</li>)}
             </ul>
             <div className="flex gap-2">
-              <button onClick={save} disabled={busy} className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Speichern</button>
+              <button onClick={save} disabled={busy} className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Übernehmen</button>
               <button onClick={() => setPreview(null)} className={`${btn} text-slate-300`}>Verwerfen</button>
             </div>
           </div>

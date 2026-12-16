@@ -7,7 +7,7 @@ import { normalizeUrl } from '../lib/linkParser';
 
 // --- Typen ------------------------------------------------------------------
 
-export type RunKind = 'paket' | 'themen' | 'shownotes' | 'clips' | 'social' | 'stimmprofil';
+export type RunKind = 'paket' | 'themen' | 'shownotes' | 'clips' | 'social' | 'stimmprofil' | 'nachbereitung';
 export type RunMode = 'server' | 'lokal';
 export type RunStatus = 'offen' | 'laeuft' | 'fertig' | 'fehler';
 export type FactStatus = 'ungeprueft' | 'geprueft' | 'falsch';

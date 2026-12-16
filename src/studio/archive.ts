@@ -222,11 +222,32 @@ export interface SearchHit {
   matchedLinks: ArchiveLink[];
 }
 
-/** Zerlegt eine Suchanfrage in Wortfolgen ("...") und Einzelwörter. */
+/**
+ * Zerlegt eine Suchanfrage in Wortfolgen ("...") und Einzelwörter.
+ * Bindestriche und Schrägstriche trennen: „China-Roboter“ sucht „china“ und „roboter“.
+ */
 export function parseSearchTerms(query: string): string[] {
   const phrases = [...query.matchAll(/"([^"]+)"/g)].map(m => m[1].trim().toLowerCase()).filter(Boolean);
-  const words = query.replace(/"[^"]*"/g, ' ').toLowerCase().split(/\s+/).filter(w => w.length >= 2);
-  return [...phrases, ...words];
+  const words = query.replace(/"[^"]*"/g, ' ').toLowerCase().split(/[\s\-–—/]+/).filter(w => w.length >= 2);
+  return [...new Set([...phrases, ...words])];
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Kurze Begriffe (bis 3 Zeichen, z. B. „RAM“, „PC“, „KI“) zählen nur als ganzes Wort,
+ * sonst fände „ram“ auch „Programm“. Längere Begriffe dürfen Wortteil sein („roboter“ → „Roboterhund“).
+ */
+function termPattern(term: string): RegExp {
+  const body = escapeRe(term);
+  return term.length <= 3 && /^[\p{L}\p{N}]+$/u.test(term)
+    ? new RegExp(`(?<![\\p{L}\\p{N}])${body}(?![\\p{L}\\p{N}])`, 'giu')
+    : new RegExp(body, 'giu');
+}
+
+/** Stimmen alle Suchbegriffe im Text? */
+export function matchesAllTerms(text: string, terms: string[]): boolean {
+  return terms.length > 0 && terms.every(t => termPattern(t).test(text));
 }
 
 /** Alle Suchwörter müssen vorkommen; "in Anführungszeichen" sucht die genaue Wortfolge. Durchsucht auch angehängte Links. */
@@ -241,24 +262,20 @@ export function searchArchive(episodes: ArchiveEpisode[], query: string, maxSnip
       .map(l => [l.title, l.description, l.url].filter(Boolean).join(' — '))
       .join('\n');
     const full = [ep.title, ep.description, linksText, ep.transcript].filter(Boolean).join('\n');
-    const lower = full.toLowerCase();
-    if (!terms.every(t => lower.includes(t))) continue;
+    if (!matchesAllTerms(full, terms)) continue;
 
     let count = 0;
     const snippets: string[] = [];
-    const first = terms[0];
-    for (let i = lower.indexOf(first); i >= 0; i = lower.indexOf(first, i + first.length)) {
+    for (const m of full.matchAll(termPattern(terms[0]))) {
       count++;
       if (snippets.length < maxSnippets) {
+        const i = m.index ?? 0;
         const s = Math.max(0, i - 90);
-        const e = Math.min(full.length, i + first.length + 90);
+        const e = Math.min(full.length, i + m[0].length + 90);
         snippets.push(`${s > 0 ? '…' : ''}${full.slice(s, e).replace(/\s+/g, ' ').trim()}${e < full.length ? '…' : ''}`);
       }
     }
-    const matchedLinks = links.filter(l => {
-      const hay = `${l.title} ${l.description} ${l.url}`.toLowerCase();
-      return terms.some(t => hay.includes(t));
-    });
+    const matchedLinks = links.filter(l => terms.some(t => termPattern(t).test(`${l.title} ${l.description} ${l.url}`)));
     hits.push({ episode: ep, count, snippets, matchedLinks });
   }
   return hits.sort((a, b) => b.count - a.count || b.episode.number - a.episode.number);

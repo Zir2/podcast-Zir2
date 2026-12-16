@@ -1,10 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Save, Loader2, Download } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { getAllEpisodes, saveTranscription, getEpisodeByNumber } from '../lib/episodesService';
 import { PodcastEpisode } from '../types';
-import AdminBackLink from '../components/AdminBackLink';
 
 export default function AdminTranscriptionsPage() {
   const [episodes, setEpisodes] = useState<PodcastEpisode[]>([]);
@@ -100,7 +98,6 @@ export default function AdminTranscriptionsPage() {
     return (
       <div className="min-h-screen bg-page-bg text-white">
         <GalaxyBackground />
-        <AdminNav />
         <div className="relative flex items-center justify-center min-h-[50vh]">
           <Loader2 className="h-12 w-12 text-cyan-400 animate-spin" />
         </div>
@@ -111,11 +108,9 @@ export default function AdminTranscriptionsPage() {
   return (
     <div className="min-h-screen bg-page-bg text-white">
       <GalaxyBackground />
-      <AdminNav />
 
-      <div className="relative mx-auto max-w-5xl px-6 md:px-8 py-12">
+      <div className="relative w-full px-6 md:px-8 py-12">
         <div className="mb-8">
-          <AdminBackLink />
           <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Transkripte verwalten
           </h1>

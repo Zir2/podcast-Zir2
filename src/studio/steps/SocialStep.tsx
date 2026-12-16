@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, Save, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, Send, Trash2 } from 'lucide-react';
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { loadClips, PackageExtra, StudioClip } from '../post';
 import RunControls from '../RunControls';
+import { AutoSave } from '../AutoSave';
 import PostResult from './PostResult';
 import {
   addDaysIso,
@@ -96,7 +97,6 @@ export default function SocialStep({
     hashtags: string;
   }>>({});
   const [viewsInput, setViewsInput] = useState(topic.views_first_7_days !== null ? String(topic.views_first_7_days) : '');
-  const [markPublished, setMarkPublished] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,18 +191,23 @@ export default function SocialStep({
     setNotice(`${updated.length} Termine ab Veröffentlichung gestaffelt.`);
   });
 
-  const handleSaveViews = () => act(async () => {
-    const trimmed = viewsInput.trim();
-    const num = trimmed === '' ? null : Math.max(0, parseInt(trimmed, 10) || 0);
+  const parseViews = (raw: string) => {
+    const t = raw.trim();
+    if (t === '') return null;
+    const n = Number(t);
+    if (!Number.isInteger(n) || n < 0) throw new Error('Abrufe bitte als ganze Zahl ab 0 eintragen.');
+    return n;
+  };
+  const saveViews = async (raw: string) => {
     const draft = toTopicDraft(topic);
-    draft.views_first_7_days = num;
-    if (markPublished && topic.status !== 'veroeffentlicht') {
-      draft.status = 'veroeffentlicht';
-    }
-    const saved = await updateTopic(topic.id, draft);
-    onTopicUpdated(saved);
-    setMarkPublished(false);
-    setNotice('7-Tage-Abrufe gespeichert.');
+    draft.views_first_7_days = parseViews(raw);
+    onTopicUpdated(await updateTopic(topic.id, draft));
+  };
+  const markTopicPublished = () => act(async () => {
+    const draft = toTopicDraft(topic);
+    draft.status = 'veroeffentlicht';
+    onTopicUpdated(await updateTopic(topic.id, draft));
+    setNotice('Folge steht jetzt auf „Veröffentlicht“.');
   });
 
   const promptsReady = approvedClips.filter(c => !!c.video_prompt?.trim()).length;
@@ -299,9 +304,7 @@ export default function SocialStep({
           <ul className="space-y-3" data-testid="video-prompt-list">
             {approvedClips.map((c, idx) => {
               const current = promptEdits[c.id] ?? '';
-              const dirty = current.trim() !== (c.video_prompt ?? '').trim();
               const currentVideoUrl = videoUrlEdits[c.id] ?? '';
-              const videoUrlDirty = currentVideoUrl.trim() !== (c.video_url ?? '').trim();
               const validVideoUrl = /^https?:\/\//i.test(currentVideoUrl.trim()) ? currentVideoUrl.trim() : null;
               return (
                 <li key={c.id} className="rounded-xl border border-white/10 bg-slate-950/40 p-3 space-y-2">
@@ -336,20 +339,11 @@ export default function SocialStep({
                       onChange={e => setPromptEdits(m => ({ ...m, [c.id]: e.target.value }))}
                     />
                   </div>
-                  {dirty && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act(async () => {
-                        const saved = await saveClipVideoPrompt(c.id, current);
-                        setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
-                        setPromptEdits(m => ({ ...m, [c.id]: saved.video_prompt ?? '' }));
-                        setNotice('Video-Prompt gespeichert.');
-                      })}
-                      className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-                      <Save className="h-4 w-4" /> Video-Prompt speichern
-                    </button>
-                  )}
+                  <AutoSave value={current.trim()} saved={(c.video_prompt ?? '').trim()}
+                    save={async v => {
+                      const saved = await saveClipVideoPrompt(c.id, v);
+                      setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
+                    }} />
                   <div className="pt-1 border-t border-white/5 space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <label className={label} htmlFor={`vu-${c.id}`}>
@@ -385,20 +379,11 @@ export default function SocialStep({
                         value={currentVideoUrl}
                         onChange={e => setVideoUrlEdits(m => ({ ...m, [c.id]: e.target.value }))}
                       />
-                      {videoUrlDirty && (
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => act(async () => {
-                            const saved = await saveClipVideoUrl(c.id, currentVideoUrl);
-                            setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
-                            setVideoUrlEdits(m => ({ ...m, [c.id]: saved.video_url ?? '' }));
-                            setNotice('Cloud-Video-Link am Clip gespeichert.');
-                          })}
-                          className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
-                          <Save className="h-4 w-4" /> Video-Link speichern
-                        </button>
-                      )}
+                      <AutoSave value={currentVideoUrl.trim()} saved={(c.video_url ?? '').trim()} className="self-center"
+                        save={async v => {
+                          const saved = await saveClipVideoUrl(c.id, v);
+                          setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
+                        }} />
                     </div>
                   </div>
                 </li>
@@ -483,13 +468,6 @@ export default function SocialStep({
                 body: p.body,
                 hashtags: p.hashtags ?? '',
               };
-              const dirty =
-                edit.platform !== p.platform ||
-                edit.scheduled_date !== (p.scheduled_date ?? '') ||
-                edit.clip_id !== (p.clip_id ?? '') ||
-                edit.hook.trim() !== (p.hook ?? '').trim() ||
-                edit.body.trim() !== p.body.trim() ||
-                edit.hashtags.trim() !== (p.hashtags ?? '').trim();
               const overdue = isPostOverdue(p);
               const isShorts = edit.platform === 'youtube_shorts';
               const linkedClip = edit.clip_id ? clipById.get(edit.clip_id) ?? null : null;
@@ -655,26 +633,23 @@ export default function SocialStep({
                     />
                   </div>
 
-                  {dirty && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => act(async () => {
-                        const saved = await updateSocialPost(p.id, {
-                          platform: edit.platform,
-                          scheduled_date: edit.scheduled_date || null,
-                          clip_id: edit.clip_id || null,
-                          hook: edit.hook,
-                          body: edit.body,
-                          hashtags: edit.hashtags,
-                        });
-                        setPosts(list => list.map(x => (x.id === saved.id ? saved : x)));
-                        setNotice('Beitrag gespeichert.');
-                      })}
-                      className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-                      <Save className="h-4 w-4" /> Beitrag speichern
-                    </button>
-                  )}
+                  <AutoSave
+                    value={{ ...edit, hook: edit.hook.trim(), body: edit.body.trim(), hashtags: edit.hashtags.trim() }}
+                    saved={{
+                      platform: p.platform, scheduled_date: p.scheduled_date ?? '', clip_id: p.clip_id ?? '',
+                      hook: (p.hook ?? '').trim(), body: p.body.trim(), hashtags: (p.hashtags ?? '').trim(),
+                    }}
+                    save={async v => {
+                      const saved = await updateSocialPost(p.id, {
+                        platform: v.platform,
+                        scheduled_date: v.scheduled_date || null,
+                        clip_id: v.clip_id || null,
+                        hook: v.hook,
+                        body: v.body,
+                        hashtags: v.hashtags,
+                      });
+                      setPosts(list => list.map(x => (x.id === saved.id ? saved : x)));
+                    }} />
                 </li>
               );
             })}
@@ -712,25 +687,15 @@ export default function SocialStep({
             />
           </div>
 
-          {topic.status !== 'veroeffentlicht' && (
-            <label className="inline-flex items-center gap-2 text-sm text-slate-300 pb-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={markPublished}
-                onChange={e => setMarkPublished(e.target.checked)}
-                className="rounded border-white/20 bg-slate-800 text-cyan-500 focus:ring-cyan-400"
-              />
-              Folge zugleich auf „Veröffentlicht“ setzen
-            </label>
-          )}
+          <AutoSave value={viewsInput.trim()} saved={topic.views_first_7_days !== null ? String(topic.views_first_7_days) : ''}
+            save={saveViews} className="pb-2" />
 
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleSaveViews}
-            className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
-            <Save className="h-4 w-4" /> Abrufe speichern
-          </button>
+          {topic.status !== 'veroeffentlicht' && (
+            <button type="button" disabled={busy} onClick={markTopicPublished}
+              className={`${btn} border border-emerald-400/40 text-emerald-200 hover:bg-emerald-400/10`}>
+              <Check className="h-4 w-4" /> Folge auf „Veröffentlicht“ setzen
+            </button>
+          )}
         </div>
 
         {eval7d.median !== null && (

@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, Copy, Save, Trash2 } from 'lucide-react';
+import { Check, Copy, Trash2 } from 'lucide-react';
 import type { StudioTopic } from '../types';
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { fmtTime, loadSegments, StoredSegment } from '../transcript';
 import {
-  applyClipsRun, applyShownotesRun, ClipStatus, createClipsRun, createShownotesRun, deleteClip, loadClips,
+  applyNachbereitungRun, ClipStatus, createNachbereitungRun, deleteClip, loadClips,
   PackageExtra, savePackageFields, setClipStatus, StudioClip, toHashtags,
 } from '../post';
 import RunControls from '../RunControls';
-import { btn, card, errorText, input, label } from './ui';
+import { SaveStatus } from '../AutoSave';
+import { useAutoSave } from '../useAutoSave';
+import { card, errorText, input, label } from './ui';
 import Notice from './Notice';
 
 type Pkg = (StudioPackage & Partial<PackageExtra>) | null;
@@ -57,15 +59,14 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
     setBusy(true); setError(null); setNotice(null);
     try { await fn(); onChanged(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
-  const openLocal = (kind: string) => runs.find(r => r.kind === kind && r.mode === 'lokal' && r.status === 'offen') ?? null;
-  const dirty = fields.description !== (pkg?.description ?? '') || fields.chapters !== (pkg?.chapters ?? '') ||
-    fields.tags !== (pkg?.tags ?? '') || fields.cut_plan !== (pkg?.cut_plan ?? '');
+  // offener Kopieren-und-Einfügen-Auftrag (auch ältere getrennte Shownotes-Aufträge)
+  const openLocal = runs.find(r => (r.kind === 'nachbereitung' || r.kind === 'shownotes') && r.mode === 'lokal' && r.status === 'offen') ?? null;
   const noText = segments.length === 0;
   const words = fields.description.trim() ? fields.description.trim().split(/\s+/).length : 0;
-  const saveBtn = (
-    <button disabled={busy || !dirty} onClick={() => act(async () => { applyPkg(await savePackageFields(topic.id, fields)); setNotice('Gespeichert.'); })}
-      className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}><Save className="h-4 w-4" /> Speichern</button>
-  );
+  const savedFields = { description: pkg?.description ?? '', chapters: pkg?.chapters ?? '', tags: pkg?.tags ?? '', cut_plan: pkg?.cut_plan ?? '' };
+  // Handänderungen landen automatisch in der Datenbank; die Felder selbst bleiben unangetastet (kein Tipp geht verloren)
+  const auto = useAutoSave(fields, savedFields, async v => { setPkg(await savePackageFields(topic.id, v) as Pkg); onChanged(); });
+  const autoSave = <SaveStatus state={auto.state} error={auto.error} />;
 
   return (
     <div className="space-y-6">
@@ -77,12 +78,28 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
       <Notice error={error} notice={notice} />
       {noText && <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">Erst im Schritt „Aufnahme“ den Text hochladen. Shownotes und Clips entstehen daraus.</p>}
 
+      <section className={card} data-testid="nachbereitung">
+        <h2 className="text-lg font-semibold">Alles mit einem KI-Auftrag erstellen</h2>
+        <p className="text-sm text-slate-400">
+          Ein Auftrag, das Transkript geht nur einmal raus: Titel, Beschreibung, Kapitel, Suchbegriffe (daraus die Hashtags),
+          Clips mit wörtlichem Zitat, Video-Prompts für die Clips und Schnittplan.
+          {consentReason && ' Wegen der fehlenden Einwilligung entstehen nur die Shownotes.'}
+        </p>
+        <RunControls label={consentReason ? 'Shownotes mit KI erstellen' : 'Shownotes, Clips & Video-Prompts erstellen'}
+          settings={settings} spent={spent} disabled={noText} onError={setError}
+          onSpentChanged={onSpentChanged} openLocalRun={openLocal}
+          create={mode => createNachbereitungRun(topic, segments, mode, !consentReason)}
+          apply={async done => {
+            const r = await applyNachbereitungRun(topic.id, done, segments);
+            await reload(); onChanged();
+            setNotice(done.kind === 'nachbereitung'
+              ? `Shownotes und ${r.clips} Clips mit Video-Prompts übernommen${r.unverified ? `. Bei ${r.unverified} Clip(s) steht das Zitat nicht wörtlich im Text, bitte prüfen` : ''}. Bitte gegenlesen.`
+              : 'Shownotes übernommen. Bitte gegenlesen.');
+          }} />
+      </section>
+
       <section className={card}>
         <h2 className="text-lg font-semibold">Shownotes und Kapitel</h2>
-        <RunControls label="Shownotes mit KI erstellen" settings={settings} spent={spent} disabled={noText} onError={setError}
-          onSpentChanged={onSpentChanged} openLocalRun={openLocal('shownotes')}
-          create={mode => createShownotesRun(topic, segments, mode)}
-          apply={async done => { applyPkg(await applyShownotesRun(topic.id, done)); setRuns(await loadRuns(topic.id)); onChanged(); setNotice('Shownotes übernommen. Bitte gegenlesen.'); }} />
         {!!pkg?.title_options?.length && (
           <div>
             <p className={label}>Titelvorschläge (anklicken zum Kopieren)</p>
@@ -125,7 +142,7 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
           </div>
           <p className={`${input} min-h-[2.5rem] select-all text-slate-200`} data-testid="hashtags">{hashtags || '–'}</p>
         </div>
-        {saveBtn}
+        {autoSave}
       </section>
 
       <section className={card}>
@@ -133,14 +150,6 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
           <h2 className="text-lg font-semibold">Clips für Social Media</h2>
           <p className="text-sm text-slate-400">{clips.filter(c => c.status === 'freigegeben').length} von {clips.length} freigegeben</p>
         </div>
-        <RunControls label="Clips mit KI vorschlagen" settings={settings} spent={spent} disabled={noText || !!consentReason} onError={setError}
-          onSpentChanged={onSpentChanged} openLocalRun={openLocal('clips')}
-          create={mode => createClipsRun(topic, segments, mode)}
-          apply={async done => {
-            const p = await applyClipsRun(topic.id, done, segments);
-            await reload(); onChanged();
-            setNotice(`${p.clips.length} Clip-Vorschläge übernommen${p.clips.some(c => !c.quote_verified) ? '. Bei einigen steht das Zitat nicht wörtlich im Text, bitte prüfen' : ''}.`);
-          }} />
         <ul className="space-y-2" data-testid="clip-list">
           {clips.map(c => (
             <li key={c.id} className={`rounded-xl border p-3 ${CLIP_STYLE[c.status]}`}>
@@ -188,7 +197,7 @@ export default function PublishStep({ topic, settings, spent, onSpentChanged, on
         <details>
           <summary className="cursor-pointer text-sm text-slate-300">Schnittplan fürs lange Video</summary>
           <textarea id="p-cut" rows={8} aria-label="Schnittplan" className={`${input} font-mono mt-2`} value={fields.cut_plan} onChange={e => setFields(f => ({ ...f, cut_plan: e.target.value }))} />
-          <div className="mt-2">{saveBtn}</div>
+          <div className="mt-2">{autoSave}</div>
         </details>
       </section>
     </div>

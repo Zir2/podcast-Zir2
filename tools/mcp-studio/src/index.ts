@@ -137,7 +137,7 @@ server.registerTool('studio_thema_anlegen', {
   const data = await call<Row>('/db', { op: 'insert', table: 'studio_topics', row: {
     title: titel.trim(), summary: zusammenfassung?.trim() || null, notes: notizen?.trim() || null, status: 'vorschlag', source: 'ki',
   } });
-  return text({ angelegt: { id: data.id, title: data.title, status: data.status }, hinweis: 'Folgennummer vergebt ihr im Studio bei der Planung.' });
+  return text({ angelegt: { id: data.id, title: data.title, status: data.status }, hinweis: 'Folgennummer vergebt ihr im Studio im Thema.' });
 }));
 
 server.registerTool('studio_thema_aendern', {
@@ -161,7 +161,7 @@ server.registerTool('studio_thema_aendern', {
 
 server.registerTool('studio_freigabe_setzen', {
   title: 'Eigene Freigabe setzen',
-  description: 'Setzt die eigene Ampel für ein Thema: gruen (passt), gelb (Rückfrage) oder rot (abgelehnt). Gelb und Rot brauchen einen Kommentar. Setzen beide Grün, gilt ein Vorschlag als angenommen; setzen beide Rot, ist das Thema abgelehnt.',
+  description: 'Setzt die eigene Ampel für ein Thema: gruen (passt), gelb (Rückfrage) oder rot (abgelehnt). Gelb und Rot brauchen einen Kommentar. Setzen beide Grün, gilt ein Vorschlag als angenommen und bekommt die nächste Folgennummer; setzen beide Rot, ist das Thema abgelehnt.',
   inputSchema: { id: uuid, farbe: z.enum(COLORS), kommentar: z.string().max(1000).optional() },
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
 }, run(async ({ id, farbe, kommentar }) => {
@@ -177,8 +177,18 @@ server.registerTool('studio_freigabe_setzen', {
     ? nextTopicStatus(topic.status as (typeof TOPIC_STATUS)[number], members.map(m => String(m.id)), approvals.map(x => ({ member_id: String(x.member_id), color: String(x.color) })))
     : null;
   if (nextStatus) await update('studio_topics', { id }, { status: nextStatus });
+  // Folgennummer erst, wenn alle auf Grün stehen
+  let nummer: number | null = null;
+  const status = nextStatus ?? topic?.status;
+  if (topic && topic.episode_number === null && status !== 'veroeffentlicht' && status !== 'abgelehnt'
+    && members.length > 0 && members.every(m => approvals.some(x => String(x.member_id) === String(m.id) && x.color === 'gruen'))) {
+    const all = await list('studio_topics');
+    nummer = Math.max(0, ...all.map(t => Number(t.episode_number ?? 0))) + 1;
+    await update('studio_topics', { id }, { episode_number: nummer });
+  }
   if (farbe !== 'gruen') await call('/notify', { event: 'freigabe', topic_id: id }).catch(() => undefined);
-  return text(nextStatus ? `Freigabe auf ${farbe} gesetzt (Status automatisch auf ${nextStatus} gestellt).` : `Freigabe auf ${farbe} gesetzt.`);
+  const extras = [nextStatus && `Status automatisch auf ${nextStatus} gestellt`, nummer && `Folgennummer #${nummer} vergeben`].filter(Boolean);
+  return text(`Freigabe auf ${farbe} gesetzt${extras.length ? ` (${extras.join(', ')})` : ''}.`);
 }));
 
 server.registerTool('studio_ki_auftrag_lesen', {

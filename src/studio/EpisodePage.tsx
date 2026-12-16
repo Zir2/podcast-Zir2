@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Circle, CircleDot, Loader2 } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import { loadStudio } from './studioService';
 import { STATUS_LABELS, StudioApproval, StudioMember, StudioTopic, summarizeApprovals } from './types';
 import { AiSettings, loadFacts, loadPackage, loadSettings, monthCostUsd } from './ai';
@@ -102,8 +101,7 @@ export default function EpisodePage() {
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
-      <AdminNav />
-      <main className="mx-auto max-w-6xl px-4 md:px-8 py-8 space-y-6">
+      <main className="w-full px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
           <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>

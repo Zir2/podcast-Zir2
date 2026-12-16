@@ -1,12 +1,12 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import Navigation from './components/Navigation';
 import HomePage from './pages/HomePage';
 import EpisodesPage from './pages/EpisodesPage';
 import EpisodeDetailPage from './pages/EpisodeDetailPage';
 import SyncEpisodesPage from './pages/SyncEpisodesPage';
 import LoginPage from './pages/LoginPage';
-import AdminDashboardPage from './pages/AdminDashboardPage';
+import AdminLayout from './components/AdminLayout';
 import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
 import AdminLinksPage from './pages/AdminLinksPage';
 import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
@@ -45,54 +45,7 @@ function App() {
         <Route path="/episoden" element={<EpisodesPage />} />
         <Route path="/episode/:episodeNumber" element={<EpisodeDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
-        <Route
-          path="/admin"
-          element={
-            <ProtectedRoute>
-              <AdminDashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/transcriptions"
-          element={
-            <ProtectedRoute>
-              <AdminTranscriptionsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/links"
-          element={
-            <ProtectedRoute>
-              <AdminLinksPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/sync-episodes"
-          element={
-            <ProtectedRoute>
-              <SyncEpisodesPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio"
-          element={
-            <ProtectedRoute>
-              <StudioPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio/gastauftritte"
-          element={
-            <ProtectedRoute>
-              <AppearancesPage />
-            </ProtectedRoute>
-          }
-        />
+        {/* Einwilligungsformular zum Drucken: ohne Menü */}
         <Route
           path="/admin/studio/einwilligung/:guestId"
           element={
@@ -101,73 +54,33 @@ function App() {
             </ProtectedRoute>
           }
         />
-        <Route
-          path="/admin/studio/bericht"
-          element={
-            <ProtectedRoute>
-              <ReportPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio/folge/:topicId"
-          element={
-            <ProtectedRoute>
-              <EpisodePage />
-            </ProtectedRoute>
-          }
-        />
         {/* alte Adressen aus Stufe 2 und 4 */}
         <Route path="/admin/studio/paket/:topicId" element={<LegacyStepRedirect step="vorbereitung" />} />
-        <Route
-          path="/admin/studio/einstellungen"
-          element={
-            <ProtectedRoute>
-              <SettingsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio/archiv"
-          element={
-            <ProtectedRoute>
-              <ArchivePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio/themenfinder"
-          element={
-            <ProtectedRoute>
-              <TopicFinderPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/admin/studio/kalender"
-          element={
-            <ProtectedRoute>
-              <SocialCalendarPage />
-            </ProtectedRoute>
-          }
-        />
         <Route path="/admin/studio/aufnahme/:topicId" element={<LegacyStepRedirect step="aufnahme" />} />
+        {/* Alle Admin-Seiten teilen sich ein Menü; Startseite ist der Redaktionsplan */}
         <Route
-          path="/admin/analytics"
+          path="/admin"
           element={
             <ProtectedRoute>
-              <AdminAnalyticsPage />
+              <AdminLayout />
             </ProtectedRoute>
           }
-        />
-        <Route
-          path="/admin/backup"
-          element={
-            <ProtectedRoute>
-              <AdminBackupPage />
-            </ProtectedRoute>
-          }
-        />
+        >
+          <Route index element={<Navigate to="/admin/studio" replace />} />
+          <Route path="studio" element={<StudioPage />} />
+          <Route path="studio/folge/:topicId" element={<EpisodePage />} />
+          <Route path="studio/themenfinder" element={<TopicFinderPage />} />
+          <Route path="studio/kalender" element={<SocialCalendarPage />} />
+          <Route path="studio/archiv" element={<ArchivePage />} />
+          <Route path="studio/bericht" element={<ReportPage />} />
+          <Route path="studio/gastauftritte" element={<AppearancesPage />} />
+          <Route path="studio/einstellungen" element={<SettingsPage />} />
+          <Route path="transcriptions" element={<AdminTranscriptionsPage />} />
+          <Route path="links" element={<AdminLinksPage />} />
+          <Route path="analytics" element={<AdminAnalyticsPage />} />
+          <Route path="sync-episodes" element={<SyncEpisodesPage />} />
+          <Route path="backup" element={<AdminBackupPage />} />
+        </Route>
       </Routes>
       </Suspense>
     </AuthProvider>

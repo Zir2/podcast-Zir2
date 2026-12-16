@@ -7,6 +7,7 @@ import {
   StudioMember,
   StudioTopic,
   TopicDraft,
+  numberAfterApproval,
 } from './types';
 
 /** Lädt alle Zeilen einer Tabelle (die API liefert bis zu 20.000 auf einmal). */
@@ -49,6 +50,21 @@ export async function createTopic(draft: TopicDraft, source: 'team' | 'ki' = 'te
 
 export async function updateTopic(id: string, draft: TopicDraft): Promise<StudioTopic> {
   return repo.update<StudioTopic>('studio_topics', { id }, { ...clean(draft) });
+}
+
+/**
+ * Vergibt die nächste freie Folgennummer, sobald alle auf „Passt“ stehen.
+ * Liest dafür alle Themen frisch, damit zwei Freigaben nicht dieselbe Nummer bekommen.
+ */
+export async function assignNumberIfApproved(
+  topic: StudioTopic,
+  members: StudioMember[],
+  approvals: StudioApproval[],
+): Promise<StudioTopic | null> {
+  const all = await repo.list<Pick<StudioTopic, 'episode_number'>>('studio_topics');
+  const nr = numberAfterApproval(topic, all, members, approvals);
+  if (nr === null) return null;
+  return repo.update<StudioTopic>('studio_topics', { id: topic.id }, { episode_number: nr });
 }
 
 export async function deleteTopic(id: string): Promise<void> {

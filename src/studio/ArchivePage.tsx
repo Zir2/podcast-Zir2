@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Lightbulb, Link as LinkIcon, Loader2, Search } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   ArchiveEpisode,
   ArchiveLink,
   collectArchiveLinks,
   loadArchive,
+  matchesAllTerms,
   parseSearchTerms,
   searchArchive,
 } from './archive';
@@ -52,8 +52,7 @@ export default function ArchivePage() {
     const hitNumbers = new Set(hits.map(h => h.episode.number));
     return allLinks.filter(l => {
       if (l.episodeNumber !== null && hitNumbers.has(l.episodeNumber)) return false;
-      const hay = `${l.contextTitle} ${l.title} ${l.description} ${l.url}`.toLowerCase();
-      return terms.every(t => hay.includes(t));
+      return matchesAllTerms(`${l.contextTitle} ${l.title} ${l.description} ${l.url}`, terms);
     });
   }, [allLinks, hits, q]);
 
@@ -88,8 +87,7 @@ export default function ArchivePage() {
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
-      <AdminNav />
-      <main className="mx-auto max-w-5xl px-4 md:px-8 py-8 space-y-6">
+      <main className="w-full px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
           <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ExternalLink, Lightbulb, Loader2, Search } from 'lucide-react';
 import RunControls from './RunControls';
-import AdminNav from '../components/AdminNav';
 import { createTopic, loadStudio } from './studioService';
 import type { StudioTopic } from './types';
 import { AiSettings, loadSettings, monthCostUsd, StudioRun } from './ai';
@@ -115,8 +114,7 @@ export default function TopicFinderPage() {
 
   return (
     <div className="min-h-screen bg-page-bg text-white">
-      <AdminNav />
-      <main className="mx-auto max-w-6xl px-4 md:px-8 py-8 space-y-6">
+      <main className="w-full px-4 md:px-8 py-8 space-y-6">
         <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
           <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>
