@@ -40,10 +40,12 @@ import {
   postRef,
   STELLA_TARGET,
   stellaError,
+  stellaTodoUrl,
   topicRef,
   type StellaChannel,
   type StudioClip,
 } from '../../shared/studioStella.ts';
+import { signSsoTicket, ssoSecretOk } from '../../shared/stellaSso.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -836,11 +838,25 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
         const hit = matchStellaChannel(platform, channels);
         return { platform, connected: Boolean(hit), name: hit?.name ?? null };
       });
-      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: true, project, platforms };
+      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: true, project, open_url: stellaTodoUrl(cfg.url, project.id), sso: ssoSecretOk(env.STELLA_SSO_SECRET), platforms };
     } catch (e) {
       return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: false, error: await errorSentence(e, 'Stella nicht erreichbar.'), platforms: [] };
     }
   }
+
+  // Einmal-Anmeldung in Stella: Schein für die angemeldete Person (60 s, einmal
+  // nutzbar). Nur mit Sitzung - ein Studio-Schlüssel (Connector) darf das nicht.
+  api.post('/stella/sso', async (c) => {
+    if (c.req.header('authorization')) fail(403, 'Nur im Browser mit Anmeldung möglich.');
+    const cfg = stellaConfig();
+    const secret = env.STELLA_SSO_SECRET;
+    if (!cfg || !ssoSecretOk(secret)) {
+      fail(400, 'Die Anmeldung in Stella ist noch nicht eingerichtet: STELLA_URL und STELLA_SSO_SECRET (mindestens 32 Zeichen, auf beiden Seiten gleich) setzen.');
+    }
+    const body = await readBody(c);
+    const ticket = signSsoTicket(secret, c.get('admin').email, typeof body.next === 'string' ? body.next : '/');
+    return c.json({ url: `${cfg.url}/api/auth/sso?t=${encodeURIComponent(ticket)}` });
+  });
 
   // Liste der eingerichteten Ziele; leer = Studio läuft ohne Übergabe.
   api.get('/handoff/config', async (c) => {
@@ -961,6 +977,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     return {
       ok: true,
       target: STELLA_TARGET,
+      open_url: stellaTodoUrl(cfg.url, project.id, topic.id),
       created: results.filter((r) => r.result === 'angelegt').length,
       stopped: stop,
       results,

@@ -278,6 +278,10 @@ export interface HandoffConfig {
   error?: string;
   /** nur Stella: das Projekt, in das übergeben wird */
   project?: { id: string; name: string };
+  /** nur Stella: Arbeitsliste „Zu posten“ */
+  open_url?: string;
+  /** nur Stella: Einmal-Anmeldung eingerichtet (Menü öffnet dann /admin/stella) */
+  sso?: boolean;
   platforms: { platform: SocialPlatform; connected: boolean; name: string | null }[];
 }
 
@@ -305,7 +309,7 @@ export async function sendHandoff(
   target: string,
   postIds?: string[],
   resend = false,
-): Promise<{ created: number; stopped: string | null; results: HandoffResult[] }> {
+): Promise<{ created: number; stopped: string | null; results: HandoffResult[]; open_url?: string }> {
   const body: Record<string, unknown> = { topic_id: topicId, target };
   if (postIds && postIds.length > 0) body.post_ids = postIds;
   if (resend) body.resend = true;

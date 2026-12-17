@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
-import { LayoutGrid, Megaphone, CalendarDays, Image, MoreHorizontal, Monitor, Sun, Moon, LogOut, X, Sparkles } from 'lucide-react';
+import { LayoutGrid, Megaphone, CalendarDays, Image, ListChecks, MoreHorizontal, Monitor, Sun, Moon, LogOut, X, Sparkles } from 'lucide-react';
 import { api } from '../api.ts';
 import { useTheme } from '../theme.ts';
 import { useSession } from '../session.ts';
@@ -11,6 +11,7 @@ import type { Project } from '../../shared/types.ts';
 const brandText = 'dark:bg-gradient-to-r dark:from-white dark:via-cyan-200 dark:to-cyan-400 dark:bg-clip-text dark:text-transparent';
 
 const ICONS: Record<string, typeof LayoutGrid> = {
+  todo: ListChecks,
   board: LayoutGrid,
   campaigns: Megaphone,
   calendar: CalendarDays,

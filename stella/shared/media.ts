@@ -139,6 +139,11 @@ export function fmtLength(seconds: number | null): string {
 }
 
 // Text zum Kopieren beim Posten von Hand: Aufhaenger, Text, Hashtags.
+/** Offener Beitrag für „Zu posten“: noch nicht veröffentlicht, nichts im Posting-Log. */
+export interface TodoPost extends Post {
+  assets: { id: string; title: string; url: string; creative: string | null }[];
+}
+
 export function postText(post: Pick<Post, 'title' | 'body' | 'hashtags'>): string {
   return [post.title.trim(), post.body.trim(), post.hashtags.trim()].filter(Boolean).join('\n\n');
 }

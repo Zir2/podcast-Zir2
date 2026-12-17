@@ -3,7 +3,7 @@ import { GLOBAL_NAV, PRIMARY_KEYS, isActive, projectNav } from '../stella/src/na
 
 describe('Stella-Navigation (eine Quelle für Seitenleiste und Tabs)', () => {
   it('vier feste Haupt-Tabs in fester Reihenfolge', () => {
-    expect([...PRIMARY_KEYS]).toEqual(['board', 'campaigns', 'calendar', 'assets']);
+    expect([...PRIMARY_KEYS]).toEqual(['todo', 'board', 'calendar', 'assets']);
     const keys = projectNav('p1', 'brand').map((i) => i.key);
     for (const k of PRIMARY_KEYS) expect(keys).toContain(k);
   });

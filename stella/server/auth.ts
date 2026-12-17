@@ -9,6 +9,8 @@ import { fail } from '../../server/http.ts';
 
 export const SESSION_COOKIE = 'stella_session';
 export const SESSION_MAX_AGE_SECONDS = 14 * 24 * 60 * 60;
+// Sitzung aus der Einmal-Anmeldung: kurz, damit sie nicht lange über ein Abmelden im Admin hinaus lebt.
+export const SSO_SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 
 export interface StellaUser {
   id: string;
@@ -28,12 +30,12 @@ export function sha256(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
-export async function createSession(sql: Sql, userId: string): Promise<string> {
+export async function createSession(sql: Sql, userId: string, maxAgeSeconds = SESSION_MAX_AGE_SECONDS): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await sql`delete from sessions where expires_at < now()`;
   await sql`
     insert into sessions (token_hash, user_id, expires_at)
-    values (${sha256(token)}, ${userId}, now() + ${SESSION_MAX_AGE_SECONDS} * interval '1 second')
+    values (${sha256(token)}, ${userId}, now() + ${maxAgeSeconds} * interval '1 second')
   `;
   return token;
 }

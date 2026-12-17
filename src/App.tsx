@@ -20,6 +20,7 @@ import { useAnalytics } from './hooks/useAnalytics';
 // Studio erst laden, wenn es geoeffnet wird - die oeffentliche Seite bleibt klein.
 const StudioPage = lazy(() => import('./studio/StudioPage'));
 const SettingsPage = lazy(() => import('./studio/SettingsPage'));
+const StellaLoginPage = lazy(() => import('./studio/StellaLoginPage'));
 const ArchivePage = lazy(() => import('./studio/ArchivePage'));
 const TopicFinderPage = lazy(() => import('./studio/TopicFinderPage'));
 const SocialCalendarPage = lazy(() => import('./studio/SocialCalendarPage'));
@@ -75,6 +76,7 @@ function App() {
           <Route path="studio/bericht" element={<ReportPage />} />
           <Route path="studio/gastauftritte" element={<AppearancesPage />} />
           <Route path="studio/einstellungen" element={<SettingsPage />} />
+          <Route path="stella" element={<StellaLoginPage />} />
           <Route path="transcriptions" element={<AdminTranscriptionsPage />} />
           <Route path="links" element={<AdminLinksPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />

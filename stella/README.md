@@ -17,6 +17,12 @@ npm run dev:stella   # API auf 3002, Oberfläche auf http://localhost:5174
 Lokaler Login: `admin@zir.test` / `zukunft` (nur mit `STELLA_DEV_OWNER=1` und lokaler Datenbank,
 setzt `scripts/dev-stella.mjs`). Die Datenbank `stella` wird beim ersten Start angelegt.
 
+**Einmal-Anmeldung (Standard im Betrieb):** Mit `STELLA_SSO_SECRET` (bei Stella und der Webseite gleich)
+und `STELLA_STUDIO_URL` hat Stella keinen eigenen Login. Wer nicht angemeldet ist, landet unter
+`<Webseite>/admin/stella`; die Webseite stellt für die angemeldete Person einen Schein aus (HMAC,
+60 Sekunden, einmal nutzbar, `shared/stellaSso.ts`), Stella legt damit eine Sitzung für 12 Stunden an
+(als Besitzer, die E-Mail steht im Audit). Der Passwort-Login ist dann abgeschaltet.
+
 ## Befehle
 
 | Befehl | Wirkung |
@@ -60,5 +66,10 @@ Schlüssel/Adressen, Datenbank nur über neue Migrationen, Server-Code nur mit T
   `STELLA_API_KEY` je Folge eine Kampagne (`external_ref` `zir-topic:<id>`), je Beitrag einen Beitrag
   (`zir-post:<id>`) und je Clip mit Video-Link ein Medium (Variante, wenn die Clip-Zeiten bekannt sind).
   Erneutes Senden aktualisiert statt zu verdoppeln.
+- Einmal-Anmeldung über den Admin der Webseite (siehe oben).
+- Klick-Straffung: Seite **„Zu posten“** (`/p/:id/zu-posten`, vorn in der Tab-Leiste) mit allen offenen
+  Beiträgen, Überfälliges zuerst; je Beitrag Text kopieren, Video öffnen, Plattform öffnen und „Gepostet“
+  (trägt jetzt auf dem geplanten Kanal ein, mit Rückgängig). Filter `?kampagne=<id>` oder `?ref=<external_ref>`;
+  das Studio verlinkt mit „In Stella posten“ direkt auf seine Folge. API `GET /projects/:id/todo`.
 
 Weitere Etappen (KI/Insights/Admin, Connector): siehe Plan.

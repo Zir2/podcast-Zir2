@@ -58,13 +58,19 @@ export function buildStellaPost(args: {
   return {
     campaign_id: campaignId,
     ...(channel ? { channel_id: channel.id } : { target_channel: STELLA_PLATFORMS[post.platform] }),
-    title: (post.hook ?? '').trim().slice(0, 300),
+    // Ohne Aufhänger die erste Textzeile, damit der Beitrag in Listen erkennbar bleibt.
+    title: ((post.hook ?? '').trim() || post.body.trim().split('\n')[0]).slice(0, 300),
     body: post.body.trim(),
     hashtags: (post.hashtags ?? '').trim().slice(0, 2000),
     status: post.status === 'veroeffentlicht' ? 'published' : post.scheduled_date ? 'scheduled' : 'draft',
     scheduled_at: post.scheduled_date ? postizDateFor(post.scheduled_date) : null,
     external_ref: postRef(post.id),
   };
+}
+
+/** Arbeitsliste „Zu posten“ in Stella; mit Thema nur die Beiträge dieser Folge (über external_ref). */
+export function stellaTodoUrl(baseUrl: string, projectId: string, topicId?: string | null): string {
+  return `${baseUrl}/p/${projectId}/zu-posten${topicId ? `?ref=${encodeURIComponent(topicRef(topicId))}` : ''}`;
 }
 
 export interface StudioClip {

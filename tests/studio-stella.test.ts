@@ -14,6 +14,28 @@ import { createStellaApp } from '../stella/server/app.ts';
 import { issueToken } from '../stella/server/auth.ts';
 import { migrate as migrateStella } from '../stella/server/migrate.ts';
 import { buildStellaAsset, buildStellaPost, clipLengthSeconds, matchStellaChannel } from '../shared/studioStella.ts';
+import { safeNextPath, signSsoTicket, verifySsoTicket } from '../shared/stellaSso.ts';
+
+const SSO_SECRET = 'test-geheimnis-fuer-die-einmal-anmeldung-123456';
+
+describe('Einmal-Anmeldung: Schein', () => {
+  it('gültig, manipuliert, abgelaufen, falsches Geheimnis', () => {
+    const t = signSsoTicket(SSO_SECRET, 'a@test.invalid', '/p/1');
+    expect(verifySsoTicket(SSO_SECRET, t)).toMatchObject({ email: 'a@test.invalid', next: '/p/1' });
+    const [payload, sig] = t.split('.');
+    const forged = Buffer.from(JSON.stringify({ email: 'x@test.invalid', next: '/', exp: 9e9, jti: 'x' })).toString('base64url');
+    expect(verifySsoTicket(SSO_SECRET, `${forged}.${sig}`)).toBeNull();
+    expect(verifySsoTicket(SSO_SECRET, `${payload}.${sig}x`)).toBeNull();
+    expect(verifySsoTicket('ein-anderes-geheimnis-mit-genug-zeichen-0000', t)).toBeNull();
+    expect(verifySsoTicket(SSO_SECRET, t, Date.now() + 61_000)).toBeNull();
+    expect(verifySsoTicket(SSO_SECRET, 'kaputt')).toBeNull();
+  });
+
+  it('Weiterleitung nur innerhalb von Stella', () => {
+    expect(safeNextPath('/p/1/zu-posten?ref=x')).toBe('/p/1/zu-posten?ref=x');
+    for (const bad of ['//boese.test', 'https://boese.test', '/\\boese.test', 'p/1', 42]) expect(safeNextPath(bad)).toBe('/');
+  });
+});
 
 describe('Studio → Stella: Abbildung ohne Netz', () => {
   it('Clip-Länge aus den Zeiten, sonst keine Variante', () => {
@@ -133,7 +155,7 @@ describe.skipIf(!available)('Stella-Schlüssel und Übergabe aus dem Studio', ()
     await migrate(web, () => {});
     await web`insert into admin_users (email, password_hash) values (${PATRICK}, ${await hashPassword('ein-sehr-langes-passwort')})`;
     const base = { sql: web, staticDir: null, runRssSync: async () => {}, log: () => {} };
-    studio = createApp({ ...base, studio: { fetchFn, env: { STELLA_URL: `${STELLA}/`, STELLA_API_KEY: token } } });
+    studio = createApp({ ...base, studio: { fetchFn, env: { STELLA_URL: `${STELLA}/`, STELLA_API_KEY: token, STELLA_SSO_SECRET: SSO_SECRET } } });
     studioOff = createApp({ ...base, studio: { fetchFn, env: {} } });
     const wl = await studio.request('http://localhost/api/auth/login', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -277,6 +299,76 @@ describe.skipIf(!available)('Stella-Schlüssel und Übergabe aus dem Studio', ()
     expect((await st`select 1 from campaigns where project_id = ${pid}`).length).toBe(1);
     expect((await st`select 1 from assets where project_id = ${pid}`).length).toBe(2);
     expect((await st`select 1 from post_assets`).length).toBe(3);
+  });
+
+  it('„Zu posten“: offene Beiträge mit Video, Gepostetes fällt raus; Studio verlinkt dorthin', async () => {
+    const send = await call(studio, 'POST', '/api/admin/studio/handoff/send', { topic_id: topicId, target: 'stella', post_ids: [postIds.linkedin], resend: true });
+    const [camp] = await st<{ id: string }[]>`select id from campaigns where project_id = ${pid}`;
+    expect(send.json.open_url).toBe(`${STELLA}/p/${pid}/zu-posten?ref=${encodeURIComponent(`zir-topic:${topicId}`)}`);
+    const byRef = await stella(`/projects/${pid}/todo?campaign_ref=${encodeURIComponent(`zir-topic:${topicId}`)}`, { bearer: token });
+    expect(byRef.json.posts).toHaveLength(2);
+    expect((await stella(`/projects/${pid}/todo?campaign_ref=zir-topic:andere`, { bearer: token })).json.posts).toHaveLength(0);
+
+    const todo = await stella(`/projects/${pid}/todo?campaign_id=${camp.id}`, { bearer: token });
+    expect(todo.status).toBe(200);
+    // TikTok steht schon auf „Veröffentlicht“ (Test davor) und fehlt deshalb.
+    const titles = todo.json.posts.map((p: { title: string }) => p.title).sort();
+    expect(titles).toEqual(['Reel-Hook', 'These']);
+    const reel = todo.json.posts.find((p: { title: string }) => p.title === 'Reel-Hook');
+    expect(reel.assets).toHaveLength(1);
+    expect(reel.assets[0].url).toContain('drive.google.com');
+
+    // Gepostet auf dem TikTok-Kanal eingetragen → fällt aus der Liste
+    const [ch] = await st<{ id: string }[]>`select id from channels where project_id = ${pid} and platform = 'tiktok'`;
+    await stella(`/projects/${pid}/posts/${reel.id}/publications`, {
+      method: 'POST', bearer: token, body: { channel_id: ch.id, published_at: new Date().toISOString(), set_published: true },
+    });
+    const after = await stella(`/projects/${pid}/todo`, { bearer: token });
+    expect(after.json.posts.map((p: { title: string }) => p.title)).toEqual(['These']);
+  });
+
+  it('Beitrag ohne Aufhänger bekommt die erste Textzeile als Titel', () => {
+    const post = { id: 'p2', platform: 'x' as const, hook: '', body: 'Erste Zeile\nZweite', hashtags: '', scheduled_date: null, status: 'entwurf' as const };
+    expect(buildStellaPost({ post, campaignId: 'k', channel: null }).title).toBe('Erste Zeile');
+  });
+
+  it('Einmal-Anmeldung: Admin-Sitzung → Schein → Stella-Sitzung; kein Passwort-Login, kein Wiederverwenden', async () => {
+    const ssoStella = createStellaApp({ sql: st, staticDir: null, log: () => {}, env: { STELLA_SSO_SECRET: SSO_SECRET, STELLA_STUDIO_URL: 'https://www.test.invalid/' } });
+    const req = (path: string, init?: RequestInit) => ssoStella.request(`http://stella.local${path}`, init);
+
+    expect(await (await req('/api/auth/config')).json()).toEqual({ sso_url: 'https://www.test.invalid/admin/stella', studio_url: 'https://www.test.invalid' });
+    const pw = await req('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'owner@test.invalid', password: 'ein-langes-passwort' }) });
+    expect(pw.status).toBe(403);
+
+    // Webseite stellt den Schein nur mit Sitzung aus, nicht mit Schlüssel
+    expect((await studio.request('http://localhost/api/admin/studio/stella/sso', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).status).toBe(401);
+    const issued = await call(studio, 'POST', '/api/admin/studio/stella/sso', { next: '/p/x/zu-posten' });
+    expect(issued.status).toBe(200);
+    expect(issued.json.url).toMatch(new RegExp(`^${STELLA}/api/auth/sso\\?t=`));
+    const t = decodeURIComponent(String(issued.json.url).split('?t=')[1]);
+    expect(verifySsoTicket(SSO_SECRET, t)).toMatchObject({ email: PATRICK, next: '/p/x/zu-posten' });
+    const noSso = await call(studioOff, 'POST', '/api/admin/studio/stella/sso', {});
+    expect(noSso.status).toBe(400);
+
+    const first = await req(`/api/auth/sso?t=${encodeURIComponent(t)}`);
+    expect(first.status).toBe(302);
+    expect(first.headers.get('location')).toBe('/p/x/zu-posten');
+    const cookie = (first.headers.get('set-cookie') ?? '').split(';')[0];
+    expect(cookie).toMatch(/^stella_session=/);
+    expect(await (await req('/api/auth/me', { headers: { Cookie: cookie } })).json()).toEqual({ user: { email: 'owner@test.invalid' } });
+    const [log] = await st<{ data: { email: string } }[]>`select data from audit_events where action = 'sso_login' order by created_at desc limit 1`;
+    expect(log.data.email).toBe(PATRICK);
+
+    // Derselbe Schein ein zweites Mal: keine Sitzung, zurück zum Admin
+    const again = await req(`/api/auth/sso?t=${encodeURIComponent(t)}`);
+    expect(again.status).toBe(302);
+    expect(again.headers.get('location')).toBe('https://www.test.invalid/admin/stella?next=%2Fp%2Fx%2Fzu-posten');
+    expect(again.headers.get('set-cookie')).toBeNull();
+    // Gefälschter Schein ebenso
+    const forged = await req(`/api/auth/sso?t=${encodeURIComponent(signSsoTicket('falsches-geheimnis-mit-genug-zeichen-00000', PATRICK, '/'))}`);
+    expect(forged.headers.get('set-cookie')).toBeNull();
+    // Ohne Einmal-Anmeldung gibt es den Weg gar nicht
+    expect((await stella('/auth/sso?t=x')).status).toBe(404);
   });
 
   it('falscher Schlüssel: verständlicher Fehler statt Absturz', async () => {

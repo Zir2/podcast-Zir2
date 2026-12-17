@@ -15,9 +15,11 @@ export interface StellaAppOptions {
   // null = nur API (Entwicklung: Vite liefert die Oberflaeche aus)
   staticDir: string | null;
   log?: (msg: string) => void;
+  /** Umgebung (Tests); Standard process.env */
+  env?: Record<string, string | undefined>;
 }
 
-export function createStellaApp({ sql, staticDir, log = console.error }: StellaAppOptions) {
+export function createStellaApp({ sql, staticDir, log = console.error, env = process.env }: StellaAppOptions) {
   const app = new Hono<StellaEnv>();
 
   app.use('*', async (c, next) => {
@@ -43,7 +45,7 @@ export function createStellaApp({ sql, staticDir, log = console.error }: StellaA
   app.use('/api/*', sameOriginWrites);
   app.use('/api/*', bodyLimit({ maxSize: 1024 * 1024, onError: (c) => c.json({ error: 'Anfrage zu groß.' }, 413) }));
 
-  app.route('/api/auth', authApi(sql));
+  app.route('/api/auth', authApi(sql, env));
   app.use('/api/projects/*', requireUser(sql));
   app.use('/api/projects', requireUser(sql));
   app.route('/api/projects', projectsApi(sql));

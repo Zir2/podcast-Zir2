@@ -95,6 +95,8 @@ export default function SocialStep({
   const [webhookConfigured, setWebhookConfigured] = useState(false);
   const [handoffs, setHandoffs] = useState<HandoffConfig[]>([]);
   const [handoffResults, setHandoffResults] = useState<Record<string, HandoffResult>>({});
+  // Nach dem Senden an Stella: direkt zur Arbeitsliste dieser Folge
+  const [stellaTodoUrl, setStellaTodoUrl] = useState<string | null>(null);
   const [postEdits, setPostEdits] = useState<Record<string, {
     platform: SocialPlatform;
     scheduled_date: string;
@@ -240,6 +242,7 @@ export default function SocialStep({
   const handleHandoff = (target: string, postIds?: string[], resend = false) => act(async () => {
     const res = await sendHandoff(topic.id, target, postIds, resend);
     setHandoffResults(prev => ({ ...prev, ...Object.fromEntries(res.results.map(r => [r.post_id, r])) }));
+    if (target === 'stella' && res.open_url) setStellaTodoUrl(res.open_url);
     await reload();
     const skipped = res.results.filter(r => r.result === 'uebersprungen').length;
     const failed = res.results.filter(r => r.result === 'fehler').length;
@@ -453,6 +456,18 @@ export default function SocialStep({
                 </button>
               );
             })}
+            {(() => {
+              const st = handoffs.find(h => h.target === 'stella' && h.reachable !== false);
+              const href = stellaTodoUrl ?? (st?.open_url && posts.some(p => p.handoff_target === 'stella')
+                ? `${st.open_url}?ref=${encodeURIComponent(`zir-topic:${topic.id}`)}` : undefined);
+              return st && href ? (
+                <a href={href} target="_blank" rel="noreferrer" data-testid="social-stella-todo"
+                  title="Öffnet in Stella die Liste „Zu posten“: je Beitrag Text kopieren, Video öffnen, Plattform öffnen, Gepostet."
+                  className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
+                  <ExternalLink className="h-4 w-4" /> In Stella posten
+                </a>
+              ) : null;
+            })()}
             {sortedPosts.length > 0 && (
               <>
                 <button

@@ -12,6 +12,7 @@ import {
   type AssetSource,
   type PostAsset,
   type Publication,
+  type TodoPost,
 } from '../../shared/media.ts';
 import { audit, type StellaEnv } from '../auth.ts';
 import { httpUrlOrEmpty, nullableTimestamp, nullableUuid, oneOf, text } from '../validate.ts';
@@ -23,6 +24,8 @@ type Ctx = Context<StellaEnv>;
 const ASSET_COLS = ['id', 'project_id', 'campaign_id', 'title', 'tags', 'url', 'thumb_url', 'source', 'creative', 'length_s', 'locale', 'format', 'created_at', 'updated_at'];
 const A = ASSET_COLS.map((col) => `a.${col}`).join(', ');
 const PUB_COLS = 'id, post_id, channel_id, published_at, url, note, created_at';
+const POST_TODO_COLS = ['id', 'project_id', 'campaign_id', 'target_channel', 'channel_id', 'title', 'body', 'hashtags', 'status', 'scheduled_at', 'external_ref', 'created_at', 'updated_at']
+  .map((col) => `p.${col}`).join(', ');
 
 const VARIANT_TAKEN = 'Diese Variante (Konzept, Länge, Sprache) gibt es in der Kampagne schon. Ein erneutes Eintragen über „Medium hinzufügen“ ersetzt sie.';
 const ALREADY_POSTED = 'Auf diesem Kanal ist der Beitrag schon als gepostet eingetragen. Ändere oder entferne den Eintrag unter „Schon gepostet“.';
@@ -402,6 +405,37 @@ export function registerMedia(api: Hono<StellaEnv>, sql: Sql) {
     if (!rows.length) fail(404, 'Eintrag nicht gefunden.');
     await audit(sql, c.get('user'), c.get('via'), 'delete', 'publication', rows[0].id, { post_id: post.id });
     return c.json({ ok: true });
+  });
+
+  // „Zu posten“: alles, was gepostet werden soll, aber noch nicht im Posting-Log
+  // steht - Ueberfaelliges zuerst, ohne Termin am Ende. Ideen und schon
+  // Veroeffentlichtes bleiben draussen. Medien gleich mit, damit die Liste ohne
+  // weitere Abrufe „Video oeffnen“ anbieten kann.
+  api.get('/:pid/todo', async (c) => {
+    const p = await project(sql, c);
+    const q = c.req.query();
+    const campaign = q.campaign_id ? uuid(q.campaign_id, 'Kampagnen-ID') : null;
+    // Alternativ die Kampagne ueber ihre externe Kennung (z. B. „zir-topic:…“ aus dem Studio).
+    const campaignRef = q.campaign_ref?.trim().slice(0, 300) || null;
+    const rows = await sql<TodoPost[]>`
+      select ${sql.unsafe(POST_TODO_COLS)},
+        coalesce((
+          select json_agg(json_build_object('id', a.id, 'title', a.title, 'url', a.url, 'creative', a.creative)
+                          order by pa.position, pa.created_at)
+          from post_assets pa join assets a on a.id = pa.asset_id
+          where pa.post_id = p.id
+        ), '[]'::json) as assets
+      from posts p
+      where p.project_id = ${p.id}
+        and p.status not in ('idea', 'published')
+        and not exists (select 1 from post_publications pp where pp.post_id = p.id)
+        and (${campaign}::uuid is null or p.campaign_id = ${campaign})
+        and (${campaignRef}::text is null or p.campaign_id in (
+          select id from campaigns where project_id = ${p.id} and external_ref = ${campaignRef}))
+      order by p.scheduled_at nulls last, p.created_at
+      limit 500
+    `;
+    return c.json({ posts: rows });
   });
 
   // Fuer den Kalender: alle Log-Eintraege im Zeitraum (Markierungen nur daraus).

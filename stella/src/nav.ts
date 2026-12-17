@@ -13,11 +13,13 @@ export interface NavItem {
 }
 
 // Feste Reihenfolge - ein Tab, der unter dem Daumen wandert, ist ein Fehlgriff.
-export const PRIMARY_KEYS = ['board', 'campaigns', 'calendar', 'assets'] as const;
+// „Zu posten“ vorn: das ist die Alltagsarbeit. Kampagnen stehen unter „Mehr“.
+export const PRIMARY_KEYS = ['todo', 'board', 'calendar', 'assets'] as const;
 
 export function projectNav(projectId: string, type: ProjectType | null): NavItem[] {
   const base = `/p/${projectId}`;
   const all: NavItem[] = [
+    { key: 'todo', label: 'Zu posten', path: `${base}/zu-posten` },
     { key: 'board', label: 'Board', path: base, query: { view: 'board' } },
     { key: 'campaigns', label: 'Kampagnen', path: `${base}/kampagnen` },
     { key: 'calendar', label: 'Kalender', path: base },

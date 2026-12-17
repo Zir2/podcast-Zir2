@@ -12,25 +12,39 @@ import { ChannelsPage } from './pages/ChannelsPage.tsx';
 import { CampaignsPage } from './pages/CampaignsPage.tsx';
 import { CampaignPage } from './pages/CampaignPage.tsx';
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage.tsx';
+import { TodoPage } from './pages/TodoPage.tsx';
 import { PostPage } from './pages/PostPage.tsx';
 import { AssetsPage } from './pages/AssetsPage.tsx';
 import { AssetPage } from './pages/AssetPage.tsx';
 
 export default function App() {
   const [email, setEmail] = useState<string | null | undefined>(undefined);
+  // Einmal-Anmeldung über den Admin-Bereich der Webseite (kein eigener Login).
+  const [sso, setSso] = useState<{ sso_url: string | null; studio_url: string | null } | undefined>(undefined);
 
   useEffect(() => {
     api<{ user: { email: string } | null }>('/auth/me')
       .then((r) => setEmail(r.user?.email ?? null))
       .catch(() => setEmail(null));
+    api<{ sso_url: string | null; studio_url: string | null }>('/auth/config')
+      .then(setSso)
+      .catch(() => setSso({ sso_url: null, studio_url: null }));
   }, []);
+
+  const notLoggedIn = email === null && sso?.sso_url;
+  useEffect(() => {
+    if (notLoggedIn) window.location.replace(`${notLoggedIn}?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+  }, [notLoggedIn]);
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
-    setEmail(null);
-  }, []);
+    // Mit Einmal-Anmeldung zurück in den Admin-Bereich, sonst zum eigenen Login.
+    if (sso?.studio_url) window.location.assign(`${sso.studio_url}/admin`);
+    else setEmail(null);
+  }, [sso]);
 
-  if (email === undefined) return <div className="p-8 text-muted-foreground">Lädt …</div>;
+  if (email === undefined || (email === null && sso === undefined)) return <div className="p-8 text-muted-foreground">Lädt …</div>;
+  if (notLoggedIn) return <div className="p-8 text-muted-foreground">Weiter zur Anmeldung im Admin-Bereich …</div>;
   if (email === null) return <LoginPage onLogin={setEmail} />;
 
   const session: Session = { email, logout };
@@ -40,6 +54,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<ProjectsPage />} />
           <Route path="/p/:id" element={<ProjectHome />} />
+          <Route path="/p/:id/zu-posten" element={<TodoPage />} />
           <Route path="/p/:id/kampagnen" element={<CampaignsPage />} />
           <Route path="/p/:id/kampagnen/:cid" element={<CampaignPage />} />
           <Route path="/p/:id/beitrag/:postId" element={<PostPage />} />

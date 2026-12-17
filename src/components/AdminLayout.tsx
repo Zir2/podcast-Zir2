@@ -37,13 +37,12 @@ type Item = {
   hint?: boolean;
 };
 
-type Group = { title: string; items: Item[] };
 
 /**
  * Eine einzige Quelle für das Menü: Seitenleiste (ab Tablet) und Leiste unten (Handy)
  * lesen beide hieraus, damit sie nie auseinanderlaufen.
  */
-const GROUPS: Group[] = [
+const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: 'Studio',
     items: [
@@ -83,9 +82,11 @@ const rowClass = (active: boolean) =>
     active ? 'bg-cyan-400/10 text-cyan-200' : 'text-slate-300 hover:bg-white/5 hover:text-white'
   }`;
 
+type Group = { title: string; items: Item[] };
+
 function NavList({ onNavigate, extra }: { onNavigate?: () => void; extra?: Group[] }) {
   const { pathname } = useLocation();
-  // Übergabe-Ziele (Postiz, Stella) als eigene Bereiche zwischen Studio und Webseite
+  // Eigene Bereiche nach „Studio“: erst Stella, dann Postiz, danach „Webseite“
   const groups = extra && extra.length ? [GROUPS[0], ...extra, ...GROUPS.slice(1)] : GROUPS;
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin-Menü">
@@ -96,7 +97,7 @@ function NavList({ onNavigate, extra }: { onNavigate?: () => void; extra?: Group
             {g.items.map(item => {
               const Icon = item.icon;
               return (
-                <li key={item.to}>
+                <li key={`${item.to}|${item.label}`}>
                   {item.external ? (
                     <a href={item.to} target="_blank" rel="noreferrer" className={rowClass(false)}>
                       <Icon className="h-4 w-4 shrink-0" /> {item.label}
@@ -125,17 +126,17 @@ export default function AdminLayout() {
 
   useEffect(() => {
     let alive = true;
-    // Postiz und Stella je als eigener Bereich im Menü: eingerichtet → „… öffnen“
-    // (neuer Tab), sonst ein Verweis auf die Einstellungen, wo steht, wie man anbindet.
+    // Stella und Postiz im Menü: eingerichtet → öffnen (neuer Tab; Stella über die
+    // Einmal-Anmeldung /admin/stella), sonst Verweis auf die Einstellungen.
     loadHandoffTargets().then(targets => {
       if (!alive) return;
-      setHandoffGroups((['postiz', 'stella'] as const).map(key => {
+      setHandoffGroups((['stella', 'postiz'] as const).map(key => {
         const name = HANDOFF_TARGET_LABELS[key];
         const icon = key === 'stella' ? Star : Send;
         const t = targets.find(x => x.target === key && x.configured && x.url);
-        const item: Item = t
-          ? { to: t.url!, label: `${name} öffnen`, icon, external: true }
-          : { to: '/admin/studio/einstellungen', label: 'Einrichten …', icon, hint: true };
+        const item: Item = !t
+          ? { to: '/admin/studio/einstellungen', label: 'Einrichten …', icon, hint: true }
+          : { to: key === 'stella' && t.sso ? '/admin/stella' : t.url!, label: `${name} öffnen`, icon, external: true };
         return { title: name, items: [item] };
       }));
     });
