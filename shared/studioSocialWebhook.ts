@@ -5,7 +5,7 @@
 
 export const SOCIAL_WEBHOOK_SCHEMA = 'zir.social.publish.v1';
 
-export type WebhookSocialPlatform = 'tiktok' | 'instagram' | 'facebook' | 'youtube_shorts' | 'linkedin';
+export type WebhookSocialPlatform = 'tiktok' | 'instagram' | 'facebook' | 'youtube_shorts' | 'linkedin' | 'x';
 export type WebhookSocialStatus = 'entwurf' | 'geplant' | 'veroeffentlicht';
 
 export const WEBHOOK_PLATFORM_LABELS: Record<WebhookSocialPlatform, string> = {
@@ -14,6 +14,7 @@ export const WEBHOOK_PLATFORM_LABELS: Record<WebhookSocialPlatform, string> = {
   facebook: 'Facebook',
   youtube_shorts: 'YouTube Shorts',
   linkedin: 'LinkedIn',
+  x: 'X',
 };
 
 const VALID_STATUS = new Set<WebhookSocialStatus>(['entwurf', 'geplant', 'veroeffentlicht']);

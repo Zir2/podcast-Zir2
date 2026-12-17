@@ -25,7 +25,7 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 | 2. Vorbereitung | „Mit KI erstellen“: Gesprächsleitfaden und Zahlen mit Quelle. Jede Zahl prüfen und auf „Geprüft“ stellen. | Leitfaden da, alle Zahlen geprüft |
 | 3. Aufnahme | Text der Aufnahme hochladen (eine Datei pro Person), Sprecher bei Bedarf korrigieren. | Text gespeichert |
 | 4. Veröffentlichen | Shownotes und Kapitel, Clips vorschlagen lassen, gute Clips „Nehmen“. | Shownotes da, mindestens ein Clip genommen, alle Gäste eingewilligt |
-| 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für eure Kanäle planen (Standard: TikTok, Instagram, Facebook); nach dem Posten Aufrufe und Link eintragen, nach 7 Tagen die Abrufe der Folge. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
+| 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für eure Kanäle planen (Standard: TikTok, Instagram, Facebook; außerdem YouTube Shorts, LinkedIn und X); nach dem Posten Aufrufe und Link eintragen, nach 7 Tagen die Abrufe der Folge. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
 
 ## Die KI-Knöpfe
 
@@ -53,6 +53,21 @@ Die Tonaufnahmen bleiben auf dem PC.
 Im Schritt „Thema“ unter „Gäste“ eintragen. „Formular drucken“, unterschreiben lassen, Scan oder Foto hochladen: Dann steht
 die Einwilligung auf „Erteilt“. Solange ein Gast nicht eingewilligt hat, sind Clips und Social Media gesperrt. Widerruft
 jemand, auf „Widerrufen“ stellen; das Studio zeigt dann, was ihr von Hand entfernen müsst.
+
+## Beiträge an Postiz übergeben (optional)
+
+Wenn Postiz eingerichtet ist (Anleitung: `deploy/postiz.md`), steht in Schritt 5 der Knopf
+**„An Postiz senden (als Entwurf)“**. Er legt jeden noch nicht übergebenen Beitrag als Entwurf im
+passenden Postiz-Kanal an – mit Text, Hashtags und, wenn der Google-Drive-Link es zulässt, dem
+Clip-Video. Eingeplant und veröffentlicht wird danach in Postiz („Postiz öffnen“ im Menü).
+
+- Am Beitrag steht danach „Als Entwurf an Postiz übergeben am …“. Ein zweiter Klick legt ihn nicht
+  doppelt an; dafür gibt es am Beitrag „Erneut senden“.
+- Ist ein Kanal in Postiz nicht verbunden, wird der Beitrag übersprungen und das steht dabei.
+- Kommt das Video nicht mit, steht „Video bitte in Postiz anhängen“. Meist hilft es, die Datei in
+  Google Drive auf **„Jeder mit dem Link“** freizugeben.
+- Welche Kanäle verbunden sind, zeigt **Einstellungen → Postiz**.
+- Ohne Postiz funktioniert alles andere genauso wie vorher.
 
 ## Zahlen und Monatsbericht
 

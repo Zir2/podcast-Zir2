@@ -7,7 +7,7 @@ import { fmtTime } from './transcript';
 import type { StudioTopic } from './types';
 
 /** Unterstützte Social-Media-Kanäle; welche aktiv sind, steht in studio_ai_settings.active_platforms. */
-export type SocialPlatform = 'tiktok' | 'instagram' | 'facebook' | 'youtube_shorts' | 'linkedin';
+export type SocialPlatform = 'tiktok' | 'instagram' | 'facebook' | 'youtube_shorts' | 'linkedin' | 'x';
 
 /** Veröffentlichungsstatus eines einzelnen Social-Media-Beitrags. */
 export type SocialStatus = 'entwurf' | 'geplant' | 'veroeffentlicht';
@@ -18,6 +18,7 @@ export const PLATFORM_LABELS: Record<SocialPlatform, string> = {
   facebook: 'Facebook',
   youtube_shorts: 'YouTube Shorts',
   linkedin: 'LinkedIn',
+  x: 'X',
 };
 
 export const ALL_PLATFORMS = Object.keys(PLATFORM_LABELS) as SocialPlatform[];
@@ -42,6 +43,11 @@ export interface StudioSocialPost {
   /** Abrufe des Beitrags, von Hand eingetragen */
   views: number | null;
   published_url: string | null;
+  /** Übergabe an ein Veröffentlichungs-Werkzeug (z. B. 'postiz'); null = nie übergeben */
+  handoff_target?: string | null;
+  handoff_ref?: string | null;
+  handoff_at?: string | null;
+  handoff_note?: string | null;
   run_id: string | null;
   created_at: string;
   updated_at: string;
@@ -75,7 +81,7 @@ export function addDaysIso(isoDate: string | null | undefined, offsetDays: numbe
   return `${target.getUTCFullYear()}-${pad(target.getUTCMonth() + 1)}-${pad(target.getUTCDate())}`;
 }
 
-/** Normalisiert Plattform-Bezeichnungen aus KI-Antworten auf die drei Datenbankwerte. */
+/** Normalisiert Plattform-Bezeichnungen aus KI-Antworten auf die Datenbankwerte. */
 export function normalizePlatform(raw: unknown): SocialPlatform | null {
   const key = str(raw).toLowerCase().replace(/[\s-]+/g, '_');
   if (key === 'youtube_shorts' || key === 'youtube' || key === 'shorts' || key === 'yt_shorts') return 'youtube_shorts';
@@ -83,6 +89,7 @@ export function normalizePlatform(raw: unknown): SocialPlatform | null {
   if (key === 'linkedin') return 'linkedin';
   if (key === 'tiktok' || key === 'tik_tok') return 'tiktok';
   if (key === 'facebook' || key === 'fb' || key === 'facebook_reels') return 'facebook';
+  if (key === 'x' || key === 'twitter' || key === 'x_twitter' || key === 'twitter_x') return 'x';
   return null;
 }
 
@@ -260,6 +267,45 @@ export async function publishSocialPosts(
     method: 'POST',
     body: postIds && postIds.length > 0 ? { topic_id: topicId, post_ids: postIds } : { topic_id: topicId },
   });
+}
+
+/** Übergabe-Ziel auf dem Server (heute Postiz). configured=false: Studio läuft ohne Übergabe weiter. */
+export interface HandoffConfig {
+  configured: boolean;
+  target: string | null;
+  url: string | null;
+  reachable?: boolean;
+  error?: string;
+  platforms: { platform: SocialPlatform; connected: boolean; name: string | null }[];
+}
+
+export interface HandoffResult {
+  post_id: string;
+  platform: SocialPlatform;
+  result: 'angelegt' | 'uebersprungen' | 'fehler';
+  note: string | null;
+}
+
+export const HANDOFF_TARGET_LABELS: Record<string, string> = { postiz: 'Postiz' };
+
+export async function loadHandoffConfig(): Promise<HandoffConfig> {
+  try {
+    return await api<HandoffConfig>('/admin/studio/handoff/config');
+  } catch {
+    return { configured: false, target: null, url: null, platforms: [] };
+  }
+}
+
+/** Übergibt Beiträge als Entwurf an das Übergabe-Ziel (Postiz). Schon übergebene nur mit resend. */
+export async function sendHandoff(
+  topicId: string,
+  postIds?: string[],
+  resend = false,
+): Promise<{ created: number; stopped: string | null; results: HandoffResult[] }> {
+  const body: Record<string, unknown> = { topic_id: topicId };
+  if (postIds && postIds.length > 0) body.post_ids = postIds;
+  if (resend) body.resend = true;
+  return api('/admin/studio/handoff/send', { method: 'POST', body });
 }
 
 /** Baut das offene Webhook-JSON (zir.social.publish.v1), z. B. zum Kopieren oder Testen in n8n / Postiz. */

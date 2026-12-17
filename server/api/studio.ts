@@ -8,12 +8,28 @@ import { buildOpenRouterBody, limitError, parseOpenRouterResponse } from '../../
 import { buildMail, isNotifyEvent, recipients } from '../../shared/studioNotifyCore.ts';
 import {
   buildSocialWebhookPayload,
+  formatWebhookCopyText,
   parseSocialWebhookResponse,
+  WEBHOOK_PLATFORM_LABELS,
   type WebhookClipInput,
   type WebhookPostInput,
+  type WebhookSocialPlatform,
   type WebhookSocialStatus,
   type WebhookTopicInput,
 } from '../../shared/studioSocialWebhook.ts';
+import {
+  buildPostizDraft,
+  driveDownloadUrl,
+  matchIntegration,
+  parseCreatedPostId,
+  parseIntegrations,
+  parseUpload,
+  POSTIZ_IDENTIFIERS,
+  POSTIZ_NEEDS_MEDIA,
+  POSTIZ_TARGET,
+  type PostizIntegration,
+  type PostizMedia,
+} from '../../shared/studioPostiz.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -25,6 +41,8 @@ import {
 //   POST /ai/run        KI-Auftrag ueber OpenRouter ausfuehren
 //   POST /notify        E-Mail-Hinweis an das andere Mitglied (Resend)
 //   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare (Tabelle studio_files)
+//   GET  /handoff/config  Gibt es ein Übergabe-Ziel (Postiz)? Welche Kanäle sind dort verbunden?
+//   POST /handoff/send    Social-Media-Beiträge einer Folge als Entwurf an Postiz übergeben
 //
 // Zugang: Admin-Session (Cookie) ODER ein Studio-Schluessel
 // (Authorization: Bearer ...), siehe db/migrations/0003_studio_api_tokens.sql.
@@ -70,6 +88,9 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
 const SOCIAL_WEBHOOK_TIMEOUT_MS = 30_000;
+const POSTIZ_TIMEOUT_MS = 60_000;
+const VIDEO_TIMEOUT_MS = 120_000;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 export interface StudioOptions {
   fetchFn?: typeof fetch;
@@ -605,6 +626,290 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     });
 
     return c.json({ ok: true, sent: posts.length, updated });
+  });
+
+  // --- Übergabe an ein Veröffentlichungs-Werkzeug (heute: Postiz) -------------
+  // Das Studio funktioniert ohne Übergabe-Ziel vollständig; dann meldet
+  // /handoff/config "configured: false" und die Oberfläche blendet den Knopf aus.
+  // Ein späteres anderes Ziel (z. B. Stella) käme hier dazu; Oberfläche und
+  // Spalten (handoff_*) bleiben gleich. Siehe specs/studio-postiz/.
+
+  const postizConfig = () => {
+    const url = env.POSTIZ_URL?.trim().replace(/\/+$/, '') ?? '';
+    const key = env.POSTIZ_API_KEY?.trim() ?? '';
+    if (!url || !key || !/^https?:\/\//i.test(url)) return null;
+    const apiUrl = (env.POSTIZ_API_URL?.trim() || `${url}/api/public/v1`).replace(/\/+$/, '');
+    return { url, apiUrl, key };
+  };
+
+  type PostizCfg = NonNullable<ReturnType<typeof postizConfig>>;
+
+  async function postizCall(cfg: PostizCfg, path: string, init: RequestInit = {}): Promise<{ status: number; json: unknown }> {
+    const res = await fetchFn(`${cfg.apiUrl}${path}`, {
+      ...init,
+      signal: AbortSignal.timeout(POSTIZ_TIMEOUT_MS),
+      headers: { Authorization: cfg.key, ...(init.headers as Record<string, string> | undefined) },
+    });
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = text;
+    }
+    return { status: res.status, json };
+  }
+
+  const postizError = (json: unknown) => {
+    if (json && typeof json === 'object' && !Array.isArray(json)) {
+      const m = (json as Record<string, unknown>).message ?? (json as Record<string, unknown>).error;
+      if (typeof m === 'string') return m.slice(0, 200);
+      if (Array.isArray(m)) return m.filter((x) => typeof x === 'string').join('; ').slice(0, 200);
+    }
+    return typeof json === 'string' ? json.slice(0, 200) : '';
+  };
+
+  async function loadPostizIntegrations(cfg: PostizCfg): Promise<PostizIntegration[]> {
+    let r: { status: number; json: unknown };
+    try {
+      r = await postizCall(cfg, '/integrations');
+    } catch (e) {
+      fail(502, `Postiz nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`);
+    }
+    if (r.status === 401 || r.status === 403) fail(502, 'Postiz lehnt den Schlüssel ab (POSTIZ_API_KEY prüfen).');
+    if (r.status === 429) fail(429, 'Postiz-Grenze für Anfragen erreicht. Bitte in einer Stunde erneut versuchen.');
+    if (r.status < 200 || r.status >= 300) fail(502, `Postiz antwortete mit HTTP ${r.status}.`);
+    return parseIntegrations(r.json);
+  }
+
+  // Lädt ein Video von Google Drive, aber nur, wenn wirklich eine Videodatei kommt
+  // und sie nicht größer als die Grenze ist. Sonst: Hinweistext statt Datei.
+  async function loadDriveVideo(shareUrl: string): Promise<{ blob: Blob; type: string } | { note: string }> {
+    const direct = driveDownloadUrl(shareUrl);
+    if (!direct) return { note: 'Video-Link ist kein Google-Drive-Dateilink – Video bitte in Postiz anhängen.' };
+    let res: Response;
+    try {
+      res = await fetchFn(direct, { signal: AbortSignal.timeout(VIDEO_TIMEOUT_MS), redirect: 'follow' });
+    } catch {
+      return { note: 'Google Drive nicht erreichbar – Video bitte in Postiz anhängen.' };
+    }
+    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!res.ok || !type.startsWith('video/')) {
+      await res.body?.cancel().catch(() => {});
+      return {
+        note: 'Google Drive gibt die Datei nicht direkt heraus (Freigabe „Jeder mit dem Link“? sehr große Datei?) – Video bitte in Postiz anhängen.',
+      };
+    }
+    const declared = Number(res.headers.get('content-length') ?? '0');
+    if (declared > MAX_VIDEO_BYTES) {
+      await res.body?.cancel().catch(() => {});
+      return { note: 'Video ist größer als 100 MB – bitte in Postiz anhängen.' };
+    }
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const reader = res.body?.getReader();
+    if (!reader) return { note: 'Video konnte nicht gelesen werden – bitte in Postiz anhängen.' };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_VIDEO_BYTES) {
+        await reader.cancel().catch(() => {});
+        return { note: 'Video ist größer als 100 MB – bitte in Postiz anhängen.' };
+      }
+      chunks.push(value);
+    }
+    return { blob: new Blob(chunks, { type }), type };
+  }
+
+  api.get('/handoff/config', async (c) => {
+    const cfg = postizConfig();
+    if (!cfg) return c.json({ configured: false, target: null, url: null, platforms: [] });
+    try {
+      const integrations = await loadPostizIntegrations(cfg);
+      const platforms = (Object.keys(POSTIZ_IDENTIFIERS) as WebhookSocialPlatform[]).map((platform) => {
+        const hit = matchIntegration(platform, integrations);
+        return { platform, connected: Boolean(hit), name: hit?.name ?? null };
+      });
+      return c.json({ configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: true, platforms });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Postiz nicht erreichbar.';
+      return c.json({ configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: false, error: msg, platforms: [] });
+    }
+  });
+
+  api.post('/handoff/send', async (c) => {
+    const body = await readBody(c);
+    const topicId = uuid(body.topic_id, 'Themen-ID');
+    let postIds: string[] | null = null;
+    if (body.post_ids !== undefined) {
+      if (!Array.isArray(body.post_ids) || body.post_ids.length === 0) fail(400, 'post_ids: nichtleere Liste erwartet.');
+      postIds = body.post_ids.map((id) => uuid(id, 'Beitrags-ID'));
+    }
+    const resend = body.resend === true;
+
+    const cfg = postizConfig();
+    if (!cfg) {
+      fail(400, 'Postiz ist noch nicht angebunden. POSTIZ_URL und POSTIZ_API_KEY auf dem Server setzen (lokal .env, sonst Coolify).');
+    }
+
+    const [topic] = await sql<{ id: string; title: string }[]>`select id, title from studio_topics where id = ${topicId}`;
+    if (!topic) fail(404, 'Thema nicht gefunden.');
+
+    const blockedGuests = await sql<{ id: string }[]>`
+      select id from studio_guests where topic_id = ${topicId} and consent_status <> 'erteilt' limit 1
+    `;
+    if (blockedGuests.length > 0) fail(409, 'Gesperrt: Einwilligung des Gasts fehlt oder wurde widerrufen.');
+
+    type HandoffPost = WebhookPostInput & { handoff_target: string | null; handoff_ref: string | null };
+    const posts = postIds
+      ? await sql<HandoffPost[]>`
+          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags, handoff_target, handoff_ref
+          from studio_social_posts
+          where topic_id = ${topicId} and id in ${sql(postIds)}
+          order by scheduled_date asc nulls last, platform asc
+        `
+      : await sql<HandoffPost[]>`
+          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags, handoff_target, handoff_ref
+          from studio_social_posts
+          where topic_id = ${topicId} and status <> 'veroeffentlicht'
+          order by scheduled_date asc nulls last, platform asc
+        `;
+    if (posts.length === 0) fail(400, 'Keine offenen Beiträge zum Übergeben vorhanden.');
+
+    const integrations = await loadPostizIntegrations(cfg);
+    const clips = new Map(
+      (await sql<{ id: string; video_url: string | null }[]>`
+        select id, video_url from studio_clips where topic_id = ${topicId}
+      `).map((cl) => [cl.id, cl.video_url])
+    );
+    const email = c.get('admin').email;
+
+    type Result = { post_id: string; platform: string; result: 'angelegt' | 'uebersprungen' | 'fehler'; note: string | null };
+    const results: Result[] = [];
+    const media = new Map<string, { media: PostizMedia | null; note: string | null }>();
+    let stop: string | null = null;
+
+    async function mediaFor(clipId: string | null): Promise<{ media: PostizMedia | null; note: string | null }> {
+      const url = clipId ? clips.get(clipId)?.trim() : '';
+      if (!clipId || !url) return { media: null, note: null };
+      const cached = media.get(clipId);
+      if (cached) return cached;
+      let out: { media: PostizMedia | null; note: string | null };
+      const loaded = await loadDriveVideo(url);
+      if ('note' in loaded) {
+        out = { media: null, note: loaded.note };
+      } else {
+        const form = new FormData();
+        const ext = loaded.type === 'video/quicktime' ? 'mov' : 'mp4';
+        form.append('file', loaded.blob, `clip-${clipId}.${ext}`);
+        try {
+          const up = await postizCall(cfg!, '/upload', { method: 'POST', body: form });
+          if (up.status === 429) stop = 'Postiz-Grenze für Anfragen erreicht. Rest bitte in einer Stunde erneut senden.';
+          const parsed = up.status >= 200 && up.status < 300 ? parseUpload(up.json) : null;
+          out = parsed
+            ? { media: parsed, note: null }
+            : { media: null, note: `Video-Upload an Postiz fehlgeschlagen (HTTP ${up.status}) – bitte in Postiz anhängen.` };
+        } catch {
+          out = { media: null, note: 'Video-Upload an Postiz fehlgeschlagen – bitte in Postiz anhängen.' };
+        }
+      }
+      media.set(clipId, out);
+      return out;
+    }
+
+    for (const p of posts) {
+      const label = WEBHOOK_PLATFORM_LABELS[p.platform] ?? p.platform;
+      if (stop) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
+        continue;
+      }
+      if (p.handoff_ref && p.handoff_target === POSTIZ_TARGET && !resend) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: 'Schon an Postiz übergeben.' });
+        continue;
+      }
+      const integration = matchIntegration(p.platform, integrations);
+      if (!integration) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: `${label} ist in Postiz nicht verbunden.` });
+        continue;
+      }
+
+      const m = await mediaFor(p.clip_id);
+      if (stop) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
+        continue;
+      }
+      const draft = buildPostizDraft({
+        integration,
+        content: formatWebhookCopyText(p),
+        title: p.hook?.trim() || topic.title,
+        scheduledDate: p.scheduled_date,
+        media: m.media,
+      });
+
+      let r: { status: number; json: unknown };
+      try {
+        r = await postizCall(cfg, '/posts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(draft),
+        });
+      } catch (e) {
+        results.push({
+          post_id: p.id,
+          platform: p.platform,
+          result: 'fehler',
+          note: `Postiz nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`,
+        });
+        continue;
+      }
+      if (r.status === 401 || r.status === 403) {
+        stop = 'Postiz lehnt den Schlüssel ab (POSTIZ_API_KEY prüfen).';
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
+        continue;
+      }
+      if (r.status === 429) {
+        stop = 'Postiz-Grenze für Anfragen erreicht. Rest bitte in einer Stunde erneut senden.';
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
+        continue;
+      }
+      if (r.status < 200 || r.status >= 300) {
+        const detail = postizError(r.json);
+        const hint = !m.media && POSTIZ_NEEDS_MEDIA.has(p.platform)
+          ? ` ${label} verlangt ein Video – Beitrag bitte in Postiz mit Video anlegen.`
+          : '';
+        results.push({
+          post_id: p.id,
+          platform: p.platform,
+          result: 'fehler',
+          note: `Postiz lehnte den Entwurf ab (HTTP ${r.status}${detail ? `: ${detail}` : ''}).${hint}`,
+        });
+        continue;
+      }
+
+      const ref = parseCreatedPostId(r.json) ?? '';
+      const note = m.note;
+      await asUser(email, async (tx) => {
+        await tx`
+          update studio_social_posts set
+            handoff_target = ${POSTIZ_TARGET},
+            handoff_ref = ${ref},
+            handoff_at = now(),
+            handoff_note = ${note},
+            updated_at = now()
+          where id = ${p.id}
+        `;
+      });
+      results.push({ post_id: p.id, platform: p.platform, result: 'angelegt', note });
+    }
+
+    return c.json({
+      ok: true,
+      target: POSTIZ_TARGET,
+      created: results.filter((r) => r.result === 'angelegt').length,
+      stopped: stop,
+      results,
+    });
   });
 
   // --- Dateien (vorher privater Supabase-Bucket) -----------------------------

@@ -14,12 +14,14 @@ import {
   Mic2,
   PieChart,
   RefreshCw,
+  Send,
   Settings,
   Sparkles,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { HANDOFF_TARGET_LABELS, loadHandoffConfig } from '../studio/social';
 
 type Item = {
   to: string;
@@ -75,11 +77,15 @@ const rowClass = (active: boolean) =>
     active ? 'bg-cyan-400/10 text-cyan-200' : 'text-slate-300 hover:bg-white/5 hover:text-white'
   }`;
 
-function NavList({ onNavigate }: { onNavigate?: () => void }) {
+function NavList({ onNavigate, extra }: { onNavigate?: () => void; extra?: Item | null }) {
   const { pathname } = useLocation();
+  // Übergabe-Ziel (z. B. Postiz) nur zeigen, wenn es auf dem Server eingerichtet ist
+  const groups = extra
+    ? GROUPS.map((g, i) => (i === 0 ? { ...g, items: [...g.items.slice(0, 3), extra, ...g.items.slice(3)] } : g))
+    : GROUPS;
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin-Menü">
-      {GROUPS.map(g => (
+      {groups.map(g => (
         <div key={g.title}>
           <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">{g.title}</p>
           <ul className="space-y-0.5">
@@ -111,6 +117,19 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
+  const [handoffItem, setHandoffItem] = useState<Item | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    loadHandoffConfig().then(cfg => {
+      if (!alive || !cfg.configured || !cfg.url) return;
+      const name = cfg.target ? HANDOFF_TARGET_LABELS[cfg.target] ?? cfg.target : 'Postiz';
+      setHandoffItem({ to: cfg.url, label: `${name} öffnen`, icon: Send, external: true });
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // „Mehr“ schließt sich bei jedem Seitenwechsel
   useEffect(() => setMoreOpen(false), [pathname]);
@@ -147,7 +166,7 @@ export default function AdminLayout() {
       {/* Ab Tablet: feste Leiste links */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/10 bg-slate-950/80 backdrop-blur md:flex">
         <div className="flex h-16 items-center px-6">{brand}</div>
-        <NavList />
+        <NavList extra={handoffItem} />
         {footer}
       </aside>
 
@@ -184,7 +203,7 @@ export default function AdminLayout() {
                 <X className="h-6 w-6" />
               </button>
             </div>
-            <NavList onNavigate={() => setMoreOpen(false)} />
+            <NavList onNavigate={() => setMoreOpen(false)} extra={handoffItem} />
             {footer}
           </div>
         </div>

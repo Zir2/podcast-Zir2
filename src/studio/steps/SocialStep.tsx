@@ -15,13 +15,18 @@ import {
   deleteSocialPost,
   evaluateViews7d,
   formatPostForCopy,
+  HANDOFF_TARGET_LABELS,
+  HandoffConfig,
+  HandoffResult,
   isPostOverdue,
+  loadHandoffConfig,
   loadSocialPosts,
   loadSocialWebhookConfig,
   PLATFORM_LABELS,
   publishSocialPosts,
   saveClipVideoPrompt,
   saveClipVideoUrl,
+  sendHandoff,
   SOCIAL_STATUS_LABELS,
   SocialPlatform,
   SocialStatus,
@@ -88,6 +93,8 @@ export default function SocialStep({
   const [promptEdits, setPromptEdits] = useState<Record<string, string>>({});
   const [videoUrlEdits, setVideoUrlEdits] = useState<Record<string, string>>({});
   const [webhookConfigured, setWebhookConfigured] = useState(false);
+  const [handoff, setHandoff] = useState<HandoffConfig | null>(null);
+  const [handoffResults, setHandoffResults] = useState<Record<string, HandoffResult>>({});
   const [postEdits, setPostEdits] = useState<Record<string, {
     platform: SocialPlatform;
     scheduled_date: string;
@@ -120,18 +127,20 @@ export default function SocialStep({
   };
 
   const reload = useCallback(async () => {
-    const [c, p, s, r, wh] = await Promise.all([
+    const [c, p, s, r, wh, ho] = await Promise.all([
       loadClips(topic.id),
       loadPackage(topic.id),
       loadSocialPosts(topic.id),
       loadRuns(topic.id),
       loadSocialWebhookConfig(),
+      loadHandoffConfig(),
     ]);
     setClips(c);
     setPkg(p as Pkg);
     setPosts(s);
     setRuns(r);
     setWebhookConfigured(wh.configured);
+    setHandoff(ho);
     syncEdits(c, s);
   }, [topic.id]);
 
@@ -225,6 +234,19 @@ export default function SocialStep({
       `${res.sent} ${res.sent === 1 ? 'Beitrag' : 'Beiträge'} an den Webhook (n8n / Postiz) übergeben` +
       (res.updated > 0 ? ` (${res.updated} Status/Links aktualisiert).` : '.'),
     );
+  });
+
+  const handoffLabel = handoff?.target ? HANDOFF_TARGET_LABELS[handoff.target] ?? handoff.target : 'Postiz';
+  const handleHandoff = (postIds?: string[], resend = false) => act(async () => {
+    const res = await sendHandoff(topic.id, postIds, resend);
+    setHandoffResults(prev => ({ ...prev, ...Object.fromEntries(res.results.map(r => [r.post_id, r])) }));
+    await reload();
+    const skipped = res.results.filter(r => r.result === 'uebersprungen').length;
+    const failed = res.results.filter(r => r.result === 'fehler').length;
+    const parts = [`${res.created} ${res.created === 1 ? 'Entwurf' : 'Entwürfe'} in ${handoffLabel} angelegt`];
+    if (skipped) parts.push(`${skipped} übersprungen`);
+    if (failed) parts.push(`${failed} mit Fehler`);
+    setNotice(`${parts.join(', ')}. Details stehen an den Beiträgen.${res.stopped ? ` ${res.stopped}` : ''}`);
   });
 
   return (
@@ -404,6 +426,23 @@ export default function SocialStep({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
+            {sortedPosts.length > 0 && handoff?.configured && (
+              <button
+                type="button"
+                disabled={busy || sendablePosts.length === 0 || !!consentReason || handoff.reachable === false}
+                title={
+                  consentReason
+                    ? 'Gesperrt bis zur Einwilligung des Gasts.'
+                    : handoff.reachable === false
+                      ? `${handoffLabel} ist gerade nicht erreichbar: ${handoff.error ?? ''}`
+                      : `Legt alle noch nicht übergebenen Beiträge als Entwurf in ${handoffLabel} an. Eingeplant wird dort.`
+                }
+                onClick={() => handleHandoff()}
+                data-testid="social-handoff-send"
+                className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+                <Send className="h-4 w-4" /> An {handoffLabel} senden (als Entwurf)
+              </button>
+            )}
             {sortedPosts.length > 0 && (
               <>
                 <button
@@ -552,6 +591,14 @@ export default function SocialStep({
                       </button>
                     </div>
                   </div>
+                  {(p.handoff_at || handoffResults[p.id]) && (
+                    <HandoffInfo
+                      post={p}
+                      result={handoffResults[p.id] ?? null}
+                      canResend={!!handoff?.configured && handoff.reachable !== false && !consentReason && !busy}
+                      onResend={() => handleHandoff([p.id], true)}
+                    />
+                  )}
 
                   {p.status === 'veroeffentlicht' && (
                     <PostResult post={p} onError={setError}
@@ -709,6 +756,43 @@ export default function SocialStep({
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+const fmtDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/** Zeigt, ob und wohin ein Beitrag übergeben wurde, plus Hinweise (z. B. Video fehlt). */
+function HandoffInfo({
+  post,
+  result,
+  canResend,
+  onResend,
+}: {
+  post: StudioSocialPost;
+  result: HandoffResult | null;
+  canResend: boolean;
+  onResend: () => void;
+}) {
+  const target = post.handoff_target ? HANDOFF_TARGET_LABELS[post.handoff_target] ?? post.handoff_target : null;
+  const failed = result && result.result !== 'angelegt';
+  const note = result ? result.note : post.handoff_note;
+  return (
+    <div
+      data-testid="social-handoff-info"
+      className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-xs ${
+        failed ? 'border border-amber-400/40 bg-amber-400/10 text-amber-100' : 'border border-emerald-400/30 bg-emerald-400/10 text-emerald-100'
+      }`}>
+      {post.handoff_at && target && (
+        <span>Als Entwurf an {target} übergeben am {fmtDateTime(post.handoff_at)}.</span>
+      )}
+      {note && <span className="text-amber-200">{note}</span>}
+      {post.handoff_at && canResend && (
+        <button type="button" onClick={onResend} className="underline underline-offset-2 hover:text-white">
+          Erneut senden
+        </button>
+      )}
     </div>
   );
 }
