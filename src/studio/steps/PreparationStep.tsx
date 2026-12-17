@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, ClipboardCopy, Download, ExternalLink, Plus, Printer, Trash2 } from 'lucide-react';
-import { buildNotebookPrompt } from '../prompt';
+import { buildNotebookPrompt, buildPersonalNotebookPrompt } from '../prompt';
 import type { StudioMember, StudioTopic } from '../types';
 import {
   addFact, AiSettings, applyPackageRun, createPackageRun, deleteFact, FACT_STATUS_LABELS, FactStatus, loadFacts,
-  loadGuides, loadPackage, loadRuns, saveGuide, setFactStatus, StudioFact, StudioGuide, StudioPackage, StudioRun,
+  loadGuides, loadPackage, loadTemplates, loadRuns, saveGuide, setFactStatus, StudioFact, StudioGuide, StudioPackage, StudioRun,
 } from '../ai';
 import { AutoSave } from '../AutoSave';
 import RunControls from '../RunControls';
@@ -47,6 +47,7 @@ export default function PreparationStep({ topic, archive, members, currentMember
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [copiedPersonal, setCopiedPersonal] = useState(false);
   const [newFact, setNewFact] = useState({ claim: '', source_title: '', source_url: '', source_date: '' });
 
   const reload = useCallback(async () => {
@@ -100,6 +101,17 @@ export default function PreparationStep({ topic, archive, members, currentMember
           {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <ClipboardCopy className="h-4 w-4" />}
           Auftrag für NotebookLM kopieren (eigene Quellen dort hochladen)
         </button>
+        {me && (
+          <button onClick={() => act(async () => {
+            const voice = (await loadTemplates()).find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
+            await navigator.clipboard.writeText(buildPersonalNotebookPrompt(topic, archive, me.name, partner?.name ?? 'Tobias', voice));
+            setCopiedPersonal(true); setTimeout(() => setCopiedPersonal(false), 2000);
+          })}
+            className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
+            {copiedPersonal ? <Check className="h-4 w-4 text-emerald-400" /> : <ClipboardCopy className="h-4 w-4" />}
+            Persönlichen Auftrag für NotebookLM kopieren ({me.name})
+          </button>
+        )}
       </section>
 
       <section className={card}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildNotebookPrompt } from '../src/studio/prompt';
+import { buildNotebookPrompt, buildPersonalNotebookPrompt, personProfile } from '../src/studio/prompt';
 
 describe('NotebookLM-Prompt', () => {
   const archive = [
@@ -24,5 +24,26 @@ describe('NotebookLM-Prompt', () => {
 
   it('verlangt Quellen mit Datum', () => {
     expect(p).toContain('Quelle und Datum');
+  });
+});
+
+describe('Persönlicher NotebookLM-Auftrag', () => {
+  const voice = 'Merkmale:\n- locker\n\n## Patrick\n- Blickwinkel: Alltag\n\n## Tobias\n- Blickwinkel: Technik';
+  const topic = { episode_number: 33, title: 'Algorithmus', summary: null, notes: null, recording_date: null };
+  it('liest den Abschnitt einer Person aus dem Stimmprofil', () => {
+    expect(personProfile(voice, 'Patrick')).toBe('- Blickwinkel: Alltag');
+    expect(personProfile(voice, 'tobias')).toBe('- Blickwinkel: Technik');
+    expect(personProfile(voice, 'Anna')).toBe('');
+  });
+  it('ersetzt nur die Aufgabe, Thema und Regeln bleiben wie im allgemeinen Auftrag', () => {
+    const general = buildNotebookPrompt(topic, []);
+    const p = buildPersonalNotebookPrompt(topic, [], 'Patrick', 'Tobias', voice);
+    expect(p).toContain('persönliche Vorbereitung für Patrick');
+    expect(p).toContain('PROFIL VON PATRICK:\n- Blickwinkel: Alltag');
+    expect(p).toContain('Blickwinkel: Technik');
+    expect(p).toContain('THEMA: Folge #33: Algorithmus');
+    expect(p).toContain('REGELN:');
+    expect(p).not.toContain('Gesprächsleitfaden');
+    expect(general).toContain('Gesprächsleitfaden');
   });
 });

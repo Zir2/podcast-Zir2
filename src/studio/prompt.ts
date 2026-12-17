@@ -47,3 +47,46 @@ export function buildNotebookPrompt(
     .filter(line => line !== '')
     .join('\n');
 }
+
+/** Abschnitt „## Name“ aus dem Stimmprofil (bis zur nächsten Überschrift), sonst leer. */
+export function personProfile(voice: string, name: string): string {
+  const lines = voice.split(/\r?\n/);
+  const start = lines.findIndex(l => /^#{1,3}\s+/.test(l) && l.replace(/^#{1,3}\s+/, '').trim().toLowerCase() === name.trim().toLowerCase());
+  if (start < 0) return '';
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex(l => /^#{1,3}\s+/.test(l));
+  return (end < 0 ? rest : rest.slice(0, end)).join('\n').trim();
+}
+
+/**
+ * Persönlicher NotebookLM-Auftrag: wie der allgemeine, aber als Spickzettel für eine Person
+ * aus ihrem Blickwinkel laut Stimmprofil. Der allgemeine Auftrag bleibt unverändert daneben.
+ */
+export function buildPersonalNotebookPrompt(
+  topic: Pick<TopicDraft, 'episode_number' | 'title' | 'summary' | 'notes' | 'recording_date'>,
+  archive: Pick<StudioTopic, 'episode_number' | 'title' | 'summary'>[],
+  person: string,
+  partner: string,
+  voice: string,
+): string {
+  const base = buildNotebookPrompt(topic, archive);
+  const own = personProfile(voice, person);
+  const other = personProfile(voice, partner);
+  const taskStart = base.indexOf('AUFGABE:');
+  const rulesStart = base.indexOf('REGELN:');
+  const personal = [
+    `AUFGABE: Erstelle aus den hochgeladenen Quellen eine persönliche Vorbereitung für ${person}, kein Drehbuch für beide und keine fertigen Meinungen. ${partner} bekommt eine eigene Vorbereitung.`,
+    `1. Dein Einstieg: ein Aufhänger in 2–3 Sätzen, den ${person} in eigenen Worten bringen kann`,
+    '2. Hintergrund: 5 bis 7 Stichpunkte, was man wissen sollte',
+    `3. Deine Schwerpunkte: 3 bis 4 Blickwinkel passend zum Profil von ${person}, jeweils mit einer offenen Frage zum Weiterdenken`,
+    `4. Frag ${partner}: 2 bis 3 Fragen, die ${partner} aus seinem Blickwinkel herausfordern`,
+    '5. Zahlen und Fakten: jeweils mit Quelle und Datum der Quelle',
+    '6. Zwei bis drei Stellen, die sich als 30–60-Sekunden-Clip eignen, und eine Frage an die Hörer',
+    '',
+    own ? `PROFIL VON ${person.toUpperCase()}:\n${own}` : `PROFIL VON ${person.toUpperCase()}: (im Stimmprofil noch nicht ausgefüllt)`,
+    other ? `\nPROFIL VON ${partner.toUpperCase()} (andere Schwerpunkte setzen, damit ihr euch ergänzt):\n${other}` : '',
+    '',
+  ].join('\n');
+  if (taskStart < 0 || rulesStart < 0) return `${base}\n\n${personal}`;
+  return base.slice(0, taskStart) + personal + base.slice(rulesStart);
+}
