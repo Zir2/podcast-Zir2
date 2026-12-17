@@ -6,7 +6,7 @@ export type StepState = 'fertig' | 'angefangen' | 'offen' | 'spaeter';
 
 export const STEPS: { key: StepKey; label: string; hint: string }[] = [
   { key: 'thema', label: 'Thema', hint: 'Titel, Termine, Freigabe zu zweit' },
-  { key: 'vorbereitung', label: 'Vorbereitung', hint: 'Leitfaden und geprüfte Fakten' },
+  { key: 'vorbereitung', label: 'Vorbereitung', hint: 'Persönlicher Spickzettel und Fakten' },
   { key: 'aufnahme', label: 'Aufnahme', hint: 'Text der Aufnahme mit Sprechern' },
   { key: 'veroeffentlichen', label: 'Veröffentlichen', hint: 'Shownotes, Kapitel, Clips' },
   { key: 'social', label: 'Social Media', hint: 'Video-Prompts, Kalender, 7-Tage-Abrufe' },

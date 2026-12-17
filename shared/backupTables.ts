@@ -23,6 +23,7 @@ export const BACKUP_TABLES = [
   'studio_prompt_templates',
   'studio_runs',
   'studio_packages',
+  'studio_guides',
   'studio_facts',
   'studio_transcript_segments',
   'studio_clips',

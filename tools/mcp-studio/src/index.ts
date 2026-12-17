@@ -100,17 +100,18 @@ server.registerTool('studio_themen_liste', {
 
 server.registerTool('studio_thema_details', {
   title: 'Thema mit Paket lesen',
-  description: 'Liest ein Thema vollständig: Felder, Freigaben mit Kommentaren, Leitfaden aus dem Recherche-Paket, Fakten mit Prüfstatus und offene KI-Aufträge.',
+  description: 'Liest ein Thema vollständig: Felder, Freigaben mit Kommentaren, Leitfaden aus dem Recherche-Paket, persönliche Vorbereitungen, Fakten mit Prüfstatus und offene KI-Aufträge.',
   inputSchema: { id: uuid.describe('ID des Themas (aus studio_themen_liste)') },
   annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
 }, run(async ({ id }) => {
-  const [t, a, m, p, f, r] = await Promise.all([
+  const [t, a, m, p, f, r, g] = await Promise.all([
     get('studio_topics', { id }),
     list('studio_approvals', { eq: { topic_id: id } }),
     list('studio_members'),
     get('studio_packages', { topic_id: id }),
     list('studio_facts', { eq: { topic_id: id }, order: 'created_at' }),
     list('studio_runs', { eq: { topic_id: id, mode: 'lokal', status: 'offen', result: null } }),
+    list('studio_guides', { eq: { topic_id: id } }).catch(() => []),
   ]);
   if (!t) return fail('Thema nicht gefunden.');
   const name = new Map(m.map(x => [x.id, x.name]));
@@ -119,6 +120,7 @@ server.registerTool('studio_thema_details', {
     thema: t,
     freigaben: a.map(x => ({ von: name.get(x.member_id) ?? '?', farbe: x.color, kommentar: x.comment, am: x.updated_at })),
     leitfaden: p?.guide ?? null,
+    vorbereitungen: g.filter(x => String(x.guide ?? '').trim()).map(x => ({ fuer: name.get(x.member_id) ?? '?', text: x.guide })),
     fakten: f.map(x => ({ claim: x.claim, source_title: x.source_title, source_url: x.source_url, status: x.status })),
     offene_ki_auftraege: r.map(x => ({ id: x.id, kind: x.kind, created_at: x.created_at })),
   });

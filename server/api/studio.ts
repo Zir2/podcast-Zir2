@@ -53,6 +53,7 @@ export const STUDIO_TABLES: Record<string, Op[]> = {
   studio_topics: ALL,
   studio_approvals: ALL,
   studio_packages: ALL,
+  studio_guides: ALL,
   studio_facts: ALL,
   studio_transcript_segments: ALL,
   studio_clips: ALL,

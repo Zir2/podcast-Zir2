@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Check, ClipboardCopy, Download, ExternalLink, Plus, Printer, Save, Trash2 } from 'lucide-react';
+import { Check, ClipboardCopy, Download, ExternalLink, Plus, Printer, Trash2 } from 'lucide-react';
 import { buildNotebookPrompt } from '../prompt';
-import type { StudioTopic } from '../types';
+import type { StudioMember, StudioTopic } from '../types';
 import {
   addFact, AiSettings, applyPackageRun, createPackageRun, deleteFact, FACT_STATUS_LABELS, FactStatus, loadFacts,
-  loadPackage, loadRuns, savePackageGuide, setFactStatus, StudioFact, StudioPackage, StudioRun,
+  loadGuides, loadPackage, loadRuns, saveGuide, setFactStatus, StudioFact, StudioGuide, StudioPackage, StudioRun,
 } from '../ai';
+import { AutoSave } from '../AutoSave';
 import RunControls from '../RunControls';
 import { guideFileName, guideToText, printGuide } from '../guideExport';
 import { normalizeUrl } from '../../lib/linkParser';
@@ -24,15 +25,21 @@ const FACT_BADGE: Record<FactStatus, string> = {
 interface Props {
   topic: StudioTopic;
   archive: StudioTopic[];
+  members: StudioMember[];
+  currentMemberId: string | null;
   settings: AiSettings | null;
   spent: number;
   onSpentChanged: () => void;
   onChanged: () => void;
 }
 
-/** Schritt 2: Gesprächsleitfaden und Fakten mit Quelle (früher „Folgen-Paket“). */
-export default function PreparationStep({ topic, archive, settings, spent, onSpentChanged, onChanged }: Props) {
+/**
+ * Schritt 2: persönliche Vorbereitung je Person (Migration 0012) und gemeinsame Fakten mit Quelle.
+ * Wer „Mit KI erstellen“ drückt, bekommt eine Vorbereitung aus seinem Blickwinkel laut Stimmprofil.
+ */
+export default function PreparationStep({ topic, archive, members, currentMemberId, settings, spent, onSpentChanged, onChanged }: Props) {
   const [pkg, setPkg] = useState<StudioPackage | null>(null);
+  const [guides, setGuides] = useState<StudioGuide[]>([]);
   const [facts, setFacts] = useState<StudioFact[]>([]);
   const [runs, setRuns] = useState<StudioRun[]>([]);
   const [guide, setGuide] = useState('');
@@ -43,9 +50,10 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
   const [newFact, setNewFact] = useState({ claim: '', source_title: '', source_url: '', source_date: '' });
 
   const reload = useCallback(async () => {
-    const [p, f, r] = await Promise.all([loadPackage(topic.id), loadFacts(topic.id), loadRuns(topic.id)]);
-    setPkg(p); setGuide(p?.guide ?? ''); setFacts(f); setRuns(r.filter(x => x.kind === 'paket'));
-  }, [topic.id]);
+    const [p, f, r, g] = await Promise.all([loadPackage(topic.id), loadFacts(topic.id), loadRuns(topic.id), loadGuides(topic.id)]);
+    setPkg(p); setFacts(f); setRuns(r.filter(x => x.kind === 'paket')); setGuides(g);
+    setGuide(g.find(x => x.member_id === currentMemberId)?.guide ?? '');
+  }, [topic.id, currentMemberId]);
   useEffect(() => { reload().catch(e => setError(errorText(e))); }, [reload]);
 
   const act = async (fn: () => Promise<void>) => {
@@ -54,22 +62,38 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
   };
   const unchecked = facts.filter(f => f.status === 'ungeprueft').length;
 
+  const me = members.find(m => m.id === currentMemberId) ?? null;
+  const partner = members.find(m => m.id !== currentMemberId) ?? null;
+  const savedGuide = guides.find(g => g.member_id === currentMemberId)?.guide ?? '';
+  const otherGuides = guides.filter(g => g.member_id !== currentMemberId && g.guide.trim());
+  const nameOf = (id: string) => members.find(m => m.id === id)?.name ?? 'Mitglied';
+  // Den Auftrag übernimmt die Person, die ihn gestartet hat
+  const memberForRun = (run: StudioRun) =>
+    members.find(m => m.email.toLowerCase() === (run.created_by_email ?? '').toLowerCase())?.id ?? currentMemberId;
+  const myRuns = runs.filter(r => memberForRun(r) === currentMemberId);
+
   return (
     <div className="space-y-6">
       <Notice error={error} notice={notice} />
       <section className={card}>
-        <h2 className="text-lg font-semibold">Leitfaden und Fakten erstellen</h2>
-        <p className="text-sm text-slate-400">Die KI schreibt aus Titel, Worum-es-geht und euren Notizen einen Gesprächsleitfaden und sammelt Zahlen mit Quelle. Jede Zahl prüft ihr danach selbst.</p>
-        <RunControls label="Mit KI erstellen" settings={settings} spent={spent} onError={setError} onSpentChanged={onSpentChanged}
-          openLocalRun={runs.find(r => r.mode === 'lokal' && r.status === 'offen') ?? null}
+        <h2 className="text-lg font-semibold">{me ? `Vorbereitung für ${me.name} erstellen` : 'Vorbereitung und Fakten erstellen'}</h2>
+        <p className="text-sm text-slate-400">
+          Die KI schreibt dir einen persönlichen Spickzettel aus deinem Blickwinkel laut Stimmprofil: Einstieg, Hintergrund, deine Schwerpunkte und Fragen an {partner?.name ?? 'den anderen'}.
+          {partner && ` ${partner.name} bekommt eigene Schwerpunkte, damit ihr euch ergänzt.`} Zahlen mit Quelle landen in der gemeinsamen Faktenliste; jede prüft ihr selbst.
+        </p>
+        <RunControls label="Meine Vorbereitung mit KI erstellen" settings={settings} spent={spent} onError={setError} onSpentChanged={onSpentChanged}
+          openLocalRun={myRuns.find(r => r.mode === 'lokal' && r.status === 'offen') ?? null}
           create={async mode => {
-            if (facts.length && !window.confirm('Der Leitfaden wird ersetzt, neue Fakten kommen zu den vorhandenen dazu. Weiter?')) throw new Error('Abgebrochen.');
-            return createPackageRun(topic, archive, mode);
+            if (!currentMemberId) throw new Error('Du bist nicht als Studio-Mitglied erkannt.');
+            if (savedGuide.trim() && !window.confirm('Deine Vorbereitung wird ersetzt, neue Fakten kommen zu den vorhandenen dazu. Weiter?')) throw new Error('Abgebrochen.');
+            return createPackageRun(topic, archive, mode, { person: me?.name ?? 'Patrick', partner: partner?.name ?? 'Tobias' });
           }}
           apply={async done => {
-            const { factCount } = await applyPackageRun(topic, archive, done);
+            const memberId = memberForRun(done);
+            if (!memberId) throw new Error('Unklar, für wen die Vorbereitung ist.');
+            const { factCount } = await applyPackageRun(topic, archive, done, memberId);
             await reload(); onChanged();
-            setNotice(`Fertig: Leitfaden und ${factCount} Fakten. Bitte jede Zahl prüfen.`);
+            setNotice(`Fertig: Vorbereitung für ${nameOf(memberId)} und ${factCount} Fakten. Bitte jede Zahl prüfen.`);
           }} />
         <button onClick={async () => { await navigator.clipboard.writeText(pkg?.notebook_prompt || buildNotebookPrompt(topic, archive)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
           className="inline-flex items-center gap-2 text-sm text-slate-300 hover:text-white">
@@ -80,7 +104,7 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
 
       <section className={card}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Gesprächsleitfaden</h2>
+          <h2 className="text-lg font-semibold">{me ? `Deine Vorbereitung (${me.name})` : 'Deine Vorbereitung'}</h2>
           <div className="flex flex-wrap gap-2">
             {/* Für die Aufnahme: ausdrucken, als PDF speichern oder als Textdatei aufs Handy */}
             <button onClick={() => { if (!printGuide(topic, guide, facts)) setNotice('Druckansicht wurde blockiert. Bitte Pop-ups für diese Seite erlauben.'); }}
@@ -93,16 +117,31 @@ export default function PreparationStep({ topic, archive, settings, spent, onSpe
               className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
               <Download className="h-4 w-4" /> Als Datei
             </button>
-            <button onClick={() => act(async () => { setPkg(await savePackageGuide(topic.id, guide)); setNotice('Leitfaden gespeichert.'); })}
-              disabled={busy || guide === (pkg?.guide ?? '')} title={guide === (pkg?.guide ?? '') ? 'Gespeichert – erst nach einer Änderung wieder aktiv' : 'Änderungen speichern'}
-              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-              <Save className="h-4 w-4" /> Speichern
-            </button>
+            {currentMemberId && (
+              <AutoSave value={guide} saved={savedGuide} className="self-center"
+                save={async v => {
+                  const g = await saveGuide(topic.id, currentMemberId, v);
+                  setGuides(l => [...l.filter(x => x.member_id !== currentMemberId), g]);
+                  onChanged();
+                }} />
+            )}
           </div>
         </div>
-        {guide !== (pkg?.guide ?? '') && <p className="text-xs text-amber-200">Ungespeicherte Änderungen – Drucken und Datei nehmen schon den aktuellen Text.</p>}
-        <textarea rows={16} className={`${input} font-mono`} value={guide} onChange={e => setGuide(e.target.value)} aria-label="Gesprächsleitfaden"
-          placeholder="Noch kein Leitfaden. Oben „Mit KI erstellen“ oder hier selbst schreiben." />
+        <textarea rows={16} className={`${input} font-mono`} value={guide} onChange={e => setGuide(e.target.value)} aria-label="Deine Vorbereitung"
+          disabled={!currentMemberId}
+          placeholder="Noch keine Vorbereitung. Oben „Meine Vorbereitung mit KI erstellen“ oder hier selbst schreiben." />
+        {otherGuides.map(g => (
+          <details key={g.id} className="rounded-xl border border-white/10 p-3">
+            <summary className="cursor-pointer text-sm text-slate-300">Vorbereitung von {nameOf(g.member_id)} ansehen</summary>
+            <pre className="mt-2 whitespace-pre-wrap font-sans text-sm text-slate-300">{g.guide}</pre>
+          </details>
+        ))}
+        {pkg?.guide?.trim() && (
+          <details className="rounded-xl border border-white/10 p-3">
+            <summary className="cursor-pointer text-sm text-slate-400">Bisheriger gemeinsamer Leitfaden</summary>
+            <pre className="mt-2 whitespace-pre-wrap font-sans text-sm text-slate-400">{pkg.guide}</pre>
+          </details>
+        )}
       </section>
 
       <section className={card}>

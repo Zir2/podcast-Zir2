@@ -65,6 +65,16 @@ export interface StudioPackage {
   updated_at: string;
 }
 
+/** Persönliche Vorbereitung einer Person für ein Thema (Migration 0012). */
+export interface StudioGuide {
+  id: string;
+  topic_id: string;
+  member_id: string;
+  guide: string;
+  run_id: string | null;
+  updated_at: string;
+}
+
 export interface StudioFact {
   id: string;
   topic_id: string;
@@ -255,17 +265,29 @@ export const loadRuns = (topicId: string) =>
   repo.list<StudioRun>('studio_runs', { eq: { topic_id: topicId }, order: 'created_at', ascending: false, limit: 20 });
 export const loadRun = (id: string) => repo.get<StudioRun>('studio_runs', { id });
 
-/** Legt einen Paket-Auftrag an; der Prompt wird hier aus der Vorlage gebaut. */
+export const loadGuides = (topicId: string) =>
+  repo.list<StudioGuide>('studio_guides', { eq: { topic_id: topicId } });
+
+export const saveGuide = (topicId: string, memberId: string, guide: string) =>
+  repo.upsert<StudioGuide>('studio_guides', {
+    topic_id: topicId, member_id: memberId, guide, updated_at: new Date().toISOString(),
+  }, 'topic_id,member_id');
+
+/**
+ * Legt einen Vorbereitungs-Auftrag an; der Prompt wird hier aus der Vorlage gebaut.
+ * person/partner: wer den Auftrag startet und wer die andere Vorbereitung bekommt.
+ */
 export async function createPackageRun(
   topic: StudioTopic,
   archive: StudioTopic[],
   mode: RunMode,
+  people: { person: string; partner: string } = { person: 'Patrick', partner: 'Tobias' },
 ): Promise<StudioRun> {
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === 'paket');
   if (!tpl) throw new Error('Vorlage „paket“ fehlt. Bitte die Migration für Stufe 2 ausführen.');
   const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
-  const vars = topicVars(topic, archive, voice);
+  const vars = { ...topicVars(topic, archive, voice), person: people.person, partner: people.partner };
   return repo.insert<StudioRun>('studio_runs', {
     kind: 'paket',
     topic_id: topic.id,
@@ -297,22 +319,24 @@ export async function completeLocalRun(run: StudioRun, resultText: string): Prom
 }
 
 /**
- * Übernimmt ein fertiges Paket-Ergebnis: Leitfaden und NotebookLM-Prompt ins Paket,
- * Fakten als neue, ungeprüfte Einträge (bestehende Fakten bleiben erhalten).
+ * Übernimmt ein fertiges Vorbereitungs-Ergebnis: den Text als persönliche Vorbereitung von memberId,
+ * NotebookLM-Prompt ins Paket, Fakten als neue, ungeprüfte Einträge (bestehende bleiben erhalten).
  */
-export async function applyPackageRun(topic: StudioTopic, archive: StudioTopic[], run: StudioRun) {
+export async function applyPackageRun(topic: StudioTopic, archive: StudioTopic[], run: StudioRun, memberId: string) {
   if (run.status !== 'fertig' || !run.result) throw new Error('Auftrag ist noch nicht fertig');
   const parsed = parsePackageResult(run.result);
   const pkg = await repo.upsert<StudioPackage>('studio_packages', {
     topic_id: topic.id,
-    guide: parsed.guide,
     notebook_prompt: buildNotebookPrompt(topic, archive),
     run_id: run.id,
     updated_at: new Date().toISOString(),
   }, 'topic_id');
+  const guide = await repo.upsert<StudioGuide>('studio_guides', {
+    topic_id: topic.id, member_id: memberId, guide: parsed.guide, run_id: run.id, updated_at: new Date().toISOString(),
+  }, 'topic_id,member_id');
   await repo.insertMany('studio_facts', parsed.facts.map(f => ({ ...f, topic_id: topic.id, run_id: run.id })));
   notify('paket', topic.id);
-  return { pkg, factCount: parsed.facts.length };
+  return { pkg, guide, factCount: parsed.facts.length };
 }
 
 export async function savePackageGuide(topicId: string, guide: string) {

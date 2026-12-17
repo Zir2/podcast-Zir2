@@ -103,3 +103,18 @@ describe('Folgennummer erst nach Freigabe', () => {
     expect(numberAfterApproval({ ...t, status: 'abgelehnt' }, all, members, [g('p'), g('t')])).toBeNull();
   });
 });
+
+describe('Persönliche Vorbereitung (0012)', () => {
+  it('Vorlage nutzt nur Platzhalter, die createPackageRun befüllt', async () => {
+    const { readFileSync } = await import('fs');
+    const { topicVars } = await import('../src/studio/ai');
+    const sql = readFileSync('db/migrations/0012_studio_persoenliche_vorbereitung.sql', 'utf8');
+    const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
+    const provided = Object.keys({
+      ...topicVars({ episode_number: null, title: 'T', summary: null, notes: null, recording_date: null }, [], ''),
+      person: '', partner: '',
+    });
+    expect(used).toContain('person');
+    for (const k of used) expect(provided).toContain(k);
+  });
+});

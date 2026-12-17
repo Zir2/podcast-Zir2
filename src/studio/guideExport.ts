@@ -35,7 +35,7 @@ function factLine(f: GuideFact): string {
 export function guideToText(t: GuideTopic, guide: string, facts: GuideFact[]): string {
   const parts = [heading(t)];
   if (t.recording_date) parts.push(`Aufnahme: ${date(t.recording_date)}`);
-  parts.push('', 'GESPRÄCHSLEITFADEN', '', guide.trim() || '(noch leer)');
+  parts.push('', 'VORBEREITUNG', '', guide.trim() || '(noch leer)');
   const f = usable(facts);
   if (f.length) parts.push('', 'ZAHLEN UND FAKTEN', '', ...f.map(factLine));
   return parts.join('\n') + '\n';

@@ -20,6 +20,7 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   studio_prompt_templates: 'Studio: Prompt-Vorlagen',
   studio_runs: 'Studio: KI-Aufträge',
   studio_packages: 'Studio: Folgen-Pakete',
+  studio_guides: 'Studio: Persönliche Vorbereitungen',
   studio_facts: 'Studio: Fakten',
   studio_transcript_segments: 'Studio: Transkript-Abschnitte',
   studio_clips: 'Studio: Clips',

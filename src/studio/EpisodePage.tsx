@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Circle, CircleDot, Loader2 } from 'lucide-react';
 import { loadStudio } from './studioService';
 import { STATUS_LABELS, StudioApproval, StudioMember, StudioTopic, summarizeApprovals } from './types';
-import { AiSettings, loadFacts, loadPackage, loadSettings, monthCostUsd } from './ai';
+import { AiSettings, loadFacts, loadGuides, loadPackage, loadSettings, monthCostUsd } from './ai';
 import { loadSegments } from './transcript';
 import { loadClips, PackageExtra } from './post';
 import { loadSocialPosts } from './social';
@@ -45,14 +45,15 @@ export default function EpisodePage() {
   const archive = useMemo(() => topics.filter(t => t.status === 'veroeffentlicht'), [topics]);
 
   const refreshFacts = useCallback(async () => {
-    const [p, f, s, c, sp, g] = await Promise.all([
+    const [p, f, s, c, sp, g, gd] = await Promise.all([
       loadPackage(topicId), loadFacts(topicId), loadSegments(topicId), loadClips(topicId), loadSocialPosts(topicId), loadGuests(topicId),
+      loadGuides(topicId).catch(() => []),
     ]);
     setGuests(g);
     const pkg = p as (typeof p & Partial<PackageExtra>) | null;
     const approved = c.filter(x => x.status === 'freigegeben');
     setFacts({
-      hasGuide: !!pkg?.guide?.trim(),
+      hasGuide: !!pkg?.guide?.trim() || gd.some(x => x.guide.trim()),
       facts: f.length,
       unchecked: f.filter(x => x.status === 'ungeprueft').length,
       segments: s.length,
@@ -142,7 +143,7 @@ export default function EpisodePage() {
             <GuestsPanel topicId={topic.id} onChanged={setGuests} />
           </>)}
           {step === 'vorbereitung' && (
-            <PreparationStep topic={topic} archive={archive} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
+            <PreparationStep topic={topic} archive={archive} members={members} currentMemberId={currentMemberId} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
           )}
           {step === 'aufnahme' && (
             <RecordingStep
