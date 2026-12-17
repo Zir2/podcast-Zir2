@@ -4,6 +4,7 @@ import { CheckCircle2, Film, Undo2 } from 'lucide-react';
 import { api } from '../api.ts';
 import { errorText, fmtDateTime, useChannels, useLoad } from '../data.ts';
 import { ChannelTag, CopyButton, ErrorText, ExternalButton } from '../components/bits.tsx';
+import { GuideBox } from '../components/GuideBox.tsx';
 import { btnPrimary, btnSecondary, card } from '../ui.ts';
 import { postText, type Publication, type TodoPost } from '../../shared/media.ts';
 import { PLATFORM_LABELS, PLATFORM_UPLOAD_URLS, type Campaign, type Channel, type Post } from '../../shared/planning.ts';
@@ -77,6 +78,8 @@ export function TodoPage() {
           </p>
         )}
       </div>
+
+      <GuideBox />
 
       {done && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-card px-4 py-2 text-sm">

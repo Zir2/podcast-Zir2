@@ -29,7 +29,7 @@ describe('Stella-Navigation (eine Quelle für Seitenleiste und Tabs)', () => {
     expect(isActive(calendar, '/p/p1', boardQ, items)).toBe(false);
   });
 
-  it('globale Einträge: Alle Projekte und Admin', () => {
-    expect(GLOBAL_NAV.map((i) => i.label)).toEqual(['Alle Projekte', 'Admin']);
+  it('globale Einträge: Alle Projekte, Admin und Anleitung', () => {
+    expect(GLOBAL_NAV.map((i) => i.label)).toEqual(['Alle Projekte', 'Admin', 'Anleitung']);
   });
 });

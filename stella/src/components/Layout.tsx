@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation, useMatch } from 'react-router-dom';
-import { LayoutGrid, Megaphone, CalendarDays, Image, ListChecks, MoreHorizontal, Monitor, Sun, Moon, LogOut, X, Sparkles } from 'lucide-react';
+import { BookOpen, LayoutGrid, Megaphone, CalendarDays, Image, ListChecks, MoreHorizontal, Monitor, Sun, Moon, LogOut, X, Sparkles } from 'lucide-react';
 import { api } from '../api.ts';
 import { useTheme } from '../theme.ts';
 import { useSession } from '../session.ts';
@@ -16,6 +16,7 @@ const ICONS: Record<string, typeof LayoutGrid> = {
   campaigns: Megaphone,
   calendar: CalendarDays,
   assets: Image,
+  guide: BookOpen,
 };
 
 export function Layout({ children }: { children: ReactNode }) {

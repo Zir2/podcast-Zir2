@@ -54,6 +54,13 @@ Im Schritt „Thema“ unter „Gäste“ eintragen. „Formular drucken“, unt
 die Einwilligung auf „Erteilt“. Solange ein Gast nicht eingewilligt hat, sind Clips und Social Media gesperrt. Widerruft
 jemand, auf „Widerrufen“ stellen; das Studio zeigt dann, was ihr von Hand entfernen müsst.
 
+## Anleitungen für Stella und Postiz
+
+Im Admin-Menü steht unter **Stella** und **Postiz** jeweils „Anleitung“ (`/admin/anleitung/stella`,
+`/admin/anleitung/postiz`), in Stella selbst unter „Anleitung“. Im Schritt „Social Media“ und in Stella
+auf „Zu posten“ gibt es die aufklappbare Box **„Kurz erklärt“**. Alle Texte stehen an einer Stelle:
+`shared/anleitungen.ts` – wer einen Ablauf ändert, passt sie dort an.
+
 ## Beiträge an Postiz übergeben (optional)
 
 Wenn Postiz eingerichtet ist (Anleitung: `deploy/postiz.md`), steht in Schritt 5 der Knopf

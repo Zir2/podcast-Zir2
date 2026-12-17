@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
+  BookOpen,
   CalendarCheck,
   CalendarDays,
   DatabaseBackup,
@@ -137,7 +138,9 @@ export default function AdminLayout() {
         const item: Item = !t
           ? { to: '/admin/studio/einstellungen', label: 'Einrichten …', icon, hint: true }
           : { to: key === 'stella' && t.sso ? '/admin/stella' : t.url!, label: `${name} öffnen`, icon, external: true };
-        return { title: name, items: [item] };
+        // Anleitung immer sichtbar, auch solange das Werkzeug noch nicht eingerichtet ist
+        const guide: Item = { to: `/admin/anleitung/${key}`, label: 'Anleitung', icon: BookOpen };
+        return { title: name, items: [item, guide] };
       }));
     });
     return () => {

@@ -38,6 +38,7 @@ export function projectNav(projectId: string, type: ProjectType | null): NavItem
 export const GLOBAL_NAV: NavItem[] = [
   { key: 'projects', label: 'Alle Projekte', path: '/' },
   { key: 'admin', label: 'Admin', path: '/admin' },
+  { key: 'guide', label: 'Anleitung', path: '/anleitung' },
 ];
 
 // Pfad UND beanspruchte Query vergleichen - Board und Kalender zeigen auf

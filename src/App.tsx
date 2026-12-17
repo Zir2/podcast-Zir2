@@ -21,6 +21,7 @@ import { useAnalytics } from './hooks/useAnalytics';
 const StudioPage = lazy(() => import('./studio/StudioPage'));
 const SettingsPage = lazy(() => import('./studio/SettingsPage'));
 const StellaLoginPage = lazy(() => import('./studio/StellaLoginPage'));
+const GuidePage = lazy(() => import('./pages/GuidePage'));
 const ArchivePage = lazy(() => import('./studio/ArchivePage'));
 const TopicFinderPage = lazy(() => import('./studio/TopicFinderPage'));
 const SocialCalendarPage = lazy(() => import('./studio/SocialCalendarPage'));
@@ -77,6 +78,7 @@ function App() {
           <Route path="studio/gastauftritte" element={<AppearancesPage />} />
           <Route path="studio/einstellungen" element={<SettingsPage />} />
           <Route path="stella" element={<StellaLoginPage />} />
+          <Route path="anleitung/:id" element={<GuidePage />} />
           <Route path="transcriptions" element={<AdminTranscriptionsPage />} />
           <Route path="links" element={<AdminLinksPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />

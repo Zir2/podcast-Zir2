@@ -13,6 +13,7 @@ import { CampaignsPage } from './pages/CampaignsPage.tsx';
 import { CampaignPage } from './pages/CampaignPage.tsx';
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage.tsx';
 import { TodoPage } from './pages/TodoPage.tsx';
+import { GuidePage } from './pages/GuidePage.tsx';
 import { PostPage } from './pages/PostPage.tsx';
 import { AssetsPage } from './pages/AssetsPage.tsx';
 import { AssetPage } from './pages/AssetPage.tsx';
@@ -67,6 +68,7 @@ export default function App() {
           <Route path="/p/:id/einstellungen" element={<ProjectSettingsPage />} />
           {/* Alte Lesezeichen: eigener Kalenderpfad leitet auf die Startansicht um (Spec 5.2) */}
           <Route path="/p/:id/kalender" element={<Navigate to=".." relative="path" replace />} />
+          <Route path="/anleitung" element={<GuidePage />} />
           <Route path="/admin" element={<Placeholder title="Admin" stage={5} />} />
           <Route path="*" element={<Placeholder title="Seite nicht gefunden" />} />
         </Routes>

@@ -39,6 +39,7 @@ import { updateTopic } from '../studioService';
 import { fmtTime } from '../transcript';
 import type { StudioTopic, TopicDraft } from '../types';
 import Notice from './Notice';
+import GuideBox from '../../components/GuideBox';
 import { btn, card, errorText, input, label } from './ui';
 
 type Pkg = (StudioPackage & Partial<PackageExtra>) | null;
@@ -516,6 +517,11 @@ export default function SocialStep({
             </button>
           </div>
         </div>
+
+        {/* „Kurz erklärt“ je angebundenem Ziel (Stella zuerst, dann Postiz) */}
+        {(['stella', 'postiz'] as const).filter(t => handoffs.some(h => h.target === t)).map(t => (
+          <GuideBox key={t} id={t} />
+        ))}
 
         {sortedPosts.length === 0 ? (
           <p className="text-sm text-slate-400 py-4 text-center">
