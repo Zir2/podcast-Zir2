@@ -9,6 +9,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 // changeOrigin: false wie bei der Webseite - sonst lehnt die API Schreibzugriffe ab.
 export default defineConfig({
   root,
+  // Eigener Zwischenspeicher: ohne eigenes package.json fiele Stella auf node_modules/.vite
+  // der Webseite zurück, und beide Dev-Server überschrieben sich gegenseitig (weiße/schwarze Seite).
+  cacheDir: path.join(root, '..', 'node_modules', '.vite-stella'),
   plugins: [react()],
   css: { postcss: path.join(root, 'postcss.config.js') },
   build: { outDir: path.join(root, 'dist'), emptyOutDir: true },

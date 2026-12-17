@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { Loader2, Mail } from 'lucide-react';
@@ -7,6 +7,10 @@ import { Loader2, Mail } from 'lucide-react';
 export default function LoginPage() {
   const { user, isAdmin, signInWithEmail, loading } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Nur Admin-Adressen als Rücksprung, nie fremde Ziele
+  const from = (location.state as { from?: unknown } | null)?.from;
+  const target = typeof from === 'string' && from.startsWith('/admin') && !from.startsWith('//') ? from : '/admin';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -14,9 +18,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (user && isAdmin) {
-      navigate('/admin');
+      navigate(target, { replace: true });
     }
-  }, [user, isAdmin, navigate]);
+  }, [user, isAdmin, navigate, target]);
 
   const handleEmailSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
