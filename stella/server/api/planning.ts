@@ -123,7 +123,8 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
     const p = await project(sql, c);
     const rows = await sql<Campaign[]>`
       select ${sql.unsafe(CAMPAIGN_COLS.split(', ').map((col) => `k.${col}`).join(', '))},
-             (select count(*)::int from posts x where x.campaign_id = k.id) as post_count
+             (select count(*)::int from posts x where x.campaign_id = k.id) as post_count,
+             (select count(*)::int from assets x where x.campaign_id = k.id) as asset_count
       from campaigns k where k.project_id = ${p.id}
       order by coalesce(k.starts_on, k.created_at::date) desc, k.created_at desc
     `;
@@ -132,7 +133,9 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
 
   api.get('/:pid/campaigns/:id', async (c) => {
     const p = await project(sql, c);
-    return c.json({ campaign: await loadCampaign(sql, p.id, c.req.param('id')) });
+    const k = await loadCampaign(sql, p.id, c.req.param('id'));
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from assets where campaign_id = ${k.id}`;
+    return c.json({ campaign: { ...k, asset_count: n } });
   });
 
   api.post('/:pid/campaigns', async (c) => {
@@ -183,6 +186,11 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
     ownerOnly(c, 'Kampagnen');
     const p = await project(sql, c);
     const k = await loadCampaign(sql, p.id, c.req.param('id'));
+    // Spec 4.3: die Kampagne ist Teil des Varianten-Schluessels - erst aufraeumen.
+    const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from assets where campaign_id = ${k.id}`;
+    if (n > 0) {
+      fail(409, `An dieser Kampagne hängen noch ${n === 1 ? 'ein Medium' : `${n} Medien`}. Räume sie zuerst in der Mediathek auf (andere Kampagne zuweisen oder löschen).`);
+    }
     await sql`delete from campaigns where id = ${k.id}`;
     await audit(sql, c.get('user'), c.get('via'), 'delete', 'campaign', k.id, { name: k.name });
     return c.json({ ok: true });
@@ -249,7 +257,7 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
     ownerOnly(c, 'Beiträge');
     const p = await project(sql, c);
     const post = await loadPost(sql, p.id, c.req.param('id'));
-    await postDeleteGuard(post);
+    await postDeleteGuard(sql, post);
     await sql`delete from posts where id = ${post.id}`;
     await audit(sql, c.get('user'), c.get('via'), 'delete', 'post', post.id, { title: post.title });
     return c.json({ ok: true });
@@ -289,8 +297,12 @@ export async function loadPost(sql: Sql, projectId: string, rawId: string | unde
   return row;
 }
 
-// Etappe 3 ergaenzt: Beitrag mit Posting-Log-Eintraegen, Kampagne mit Medien.
-export async function postDeleteGuard(post: Post): Promise<void> {
+// Spec 4.3: Was wirklich gepostet wurde, verschwindet nicht nebenbei.
+export async function postDeleteGuard(sql: Sql, post: Post): Promise<void> {
+  const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from post_publications where post_id = ${post.id}`;
+  if (n > 0) {
+    fail(409, 'Dieser Beitrag steht im Posting-Log. Entferne zuerst die Einträge unter „Schon gepostet“.');
+  }
   if (post.status === 'published') {
     fail(409, 'Ein veröffentlichter Beitrag lässt sich nicht löschen. Setze ihn zuerst auf „Freigegeben“ oder „Entwurf“ zurück.');
   }

@@ -13,6 +13,8 @@ import { CampaignsPage } from './pages/CampaignsPage.tsx';
 import { CampaignPage } from './pages/CampaignPage.tsx';
 import { ProjectSettingsPage } from './pages/ProjectSettingsPage.tsx';
 import { PostPage } from './pages/PostPage.tsx';
+import { AssetsPage } from './pages/AssetsPage.tsx';
+import { AssetPage } from './pages/AssetPage.tsx';
 
 export default function App() {
   const [email, setEmail] = useState<string | null | undefined>(undefined);
@@ -41,7 +43,8 @@ export default function App() {
           <Route path="/p/:id/kampagnen" element={<CampaignsPage />} />
           <Route path="/p/:id/kampagnen/:cid" element={<CampaignPage />} />
           <Route path="/p/:id/beitrag/:postId" element={<PostPage />} />
-          <Route path="/p/:id/assets" element={<Placeholder title="Assets" stage={3} />} />
+          <Route path="/p/:id/assets" element={<AssetsPage />} />
+          <Route path="/p/:id/assets/:assetId" element={<AssetPage />} />
           <Route path="/p/:id/persona" element={<ProfilePage />} />
           <Route path="/p/:id/marke" element={<ProfilePage />} />
           <Route path="/p/:id/kanaele" element={<ChannelsPage />} />

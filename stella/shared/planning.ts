@@ -211,6 +211,7 @@ export interface Campaign {
   created_at: string;
   updated_at: string;
   post_count?: number;
+  asset_count?: number;
 }
 
 export interface Post {

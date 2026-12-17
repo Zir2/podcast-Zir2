@@ -29,13 +29,15 @@ export function CampaignPage() {
         method: 'PATCH',
         body: { name: form.name, goal: form.goal, description: form.description, status: form.status, starts_on: form.starts_on, ends_on: form.ends_on },
       });
-      setForm(r.campaign);
+      setForm({ ...r.campaign, asset_count: form.asset_count });
       setMsg('Gespeichert.');
     } catch (e) {
       setErr(errorText(e, 'Speichern fehlgeschlagen.'));
     }
   };
 
+  // Grund vor dem Klick nennen (Spec 4.3).
+  const deleteBlocked = form.asset_count ? `An der Kampagne hängen ${form.asset_count === 1 ? 'ein Medium' : `${form.asset_count} Medien`} – zuerst in der Mediathek aufräumen.` : '';
   const remove = async () => {
     if (!window.confirm(`Kampagne „${form.name}“ löschen? Ihre Beiträge bleiben erhalten und verlieren nur die Zuordnung.`)) return;
     try {
@@ -86,10 +88,14 @@ export function CampaignPage() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={btnPrimary} onClick={() => void save()}><Save className="h-4 w-4" aria-hidden /> Speichern</button>
-          <button type="button" className={btnSecondary} onClick={() => void remove()}><Trash2 className="h-4 w-4" aria-hidden /> Löschen</button>
+          <button type="button" className={btnSecondary} onClick={() => void remove()} disabled={!!deleteBlocked} title={deleteBlocked || undefined}>
+            <Trash2 className="h-4 w-4" aria-hidden /> Löschen
+          </button>
+          <Link to={`/p/${id}/assets?k=${cid}`} className="text-sm text-primary min-h-[44px] inline-flex items-center">Medien der Kampagne ({form.asset_count ?? 0})</Link>
           {msg && <span className="text-sm text-success">{msg}</span>}
           <ErrorText text={err} />
         </div>
+        {deleteBlocked && <p className="text-xs text-muted-foreground">{deleteBlocked}</p>}
       </section>
 
       <section className={`${card} flex flex-col gap-2`} aria-label="Beiträge der Kampagne">

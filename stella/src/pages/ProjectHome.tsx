@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { errorText, statusClasses, useChannels, useLoad, useProject } from '../data.ts';
 import { ChannelTag, ErrorText } from '../components/bits.tsx';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
+import { calendarMarks, type Publication } from '../../shared/media.ts';
 import { POST_STATUSES, POST_STATUS_LABELS, PLATFORM_LABELS, boardColumns, type Channel, type Post, type PostStatus } from '../../shared/planning.ts';
 
 // Kommandozentrale eines Projekts: Standard Kalender, ?view=board das Board.
@@ -161,6 +162,9 @@ function Calendar({ projectId, month, setMonth, channelFilter, channels, colors,
   const q = new URLSearchParams({ from, to });
   if (channelFilter) q.set('channel_id', channelFilter);
   const { data, error } = useLoad<{ posts: Post[] }>(`/projects/${projectId}/posts?${q}`);
+  const pubs = useLoad<{ publications: Publication[] }>(`/projects/${projectId}/publications?${q}`);
+  // Markierungen „wirklich gepostet“ nur aus dem Posting-Log (Spec 4.1).
+  const marks = useMemo(() => calendarMarks(pubs.data?.publications ?? [], channels, colors), [pubs.data, channels, colors]);
 
   const byDay = useMemo(() => {
     const map = new Map<string, Post[]>();
@@ -182,12 +186,13 @@ function Calendar({ projectId, month, setMonth, channelFilter, channels, colors,
         <h2 className="text-lg font-semibold capitalize" data-testid="calendar-title">{title}</h2>
         <button type="button" className={`${btnSecondary} w-11 px-0`} aria-label="Nächster Monat" onClick={() => setMonth(monthKey(y, mo + 1))}><ChevronRight className="h-5 w-5" aria-hidden /></button>
       </div>
-      <ErrorText text={error} />
+      <ErrorText text={error || pubs.error} />
       <div className="grid grid-cols-7 gap-1 text-xs">
         {WEEKDAYS.map((w) => <div key={w} className="px-1 text-muted-foreground font-medium">{w}</div>)}
         {days.map((d) => {
           const k = dayKey(d);
           const items = byDay.get(k) ?? [];
+          const dayMarks = marks.get(k) ?? [];
           const inMonth = d.getMonth() === mo;
           return (
             <div key={k} className={`group min-h-[88px] rounded-lg p-1 flex flex-col gap-1 ${inMonth ? 'bg-page' : 'bg-page/40 text-muted-foreground'}`} data-day={k}>
@@ -206,11 +211,22 @@ function Calendar({ projectId, month, setMonth, channelFilter, channels, colors,
                   <span className="truncate">{postLabel(p)}</span>
                 </Link>
               ))}
+              {dayMarks.length > 0 && (
+                <div className="flex flex-wrap gap-1">
+                  {dayMarks.map((m) => (
+                    <Link key={m.publication_id} to={`/p/${projectId}/beitrag/${m.post_id}`} data-testid="calendar-mark" title={m.label}
+                      className="inline-flex items-center gap-1 rounded-full border border-border bg-card px-1.5 py-0.5 font-mono">
+                      <span className="inline-block h-2.5 w-2.5 rounded-full" style={{ backgroundColor: m.color ?? 'rgb(var(--muted-foreground))' }} aria-hidden />
+                      {m.short} ✓
+                    </Link>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">Chips zeigen geplante Beiträge in ihrer Statusfarbe. Markierungen für „wirklich gepostet“ kommen mit dem Posting-Log (Etappe 3).</p>
+      <p className="text-xs text-muted-foreground">Chips zeigen geplante Beiträge in ihrer Statusfarbe. Runde Markierungen mit ✓ zeigen, was laut Posting-Log wirklich gepostet wurde (Kanalfarbe + Kürzel). Ein „Veröffentlicht“ ohne Markierung heißt: nicht als gepostet eingetragen.</p>
     </section>
   );
 }

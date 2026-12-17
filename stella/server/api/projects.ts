@@ -3,6 +3,7 @@ import type { Sql } from '../../../server/db.ts';
 import { fail, optionalString, readBody, requiredString, uuid, type Body } from '../../../server/http.ts';
 import { PROJECT_TYPES, type Project, type ProjectType } from '../../shared/types.ts';
 import { audit, type StellaEnv } from '../auth.ts';
+import { registerMedia } from './media.ts';
 import { registerPlanning } from './planning.ts';
 
 const COLUMNS = 'id, name, type, description, approval_required, llm_model, created_at, updated_at';
@@ -85,6 +86,7 @@ export function projectsApi(sql: Sql) {
   });
 
   registerPlanning(api, sql);
+  registerMedia(api, sql);
   return api;
 }
 

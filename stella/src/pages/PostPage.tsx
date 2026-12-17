@@ -4,6 +4,8 @@ import { Save, Trash2 } from 'lucide-react';
 import { api } from '../api.ts';
 import { errorText, fromLocalInput, toLocalInput, useChannels, useLoad, useProject } from '../data.ts';
 import { ErrorText, StatusChip } from '../components/bits.tsx';
+import { PostWorkbench } from '../components/PostWorkbench.tsx';
+import type { Publication } from '../../shared/media.ts';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
 import {
   PLATFORMS,
@@ -17,14 +19,16 @@ import {
   type PostStatus,
 } from '../../shared/planning.ts';
 
-// Beitrags-Arbeitsplatz. Etappe 3 ergaenzt Medien und „Schon gepostet“.
+// Beitrags-Arbeitsplatz: Angaben, Medien, Posten von Hand, „Schon gepostet“.
 export function PostPage() {
   const { id, postId } = useParams();
   const navigate = useNavigate();
   const { project } = useProject(id);
   const loaded = useLoad<{ post: Post }>(`/projects/${id}/posts/${postId}`);
   const campaigns = useLoad<{ campaigns: Campaign[] }>(`/projects/${id}/campaigns`);
-  const { channels } = useChannels(id);
+  const { channels, colors } = useChannels(id);
+  const pubs = useLoad<{ publications: Publication[] }>(`/projects/${id}/posts/${postId}/publications`);
+  const publications = pubs.data?.publications ?? [];
   const [form, setForm] = useState<Post | null>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -58,7 +62,9 @@ export function PostPage() {
   };
 
   // Grund vor dem Klick nennen, nicht danach (Spec 4.3).
-  const deleteBlocked = form.status === 'published' ? 'Veröffentlichte Beiträge lassen sich nicht löschen – Status zuerst zurücksetzen.' : '';
+  const deleteBlocked = publications.length > 0
+    ? 'Der Beitrag steht im Posting-Log – zuerst die Einträge unter „Schon gepostet“ entfernen.'
+    : form.status === 'published' ? 'Veröffentlichte Beiträge lassen sich nicht löschen – Status zuerst zurücksetzen.' : '';
   const remove = async () => {
     if (!window.confirm('Beitrag löschen?')) return;
     try {
@@ -128,6 +134,8 @@ export function PostPage() {
         </div>
         {deleteBlocked && <p className="text-xs text-muted-foreground">{deleteBlocked}</p>}
       </section>
+      <PostWorkbench projectId={id!} post={form} channels={channels} colors={colors} publications={publications}
+        reloadPublications={pubs.reload} onPostChanged={(p) => setForm({ ...form, status: p.status, updated_at: p.updated_at })} />
     </div>
   );
 }

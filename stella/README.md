@@ -44,5 +44,13 @@ Schlüssel/Adressen, Datenbank nur über neue Migrationen, Server-Code nur mit T
 
 ## Stand
 
-Etappe 1 (Gerüst): Login, Besitzer per CLI, Projekte (Typ unveränderlich), Navigation,
-Hell/Dunkel/System, Health, Container. Weitere Etappen: siehe Plan.
+- Etappe 1 (Gerüst): Login, Besitzer per CLI, Projekte (Typ unveränderlich), Navigation,
+  Hell/Dunkel/System, Health, Container.
+- Etappe 2 (Planung): Persona/Marke, Kanäle mit Farben, Kampagnen, Beiträge, Board, Kalender.
+- Etappe 3 (Mediathek + Posting-Log): Medien **nur als Link** (z. B. Google Drive) mit Varianten
+  (Konzept × Länge × Sprache je Kampagne, erneutes Eintragen ersetzt), Caption je Medium, Medien am
+  Beitrag (Caption als Kopie), „Posten von Hand“ (Text kopieren, Medium öffnen, Plattform öffnen,
+  „Als gepostet eintragen“) und Posting-Log („Schon gepostet“, je Kanal einmal). Kalender-Markierungen
+  ✓ kommen nur aus dem Posting-Log.
+
+Weitere Etappen (Schlüssel + Studio-Übergabe, KI/Insights/Admin, Connector): siehe Plan.
