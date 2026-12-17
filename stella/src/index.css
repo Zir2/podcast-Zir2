@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Farb-Token (Stella-Spec 5.3). Kontraste berechnet: Blau 600 statt 500 fuer weisse
+   Schrift auf Knoepfen, Grau 600 fuer gedaempften Text, im Dunkeln Blau 400.
+   Keine Schatten, keine Verlaeufe: Karten leben nur vom Helligkeitsunterschied. */
+:root {
+  --page: 243 244 246;            /* gray-100 */
+  --card: 255 255 255;
+  --foreground: 17 24 39;         /* gray-900 */
+  --muted: 229 231 235;           /* gray-200 */
+  --muted-foreground: 75 85 99;   /* gray-600 */
+  --border: 209 213 219;          /* gray-300 */
+  --primary: 37 99 235;           /* blue-600 */
+  --primary-foreground: 255 255 255;
+  --danger: 220 38 38;
+  --success: 5 150 105;
+  --warning: 217 119 6;
+  color-scheme: light;
+}
+
+/* Umgekehrte Schichtung: im Dunkeln ist die Seite dunkler als die Karte. */
+.dark {
+  --page: 3 7 18;                 /* gray-950 */
+  --card: 17 24 39;               /* gray-900 */
+  --foreground: 243 244 246;
+  --muted: 31 41 55;              /* gray-800 */
+  --muted-foreground: 156 163 175;/* gray-400 */
+  --border: 55 65 81;             /* gray-700 */
+  --primary: 96 165 250;          /* blue-400 */
+  --primary-foreground: 3 7 18;
+  --danger: 248 113 113;
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  color-scheme: dark;
+}
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-page text-foreground font-sans antialiased; }
+
+/* Beruehrungsziele mindestens 44px hoch. Bei reinen Symbol-Knoepfen die Breite
+   zusaetzlich mit w-11 angeben. */
+button, a.btn, input, select, textarea { min-height: 44px; }
+
+:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }

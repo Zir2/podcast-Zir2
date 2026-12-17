@@ -1,0 +1,48 @@
+# Stella
+
+Eigener Dienst zum Planen, Sammeln und Protokollieren von Social-Media-Beiträgen
+(Grundlage: `Stella Spec.md` außerhalb des Repos, Abweichungen in `specs/studio-stella/` – lokal).
+Stella **veröffentlicht nicht selbst**: gepostet wird von Hand, Stella hält fest, wann und wo.
+
+Gleiche Technik wie die Webseite (Vite + React + Tailwind, Hono, postgres.js), gleiche
+`node_modules`, aber **eigener Container, eigene Datenbank, eigene Migrationen**.
+
+## Lokal starten
+
+```bash
+npm run db:up        # Postgres der Webseite (Docker), Stella nutzt darin die Datenbank "stella"
+npm run dev:stella   # API auf 3002, Oberfläche auf http://localhost:5174
+```
+
+Lokaler Login: `admin@zir.test` / `zukunft` (nur mit `STELLA_DEV_OWNER=1` und lokaler Datenbank,
+setzt `scripts/dev-stella.mjs`). Die Datenbank `stella` wird beim ersten Start angelegt.
+
+## Befehle
+
+| Befehl | Wirkung |
+|---|---|
+| `npm run build:stella` | Typecheck, Oberfläche nach `stella/dist/`, Server nach `stella/dist-server/` |
+| `npm run start:stella` | gebauten Server starten (liest `stella/.env`) |
+| `npm run stella:migrate` | Migrationen aus `stella/db/migrations/` einspielen |
+| `npm run stella:owner -- <email>` | Besitzer anlegen bzw. Passwort setzen (keine Registrierung in der App) |
+
+Im Container: `node cli.mjs owner <email>`.
+
+## Aufbau
+
+```
+stella/
+├── server/     Hono-API: app.ts, auth.ts, migrate.ts, cli.ts, api/*.ts
+├── src/        Oberfläche (nav.ts = eine Quelle für Seitenleiste und Tabs)
+├── shared/     Typen für Server und Oberfläche (nur Typen, Type Stripping)
+├── db/migrations/
+└── Dockerfile  Build-Kontext = Repo-Wurzel
+```
+
+Es gelten dieselben Regeln wie für die Webseite (`AGENTS.md`): öffentliches Repo, keine
+Schlüssel/Adressen, Datenbank nur über neue Migrationen, Server-Code nur mit Typ-Syntax.
+
+## Stand
+
+Etappe 1 (Gerüst): Login, Besitzer per CLI, Projekte (Typ unveränderlich), Navigation,
+Hell/Dunkel/System, Health, Container. Weitere Etappen: siehe Plan.

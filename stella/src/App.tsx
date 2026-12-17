@@ -1,0 +1,58 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { api } from './api.ts';
+import { SessionContext, type Session } from './session.ts';
+import { Layout } from './components/Layout.tsx';
+import { LoginPage } from './pages/LoginPage.tsx';
+import { ProjectsPage } from './pages/ProjectsPage.tsx';
+import { ProjectHome } from './pages/ProjectHome.tsx';
+import { Placeholder } from './pages/Placeholder.tsx';
+import { ProfilePage } from './pages/ProfilePage.tsx';
+import { ChannelsPage } from './pages/ChannelsPage.tsx';
+import { CampaignsPage } from './pages/CampaignsPage.tsx';
+import { CampaignPage } from './pages/CampaignPage.tsx';
+import { ProjectSettingsPage } from './pages/ProjectSettingsPage.tsx';
+import { PostPage } from './pages/PostPage.tsx';
+
+export default function App() {
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    api<{ user: { email: string } | null }>('/auth/me')
+      .then((r) => setEmail(r.user?.email ?? null))
+      .catch(() => setEmail(null));
+  }, []);
+
+  const logout = useCallback(async () => {
+    await api('/auth/logout', { method: 'POST', body: {} }).catch(() => {});
+    setEmail(null);
+  }, []);
+
+  if (email === undefined) return <div className="p-8 text-muted-foreground">Lädt …</div>;
+  if (email === null) return <LoginPage onLogin={setEmail} />;
+
+  const session: Session = { email, logout };
+  return (
+    <SessionContext.Provider value={session}>
+      <Layout>
+        <Routes>
+          <Route path="/" element={<ProjectsPage />} />
+          <Route path="/p/:id" element={<ProjectHome />} />
+          <Route path="/p/:id/kampagnen" element={<CampaignsPage />} />
+          <Route path="/p/:id/kampagnen/:cid" element={<CampaignPage />} />
+          <Route path="/p/:id/beitrag/:postId" element={<PostPage />} />
+          <Route path="/p/:id/assets" element={<Placeholder title="Assets" stage={3} />} />
+          <Route path="/p/:id/persona" element={<ProfilePage />} />
+          <Route path="/p/:id/marke" element={<ProfilePage />} />
+          <Route path="/p/:id/kanaele" element={<ChannelsPage />} />
+          <Route path="/p/:id/insights" element={<Placeholder title="Insights" stage={5} />} />
+          <Route path="/p/:id/einstellungen" element={<ProjectSettingsPage />} />
+          {/* Alte Lesezeichen: eigener Kalenderpfad leitet auf die Startansicht um (Spec 5.2) */}
+          <Route path="/p/:id/kalender" element={<Navigate to=".." relative="path" replace />} />
+          <Route path="/admin" element={<Placeholder title="Admin" stage={5} />} />
+          <Route path="*" element={<Placeholder title="Seite nicht gefunden" />} />
+        </Routes>
+      </Layout>
+    </SessionContext.Provider>
+  );
+}

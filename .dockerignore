@@ -22,3 +22,8 @@ zir-backup-*.json
 tools/*/node_modules
 tools/*/dist
 tools/*/.env
+
+# Stella
+stella/dist
+stella/dist-server
+stella/.env

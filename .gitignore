@@ -37,3 +37,7 @@ tools/sicherung/*.log
 tools/mcp-studio/node_modules/
 tools/mcp-studio/dist/
 tools/mcp-studio/.env
+
+# Stella (eigener Dienst in stella/)
+stella/dist/
+stella/dist-server/

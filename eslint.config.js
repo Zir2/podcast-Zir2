@@ -9,12 +9,12 @@ export default tseslint.config(
     // ESLint liest die .gitignore nicht - Build-Artefakte deshalb hier
     // ausschliessen. supabase/functions ist das alte Deno-Backend und wird
     // nicht mehr gebaut.
-    ignores: ['dist', 'dist-server', '.next', 'supabase/functions', 'tools/mcp-studio/dist', 'tools/mcp-studio/node_modules'],
+    ignores: ['dist', 'dist-server', '.next', 'supabase/functions', 'tools/mcp-studio/dist', 'tools/mcp-studio/node_modules', 'stella/dist', 'stella/dist-server'],
   },
   {
     // App-Code: laeuft im Browser
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx}', 'stella/src/**/*.{ts,tsx}'],
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
@@ -34,7 +34,7 @@ export default tseslint.config(
   {
     // API-Server, Skripte und Tool-Configs: laufen in Node
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
-    files: ['server/**/*.ts', 'shared/**/*.ts', 'scripts/**/*.{ts,mjs}', '*.{js,ts}'],
+    files: ['server/**/*.ts', 'shared/**/*.ts', 'scripts/**/*.{ts,mjs}', '*.{js,ts}', 'stella/server/**/*.ts', 'stella/shared/**/*.ts', 'stella/*.{js,ts}'],
     languageOptions: {
       ecmaVersion: 2022,
       globals: globals.node,
