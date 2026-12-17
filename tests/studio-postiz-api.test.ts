@@ -168,7 +168,7 @@ describe.skipIf(!available)('Übergabe an Postiz (/handoff)', () => {
   it('ohne Postiz: Studio meldet "nicht angebunden", Übergabe wird abgelehnt, nichts geht ins Netz', async () => {
     const cfg = await call(withoutPostiz, 'GET', '/api/admin/studio/handoff/config');
     expect(cfg.status).toBe(200);
-    expect(cfg.json).toEqual({ configured: false, target: null, url: null, platforms: [] });
+    expect(cfg.json).toEqual({ targets: [] });
     const send = await call(withoutPostiz, 'POST', '/api/admin/studio/handoff/send', { topic_id: topicId });
     expect(send.status).toBe(400);
     expect(String(send.json.error)).toContain('nicht angebunden');
@@ -183,8 +183,9 @@ describe.skipIf(!available)('Übergabe an Postiz (/handoff)', () => {
   it('zeigt die verbundenen Kanäle, aber nie den Schlüssel', async () => {
     const cfg = await call(withPostiz, 'GET', '/api/admin/studio/handoff/config');
     expect(cfg.status).toBe(200);
-    expect(cfg.json).toMatchObject({ configured: true, target: 'postiz', url: POSTIZ, reachable: true });
-    const platforms = cfg.json.platforms as { platform: string; connected: boolean }[];
+    expect(cfg.json.targets).toHaveLength(1);
+    expect(cfg.json.targets[0]).toMatchObject({ configured: true, target: 'postiz', url: POSTIZ, reachable: true });
+    const platforms = cfg.json.targets[0].platforms as { platform: string; connected: boolean }[];
     expect(platforms.filter((p) => p.connected).map((p) => p.platform).sort()).toEqual(['linkedin', 'x', 'youtube_shorts']);
     expect(cfg.text).not.toContain('postiz-test-schluessel');
     expect(calls[0].auth).toBe('postiz-test-schluessel');

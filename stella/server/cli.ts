@@ -1,6 +1,6 @@
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../../server/auth.ts';
 import { createDb, requireDatabaseUrl } from '../../server/db.ts';
-import { audit } from './auth.ts';
+import { audit, issueToken } from './auth.ts';
 import { migrate } from './migrate.ts';
 
 // Verwaltungsbefehle fuer Stella. Lokal: npm run stella:<befehl>,
@@ -9,7 +9,10 @@ import { migrate } from './migrate.ts';
 
 const USAGE = `Befehle:
   migrate              Stella-Datenbankschema auf den neuesten Stand bringen
-  owner <email>        Besitzer anlegen oder sein Passwort neu setzen`;
+  owner <email>        Besitzer anlegen oder sein Passwort neu setzen
+  token <name> [projekt-id]
+                       API-Schluessel ausstellen (mit Projekt-ID: nur fuer dieses Projekt).
+                       Der Schluessel wird nur einmal angezeigt.`;
 
 const [command, ...args] = process.argv.slice(2);
 if (!command || command === '--help' || command === '-h') {
@@ -47,6 +50,25 @@ try {
       await sql`delete from sessions where user_id = ${user.id}`;
       await audit(sql, user, 'cli', 'set-password', 'user', user.id);
       console.log(`Besitzer ${user.email} eingerichtet. Alte Sitzungen sind abgemeldet.`);
+      break;
+    }
+    case 'token': {
+      const name = args[0]?.trim();
+      if (!name) throw new Error('Name fehlt: npm run stella:token -- <name> [projekt-id]');
+      const projectId = args[1]?.trim() || null;
+      await migrate(sql);
+      const [owner] = await sql<{ id: string; email: string }[]>`select id, email from users order by created_at limit 1`;
+      if (!owner) throw new Error('Es gibt noch keinen Besitzer. Zuerst: npm run stella:owner -- <email>');
+      if (projectId) {
+        if (!/^[0-9a-f-]{36}$/i.test(projectId)) throw new Error('Die Projekt-ID ist keine gueltige ID.');
+        const [p] = await sql`select id from projects where id = ${projectId} and owner_id = ${owner.id}`;
+        if (!p) throw new Error('Projekt nicht gefunden.');
+      }
+      const { token, row } = await issueToken(sql, owner.id, name, projectId);
+      await audit(sql, owner, 'cli', 'create', 'api_token', row.id, { name, project_id: projectId });
+      console.log(projectId ? `Projektschluessel "${name}" ausgestellt:` : `Besitzerweiter Schluessel "${name}" ausgestellt (so maechtig wie das Passwort):`);
+      console.log(token);
+      console.log('Er wird nicht noch einmal angezeigt.');
       break;
     }
     default:

@@ -25,6 +25,7 @@ setzt `scripts/dev-stella.mjs`). Die Datenbank `stella` wird beim ersten Start a
 | `npm run start:stella` | gebauten Server starten (liest `stella/.env`) |
 | `npm run stella:migrate` | Migrationen aus `stella/db/migrations/` einspielen |
 | `npm run stella:owner -- <email>` | Besitzer anlegen bzw. Passwort setzen (keine Registrierung in der App) |
+| `npm run stella:token -- <name> [projekt-id]` | API-Schlüssel ausstellen (mit Projekt-ID nur für dieses Projekt); wird nur einmal angezeigt |
 
 Im Container: `node cli.mjs owner <email>`.
 
@@ -52,5 +53,12 @@ Schlüssel/Adressen, Datenbank nur über neue Migrationen, Server-Code nur mit T
   Beitrag (Caption als Kopie), „Posten von Hand“ (Text kopieren, Medium öffnen, Plattform öffnen,
   „Als gepostet eintragen“) und Posting-Log („Schon gepostet“, je Kanal einmal). Kalender-Markierungen
   ✓ kommen nur aus dem Posting-Log.
+- Etappe 4 (Schlüssel + Studio-Übergabe): API-Schlüssel (`Authorization: Bearer stella_…`, nur als
+  sha256 gespeichert, Klartext einmal). Projektschlüssel sehen nur ihr Projekt und nur Medien,
+  Kampagnen, Captions, Beiträge und Posting-Log (Kanäle nur lesen), sonst 403. Anlegen unter
+  Projekt-Einstellungen oder per CLI. Das Studio der Webseite übergibt mit `STELLA_URL` +
+  `STELLA_API_KEY` je Folge eine Kampagne (`external_ref` `zir-topic:<id>`), je Beitrag einen Beitrag
+  (`zir-post:<id>`) und je Clip mit Video-Link ein Medium (Variante, wenn die Clip-Zeiten bekannt sind).
+  Erneutes Senden aktualisiert statt zu verdoppeln.
 
-Weitere Etappen (Schlüssel + Studio-Übergabe, KI/Insights/Admin, Connector): siehe Plan.
+Weitere Etappen (KI/Insights/Admin, Connector): siehe Plan.

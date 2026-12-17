@@ -4,6 +4,7 @@ import { Save, Trash2 } from 'lucide-react';
 import { api } from '../api.ts';
 import { errorText, useProject } from '../data.ts';
 import { ErrorText } from '../components/bits.tsx';
+import { ProjectTokens } from '../components/ProjectTokens.tsx';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
 import { PROJECT_TYPE_LABELS, type Project } from '../../shared/types.ts';
 
@@ -68,9 +69,10 @@ export function ProjectSettingsPage() {
           <ErrorText text={err} />
         </div>
       </section>
+      <ProjectTokens projectId={form.id} />
       <section className={`${card} flex flex-col gap-3`}>
         <h2 className="font-semibold text-danger">Projekt löschen</h2>
-        <p className="text-sm text-muted-foreground">Löscht das Projekt mit allen Kanälen, Kampagnen und Beiträgen. Das lässt sich nicht rückgängig machen.</p>
+        <p className="text-sm text-muted-foreground">Löscht das Projekt mit allen Kanälen, Kampagnen, Beiträgen, Medien und API-Schlüsseln. Das lässt sich nicht rückgängig machen.</p>
         <button type="button" className={`${btnSecondary} self-start`} onClick={() => void remove()}><Trash2 className="h-4 w-4" aria-hidden /> Projekt löschen …</button>
       </section>
     </div>

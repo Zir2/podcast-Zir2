@@ -9,6 +9,17 @@ export const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
   brand: 'Marke',
 };
 
+// API-Schluessel ohne Hash (Liste). project_id null = besitzerweit.
+export interface ApiToken {
+  id: string;
+  name: string;
+  project_id: string | null;
+  project_name?: string | null;
+  prefix: string;
+  created_at: string;
+  last_used_at: string | null;
+}
+
 export interface Project {
   id: string;
   name: string;

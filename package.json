@@ -26,7 +26,8 @@
     "build:stella": "tsc -p stella/tsconfig.json && tsc -p stella/tsconfig.server.json && vite build --config stella/vite.config.ts && esbuild stella/server/index.ts stella/server/cli.ts --bundle --platform=node --format=esm --target=node22 --outdir=stella/dist-server --out-extension:.js=.mjs --log-level=warning",
     "start:stella": "node --env-file-if-exists=stella/.env stella/dist-server/index.mjs",
     "stella:migrate": "node --env-file-if-exists=stella/.env stella/server/cli.ts migrate",
-    "stella:owner": "node --env-file-if-exists=stella/.env stella/server/cli.ts owner"
+    "stella:owner": "node --env-file-if-exists=stella/.env stella/server/cli.ts owner",
+    "stella:token": "node --env-file-if-exists=stella/.env stella/server/cli.ts token"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

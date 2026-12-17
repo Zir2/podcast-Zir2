@@ -28,15 +28,17 @@ async function project(sql: Sql, c: Ctx) {
   return loadProject(sql, c.get('user').id, c.get('scopeProjectId'), c.req.param('pid') ?? '');
 }
 
-// Ein Projektschluessel (Etappe 4) darf Kanaele nur lesen.
-function ownerOnly(c: Ctx, what: string) {
-  if (c.get('scopeProjectId')) fail(403, `Dieser Schlüssel darf ${what} nicht ändern.`);
+// Ein Projektschluessel darf nur die Medien-/Posting-Flaeche (Spec 2):
+// Medien, Kampagnen, Captions, Beitraege + Posting-Log, Kanaele nur lesen.
+function ownerOnly(c: Ctx, what: string, verb = 'ändern') {
+  if (c.get('scopeProjectId')) fail(403, `Dieser Projektschlüssel darf ${what} nicht ${verb}.`);
 }
 
 // Planung unter /api/projects/:pid/... - Profile, Kanaele, Kampagnen, Beitraege.
 export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
   // --- Profile ---------------------------------------------------------------
   api.get('/:pid/profiles/:kind', async (c) => {
+    ownerOnly(c, 'Profile', 'lesen');
     const p = await project(sql, c);
     const spec = profileSpec(c.req.param('kind'), p.type);
     const cols = spec.fields.map((f) => f.key).join(', ');
@@ -126,6 +128,7 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
              (select count(*)::int from posts x where x.campaign_id = k.id) as post_count,
              (select count(*)::int from assets x where x.campaign_id = k.id) as asset_count
       from campaigns k where k.project_id = ${p.id}
+        and (${c.req.query('external_ref') ?? null}::text is null or k.external_ref = ${c.req.query('external_ref') ?? null})
       order by coalesce(k.starts_on, k.created_at::date) desc, k.created_at desc
     `;
     return c.json({ campaigns: rows });
@@ -211,6 +214,7 @@ export function registerPlanning(api: Hono<StellaEnv>, sql: Sql) {
         and (${channel}::uuid is null or channel_id = ${channel})
         and (${from}::timestamptz is null or scheduled_at >= ${from})
         and (${to}::timestamptz is null or scheduled_at < ${to})
+        and (${q.external_ref ?? null}::text is null or external_ref = ${q.external_ref ?? null})
       order by scheduled_at nulls last, created_at
       limit 2000
     `;

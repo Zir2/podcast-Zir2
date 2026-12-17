@@ -269,13 +269,15 @@ export async function publishSocialPosts(
   });
 }
 
-/** Übergabe-Ziel auf dem Server (heute Postiz). configured=false: Studio läuft ohne Übergabe weiter. */
+/** Ein eingerichtetes Übergabe-Ziel auf dem Server (Postiz oder Stella). */
 export interface HandoffConfig {
   configured: boolean;
   target: string | null;
   url: string | null;
   reachable?: boolean;
   error?: string;
+  /** nur Stella: das Projekt, in das übergeben wird */
+  project?: { id: string; name: string };
   platforms: { platform: SocialPlatform; connected: boolean; name: string | null }[];
 }
 
@@ -286,23 +288,25 @@ export interface HandoffResult {
   note: string | null;
 }
 
-export const HANDOFF_TARGET_LABELS: Record<string, string> = { postiz: 'Postiz' };
+export const HANDOFF_TARGET_LABELS: Record<string, string> = { postiz: 'Postiz', stella: 'Stella' };
 
-export async function loadHandoffConfig(): Promise<HandoffConfig> {
+/** Eingerichtete Übergabe-Ziele. Leer: Studio läuft ohne Übergabe weiter (Knöpfe ausgeblendet). */
+export async function loadHandoffTargets(): Promise<HandoffConfig[]> {
   try {
-    return await api<HandoffConfig>('/admin/studio/handoff/config');
+    return (await api<{ targets: HandoffConfig[] }>('/admin/studio/handoff/config')).targets ?? [];
   } catch {
-    return { configured: false, target: null, url: null, platforms: [] };
+    return [];
   }
 }
 
-/** Übergibt Beiträge als Entwurf an das Übergabe-Ziel (Postiz). Schon übergebene nur mit resend. */
+/** Übergibt Beiträge an ein Ziel (Postiz: Entwurf; Stella: zum Posten von Hand). Schon übergebene nur mit resend. */
 export async function sendHandoff(
   topicId: string,
+  target: string,
   postIds?: string[],
   resend = false,
 ): Promise<{ created: number; stopped: string | null; results: HandoffResult[] }> {
-  const body: Record<string, unknown> = { topic_id: topicId };
+  const body: Record<string, unknown> = { topic_id: topicId, target };
   if (postIds && postIds.length > 0) body.post_ids = postIds;
   if (resend) body.resend = true;
   return api('/admin/studio/handoff/send', { method: 'POST', body });

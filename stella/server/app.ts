@@ -8,6 +8,7 @@ import { hasPgCode } from '../../server/http.ts';
 import { requireUser, type StellaEnv } from './auth.ts';
 import { authApi } from './api/auth.ts';
 import { projectsApi } from './api/projects.ts';
+import { tokensApi } from './api/tokens.ts';
 
 export interface StellaAppOptions {
   sql: Sql;
@@ -46,6 +47,9 @@ export function createStellaApp({ sql, staticDir, log = console.error }: StellaA
   app.use('/api/projects/*', requireUser(sql));
   app.use('/api/projects', requireUser(sql));
   app.route('/api/projects', projectsApi(sql));
+  app.use('/api/tokens/*', requireUser(sql));
+  app.use('/api/tokens', requireUser(sql));
+  app.route('/api/tokens', tokensApi(sql));
   app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden.' }, 404));
 
   if (staticDir) {

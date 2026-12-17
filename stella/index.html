@@ -1,14 +1,14 @@
 <!doctype html>
 <html lang="de">
   <head>
-    <!-- Muss das erste Skript sein: setzt Hell/Dunkel vor dem ersten Bild, sonst blitzt das helle Thema auf. -->
+    <!-- Muss das erste Skript sein: setzt Hell/Dunkel vor dem ersten Bild. Standard ist Dunkel (Studio-Look). -->
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('stella-theme');
-          var dark = t === 'dark' || ((!t || t === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          if (dark) document.documentElement.classList.add('dark');
-        } catch (e) {}
+          var t = localStorage.getItem('stella-look');
+          var light = t === 'light' || (t === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (!light) document.documentElement.classList.add('dark');
+        } catch (e) { document.documentElement.classList.add('dark'); }
       })();
     </script>
     <meta charset="UTF-8" />

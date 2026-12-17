@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
+import { HTTPException } from 'hono/http-exception';
 import { SESSION_COOKIE, getSessionAdmin, type AdminIdentity } from '../auth.ts';
 import type { Sql, Tx } from '../db.ts';
 import { fail, hasPgCode, readBody, uuid, type AppEnv, type Body } from '../http.ts';
@@ -30,6 +31,19 @@ import {
   type PostizIntegration,
   type PostizMedia,
 } from '../../shared/studioPostiz.ts';
+import {
+  buildStellaAsset,
+  buildStellaCampaign,
+  buildStellaPost,
+  captionForClip,
+  matchStellaChannel,
+  postRef,
+  STELLA_TARGET,
+  stellaError,
+  topicRef,
+  type StellaChannel,
+  type StudioClip,
+} from '../../shared/studioStella.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -41,8 +55,8 @@ import {
 //   POST /ai/run        KI-Auftrag ueber OpenRouter ausfuehren
 //   POST /notify        E-Mail-Hinweis an das andere Mitglied (Resend)
 //   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare (Tabelle studio_files)
-//   GET  /handoff/config  Gibt es ein Übergabe-Ziel (Postiz)? Welche Kanäle sind dort verbunden?
-//   POST /handoff/send    Social-Media-Beiträge einer Folge als Entwurf an Postiz übergeben
+//   GET  /handoff/config  Welche Übergabe-Ziele (Postiz, Stella) sind eingerichtet? Welche Kanäle?
+//   POST /handoff/send    Social-Media-Beiträge einer Folge an ein Ziel übergeben (target)
 //
 // Zugang: Admin-Session (Cookie) ODER ein Studio-Schluessel
 // (Authorization: Bearer ...), siehe db/migrations/0003_studio_api_tokens.sql.
@@ -89,6 +103,7 @@ const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
 const SOCIAL_WEBHOOK_TIMEOUT_MS = 30_000;
 const POSTIZ_TIMEOUT_MS = 60_000;
+const STELLA_TIMEOUT_MS = 30_000;
 const VIDEO_TIMEOUT_MS = 120_000;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
@@ -722,21 +737,235 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     return { blob: new Blob(chunks, { type }), type };
   }
 
-  api.get('/handoff/config', async (c) => {
+  // --- Stella (eigener Dienst, stella/) ----------------------------------------
+  // An nur mit STELLA_URL + STELLA_API_KEY (Projektschlüssel aus Stella →
+  // Projekt-Einstellungen). STELLA_PROJECT_ID optional: ohne sie nimmt das Studio
+  // das eine Projekt, das ein Projektschlüssel sieht.
+  const stellaConfig = () => {
+    const url = env.STELLA_URL?.trim().replace(/\/+$/, '') ?? '';
+    const key = env.STELLA_API_KEY?.trim() ?? '';
+    if (!url || !key || !/^https?:\/\//i.test(url)) return null;
+    return { url, key, projectId: env.STELLA_PROJECT_ID?.trim() || null };
+  };
+
+  type StellaCfg = NonNullable<ReturnType<typeof stellaConfig>>;
+
+  async function stellaCall(cfg: StellaCfg, path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; json: unknown }> {
+    const res = await fetchFn(`${cfg.url}/api${path}`, {
+      method: init.method ?? 'GET',
+      signal: AbortSignal.timeout(STELLA_TIMEOUT_MS),
+      headers: {
+        Authorization: `Bearer ${cfg.key}`,
+        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+    const text = await res.text();
+    let json: unknown = null;
+    try {
+      json = text ? JSON.parse(text) : null;
+    } catch {
+      json = text;
+    }
+    return { status: res.status, json };
+  }
+
+  // Wie stellaCall, aber Fehler werden zu einem Satz für die Oberfläche (502/429).
+  async function stellaOk<T>(cfg: StellaCfg, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
+    let r: { status: number; json: unknown };
+    try {
+      r = await stellaCall(cfg, path, init);
+    } catch (e) {
+      fail(502, `Stella nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`);
+    }
+    if (r.status === 401 || r.status === 403) fail(502, `Stella lehnt den Schlüssel ab (STELLA_API_KEY prüfen). ${stellaError(r.json)}`.trim());
+    if (r.status < 200 || r.status >= 300) fail(502, `Stella antwortete mit HTTP ${r.status}${stellaError(r.json) ? `: ${stellaError(r.json)}` : ''}.`);
+    return r.json as T;
+  }
+
+  // Satz aus fail() (steckt im Antwort-Body der HTTPException) oder aus einem normalen Fehler.
+  async function errorSentence(e: unknown, fallback: string): Promise<string> {
+    if (e instanceof HTTPException) {
+      const body = await e.getResponse().clone().json().catch(() => null) as { error?: unknown } | null;
+      if (typeof body?.error === 'string') return body.error;
+    }
+    return e instanceof Error && e.message ? e.message : fallback;
+  }
+
+  async function stellaProject(cfg: StellaCfg): Promise<{ id: string; name: string }> {
+    if (cfg.projectId) {
+      if (!/^[0-9a-f-]{36}$/i.test(cfg.projectId)) fail(502, 'STELLA_PROJECT_ID ist keine gültige ID.');
+      return (await stellaOk<{ project: { id: string; name: string } }>(cfg, `/projects/${cfg.projectId}`)).project;
+    }
+    const list = (await stellaOk<{ projects: { id: string; name: string }[] }>(cfg, '/projects')).projects;
+    if (list.length !== 1) {
+      fail(502, list.length === 0
+        ? 'Stella zeigt kein Projekt. Projektschlüssel in Stella anlegen (Projekt-Einstellungen).'
+        : 'Der Stella-Schlüssel sieht mehrere Projekte. STELLA_PROJECT_ID setzen oder einen Projektschlüssel verwenden.');
+    }
+    return list[0];
+  }
+
+  const loadStellaChannels = async (cfg: StellaCfg, pid: string) =>
+    (await stellaOk<{ channels: StellaChannel[] }>(cfg, `/projects/${pid}/channels`)).channels;
+
+  async function postizTargetInfo() {
     const cfg = postizConfig();
-    if (!cfg) return c.json({ configured: false, target: null, url: null, platforms: [] });
+    if (!cfg) return null;
     try {
       const integrations = await loadPostizIntegrations(cfg);
       const platforms = (Object.keys(POSTIZ_IDENTIFIERS) as WebhookSocialPlatform[]).map((platform) => {
         const hit = matchIntegration(platform, integrations);
         return { platform, connected: Boolean(hit), name: hit?.name ?? null };
       });
-      return c.json({ configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: true, platforms });
+      return { configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: true, platforms };
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Postiz nicht erreichbar.';
-      return c.json({ configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: false, error: msg, platforms: [] });
+      return { configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: false, error: msg, platforms: [] };
     }
+  }
+
+  async function stellaTargetInfo() {
+    const cfg = stellaConfig();
+    if (!cfg) return null;
+    try {
+      const project = await stellaProject(cfg);
+      const channels = await loadStellaChannels(cfg, project.id);
+      // Ohne passenden Stella-Kanal wird trotzdem übergeben (Plattform als Absicht).
+      const platforms = (Object.keys(POSTIZ_IDENTIFIERS) as WebhookSocialPlatform[]).map((platform) => {
+        const hit = matchStellaChannel(platform, channels);
+        return { platform, connected: Boolean(hit), name: hit?.name ?? null };
+      });
+      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: true, project, platforms };
+    } catch (e) {
+      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: false, error: await errorSentence(e, 'Stella nicht erreichbar.'), platforms: [] };
+    }
+  }
+
+  // Liste der eingerichteten Ziele; leer = Studio läuft ohne Übergabe.
+  api.get('/handoff/config', async (c) => {
+    const targets = (await Promise.all([postizTargetInfo(), stellaTargetInfo()])).filter((t) => t !== null);
+    return c.json({ targets });
   });
+
+  type StellaSendPost = WebhookPostInput & { handoff_target: string | null; handoff_ref: string | null };
+
+  // Übergabe an Stella: Kampagne je Folge, Beitrag je Studio-Beitrag, Medium je Clip
+  // mit Video-Link. Wiedergefunden wird alles über external_ref bzw. den
+  // Varianten-Schlüssel - nichts wird doppelt angelegt.
+  async function sendToStella(
+    cfg: StellaCfg,
+    topic: { id: string; title: string; episode_number: number | null; publish_date: string | null },
+    posts: StellaSendPost[],
+    clips: StudioClip[],
+    email: string,
+    resend: boolean,
+  ) {
+    const project = await stellaProject(cfg);
+    const base = `/projects/${project.id}`;
+    const channels = await loadStellaChannels(cfg, project.id);
+
+    const found = await stellaOk<{ campaigns: { id: string }[] }>(cfg, `${base}/campaigns?external_ref=${encodeURIComponent(topicRef(topic.id))}`);
+    const campaignId = found.campaigns[0]?.id
+      ?? (await stellaOk<{ campaign: { id: string } }>(cfg, `${base}/campaigns`, { method: 'POST', body: buildStellaCampaign(topic) })).campaign.id;
+
+    const clipById = new Map(clips.map((cl) => [cl.id, cl]));
+    const assetFor = new Map<string, { id: string | null; note: string | null }>();
+    async function ensureAsset(clipId: string | null): Promise<{ id: string | null; note: string | null }> {
+      const clip = clipId ? clipById.get(clipId) : undefined;
+      if (!clip || !clip.video_url?.trim()) return { id: null, note: null };
+      const cached = assetFor.get(clip.id);
+      if (cached) return cached;
+      const body = buildStellaAsset(clip, campaignId, captionForClip(clip.id, posts));
+      let out: { id: string | null; note: string | null };
+      try {
+        if (!('creative' in body)) {
+          // Ohne Clip-Zeiten keine Variante: über den Link wiederfinden.
+          const list = await stellaOk<{ assets: { id: string; url: string }[] }>(cfg, `${base}/assets?campaign_id=${campaignId}`);
+          const hit = list.assets.find((a) => a.url === body.url);
+          if (hit) {
+            out = { id: hit.id, note: null };
+            assetFor.set(clip.id, out);
+            return out;
+          }
+        }
+        const created = await stellaOk<{ asset: { id: string } }>(cfg, `${base}/assets`, { method: 'POST', body });
+        out = { id: created.asset.id, note: null };
+      } catch (e) {
+        out = { id: null, note: `Video-Link nicht in Stella übernommen (${await errorSentence(e, 'Fehler')}).` };
+      }
+      assetFor.set(clip.id, out);
+      return out;
+    }
+
+    type Result = { post_id: string; platform: string; result: 'angelegt' | 'uebersprungen' | 'fehler'; note: string | null };
+    const results: Result[] = [];
+    let stop: string | null = null;
+
+    for (const p of posts) {
+      const label = WEBHOOK_PLATFORM_LABELS[p.platform] ?? p.platform;
+      if (stop) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
+        continue;
+      }
+      if (p.handoff_ref && p.handoff_target === STELLA_TARGET && !resend) {
+        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: 'Schon an Stella übergeben.' });
+        continue;
+      }
+      const channel = matchStellaChannel(p.platform, channels);
+      const stellaPost = buildStellaPost({ post: p, campaignId, channel });
+      let postId: string;
+      try {
+        const existing = await stellaOk<{ posts: { id: string; status: string }[] }>(cfg, `${base}/posts?external_ref=${encodeURIComponent(postRef(p.id))}`);
+        if (existing.posts[0]) {
+          // external_ref ist beim Anlegen gesetzt und bleibt; beim Ändern nicht mitschicken.
+          // Was in Stella schon auf „Veröffentlicht“ steht, setzt das Studio nicht zurück.
+          const { external_ref: _ref, status, ...rest } = stellaPost;
+          void _ref;
+          const patch = existing.posts[0].status === 'published' ? rest : { ...rest, status };
+          postId = (await stellaOk<{ post: { id: string } }>(cfg, `${base}/posts/${existing.posts[0].id}`, { method: 'PATCH', body: patch })).post.id;
+        } else {
+          postId = (await stellaOk<{ post: { id: string } }>(cfg, `${base}/posts`, { method: 'POST', body: stellaPost })).post.id;
+        }
+      } catch (e) {
+        const msg = await errorSentence(e, 'Stella nicht erreichbar.');
+        if (/Schlüssel|nicht erreichbar/.test(msg)) stop = msg;
+        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: msg });
+        continue;
+      }
+
+      const notes: string[] = [];
+      if (!channel) notes.push(`In Stella gibt es noch keinen ${label}-Kanal – Plattform als Absicht eingetragen.`);
+      const asset = await ensureAsset(p.clip_id);
+      if (asset.note) notes.push(asset.note);
+      if (asset.id) {
+        const r = await stellaCall(cfg, `${base}/posts/${postId}/assets`, { method: 'POST', body: { asset_id: asset.id } }).catch(() => null);
+        // 409 = hängt schon dran (erneute Übergabe) - kein Fehler.
+        if (!r || (r.status >= 300 && r.status !== 409)) notes.push('Video konnte nicht an den Stella-Beitrag gehängt werden.');
+      }
+      const note = notes.length ? notes.join(' ') : null;
+      await asUser(email, async (tx) => {
+        await tx`
+          update studio_social_posts set
+            handoff_target = ${STELLA_TARGET},
+            handoff_ref = ${postId},
+            handoff_at = now(),
+            handoff_note = ${note},
+            updated_at = now()
+          where id = ${p.id}
+        `;
+      });
+      results.push({ post_id: p.id, platform: p.platform, result: 'angelegt', note });
+    }
+
+    return {
+      ok: true,
+      target: STELLA_TARGET,
+      created: results.filter((r) => r.result === 'angelegt').length,
+      stopped: stop,
+      results,
+    };
+  }
 
   api.post('/handoff/send', async (c) => {
     const body = await readBody(c);
@@ -747,13 +976,21 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       postIds = body.post_ids.map((id) => uuid(id, 'Beitrags-ID'));
     }
     const resend = body.resend === true;
+    const target = body.target === undefined ? POSTIZ_TARGET : body.target;
+    if (target !== POSTIZ_TARGET && target !== STELLA_TARGET) fail(400, 'Unbekanntes Übergabe-Ziel.');
 
     const cfg = postizConfig();
-    if (!cfg) {
+    const sCfg = stellaConfig();
+    if (target === POSTIZ_TARGET && !cfg) {
       fail(400, 'Postiz ist noch nicht angebunden. POSTIZ_URL und POSTIZ_API_KEY auf dem Server setzen (lokal .env, sonst Coolify).');
     }
+    if (target === STELLA_TARGET && !sCfg) {
+      fail(400, 'Stella ist noch nicht angebunden. STELLA_URL und STELLA_API_KEY auf dem Server setzen (lokal .env, sonst Coolify).');
+    }
 
-    const [topic] = await sql<{ id: string; title: string }[]>`select id, title from studio_topics where id = ${topicId}`;
+    const [topic] = await sql<{ id: string; title: string; episode_number: number | null; publish_date: string | null }[]>`
+      select id, title, episode_number, publish_date from studio_topics where id = ${topicId}
+    `;
     if (!topic) fail(404, 'Thema nicht gefunden.');
 
     const blockedGuests = await sql<{ id: string }[]>`
@@ -776,6 +1013,14 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
           order by scheduled_date asc nulls last, platform asc
         `;
     if (posts.length === 0) fail(400, 'Keine offenen Beiträge zum Übergeben vorhanden.');
+
+    if (target === STELLA_TARGET) {
+      const clipRows = await sql<StudioClip[]>`
+        select id, video_url, start_ms, end_ms, headline, hook from studio_clips where topic_id = ${topicId}
+      `;
+      return c.json(await sendToStella(sCfg!, topic, posts, clipRows, c.get('admin').email, resend));
+    }
+    if (!cfg) fail(400, 'Postiz ist noch nicht angebunden.');
 
     const integrations = await loadPostizIntegrations(cfg);
     const clips = new Map(

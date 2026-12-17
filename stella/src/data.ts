@@ -33,9 +33,9 @@ export function useChannels(projectId: string | undefined) {
 
 const TONE_CLASSES = {
   gray: 'bg-muted text-foreground',
-  amber: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200',
-  emerald: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200',
-  blue: 'bg-blue-100 text-blue-900 dark:bg-blue-950 dark:text-blue-200',
+  amber: 'bg-amber-100 text-amber-900 dark:bg-amber-400/10 dark:text-amber-200',
+  emerald: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-400/10 dark:text-emerald-200',
+  blue: 'bg-cyan-100 text-cyan-900 dark:bg-cyan-400/10 dark:text-cyan-200',
 } as const;
 
 export function statusClasses(status: PostStatus): string {

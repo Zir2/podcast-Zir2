@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, Save } from 'lucide-react';
 import { AiSettings, loadSettings, loadTemplates, monthCostUsd, PromptTemplate, saveSettings, saveTemplate } from './ai';
-import { activePlatforms, ALL_PLATFORMS, loadHandoffConfig, loadSocialWebhookConfig, PLATFORM_LABELS, type HandoffConfig, type SocialPlatform } from './social';
+import { activePlatforms, ALL_PLATFORMS, loadHandoffTargets, loadSocialWebhookConfig, PLATFORM_LABELS, type HandoffConfig, type SocialPlatform } from './social';
 
 const input = 'w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400';
 const btn = 'inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium disabled:opacity-50';
@@ -63,7 +63,7 @@ export default function SettingsPage() {
   const [notify, setNotify] = useState(false);
   const [cloudFolderUrl, setCloudFolderUrl] = useState('');
   const [webhookConfigured, setWebhookConfigured] = useState(false);
-  const [handoff, setHandoff] = useState<HandoffConfig | null>(null);
+  const [handoffs, setHandoffs] = useState<HandoffConfig[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -71,12 +71,12 @@ export default function SettingsPage() {
   useEffect(() => {
     (async () => {
       try {
-        const [s, t, c, wh, ho] = await Promise.all([loadSettings(), loadTemplates(), monthCostUsd(), loadSocialWebhookConfig(), loadHandoffConfig()]);
+        const [s, t, c, wh, ho] = await Promise.all([loadSettings(), loadTemplates(), monthCostUsd(), loadSocialWebhookConfig(), loadHandoffTargets()]);
         setSettings(s);
         setTemplates(t);
         setSpent(c);
         setWebhookConfigured(wh.configured);
-        setHandoff(ho);
+        setHandoffs(ho);
         if (s) {
           setModel(s.model);
           setLimit(String(s.monthly_limit_usd));
@@ -176,39 +176,8 @@ export default function SettingsPage() {
               Erscheint im Schritt „Social Media“ als Direkt-Button, damit ihr fertige Videos sofort im gemeinsamen Ordner ablegen und am Clip verlinken könnt.
             </p>
           </div>
-          <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-2" data-testid="settings-postiz">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="font-medium text-white">Postiz (Beiträge als Entwurf übergeben)</span>
-              <span className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                handoff?.configured && handoff.reachable !== false
-                  ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                  : handoff?.configured
-                    ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
-                    : 'border-white/15 bg-white/5 text-slate-400'
-              }`}>
-                {!handoff?.configured ? 'Nicht angebunden' : handoff.reachable === false ? 'Nicht erreichbar' : 'Angebunden'}
-              </span>
-            </div>
-            {!handoff?.configured ? (
-              <p className="text-slate-400">
-                Optional. Ohne Postiz funktioniert das Studio vollständig; Beiträge lassen sich wie bisher kopieren.
-                Zum Anbinden <code>POSTIZ_URL</code> und <code>POSTIZ_API_KEY</code> in <code>.env</code> bzw. Coolify eintragen
-                (Anleitung: <code>deploy/postiz.md</code>).
-              </p>
-            ) : handoff.reachable === false ? (
-              <p className="text-amber-200">{handoff.error}</p>
-            ) : (
-              <ul className="flex flex-wrap gap-1.5">
-                {handoff.platforms.map(p => (
-                  <li key={p.platform} className={`rounded-full border px-2 py-0.5 ${
-                    p.connected ? 'border-emerald-500/40 text-emerald-200' : 'border-white/15 text-slate-500'
-                  }`}>
-                    {PLATFORM_LABELS[p.platform]}: {p.connected ? `verbunden${p.name ? ` (${p.name})` : ''}` : 'in Postiz nicht verbunden'}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
+          <HandoffBox target="postiz" cfg={handoffs.find(h => h.target === 'postiz') ?? null} />
+          <HandoffBox target="stella" cfg={handoffs.find(h => h.target === 'stella') ?? null} />
           <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-1">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-medium text-white">Offene Social-Media-Schnittstelle (Webhook, z. B. n8n)</span>
@@ -252,6 +221,63 @@ export default function SettingsPage() {
           </div>
         </details>
       </main>
+    </div>
+  );
+}
+
+const HANDOFF_TEXT = {
+  postiz: {
+    title: 'Postiz (Beiträge als Entwurf übergeben)',
+    off: <>Optional. Ohne Postiz funktioniert das Studio vollständig; Beiträge lassen sich wie bisher kopieren.
+      Zum Anbinden <code>POSTIZ_URL</code> und <code>POSTIZ_API_KEY</code> in <code>.env</code> bzw. Coolify eintragen
+      (Anleitung: <code>deploy/postiz.md</code>).</>,
+    missing: 'in Postiz nicht verbunden',
+    present: 'verbunden',
+  },
+  stella: {
+    title: 'Stella (Beiträge und Video-Links übergeben, gepostet wird von Hand)',
+    off: <>Optional, unabhängig von Postiz. Zum Anbinden in Stella unter Projekt-Einstellungen einen API-Schlüssel anlegen und
+      <code> STELLA_URL</code> sowie <code>STELLA_API_KEY</code> in <code>.env</code> bzw. Coolify eintragen.</>,
+    missing: 'kein Stella-Kanal (Plattform wird als Absicht übergeben)',
+    present: 'Kanal',
+  },
+} as const;
+
+/** Status eines Übergabe-Ziels in den Einstellungen. Nicht eingerichtet = nur Hinweis. */
+function HandoffBox({ target, cfg }: { target: 'postiz' | 'stella'; cfg: HandoffConfig | null }) {
+  const t = HANDOFF_TEXT[target];
+  return (
+    <div className="rounded-xl border border-white/10 bg-slate-950/40 p-3 text-xs text-slate-300 space-y-2" data-testid={`settings-${target}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-medium text-white">{t.title}</span>
+        <span className={`rounded-full border px-2 py-0.5 text-[11px] ${
+          cfg?.configured && cfg.reachable !== false
+            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+            : cfg?.configured
+              ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
+              : 'border-white/15 bg-white/5 text-slate-400'
+        }`}>
+          {!cfg?.configured ? 'Nicht angebunden' : cfg.reachable === false ? 'Nicht erreichbar' : 'Angebunden'}
+        </span>
+      </div>
+      {!cfg?.configured ? (
+        <p className="text-slate-400">{t.off}</p>
+      ) : cfg.reachable === false ? (
+        <p className="text-amber-200">{cfg.error}</p>
+      ) : (
+        <>
+          {cfg.project && <p>Projekt in Stella: <strong className="text-white">{cfg.project.name}</strong></p>}
+          <ul className="flex flex-wrap gap-1.5">
+            {cfg.platforms.map(p => (
+              <li key={p.platform} className={`rounded-full border px-2 py-0.5 ${
+                p.connected ? 'border-emerald-500/40 text-emerald-200' : 'border-white/15 text-slate-500'
+              }`}>
+                {PLATFORM_LABELS[p.platform]}: {p.connected ? `${t.present}${p.name ? ` (${p.name})` : ''}` : t.missing}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }

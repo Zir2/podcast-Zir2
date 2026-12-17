@@ -17,11 +17,12 @@ import {
   Send,
   Settings,
   Sparkles,
+  Star,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { HANDOFF_TARGET_LABELS, loadHandoffConfig } from '../studio/social';
+import { HANDOFF_TARGET_LABELS, loadHandoffTargets } from '../studio/social';
 
 type Item = {
   to: string;
@@ -32,13 +33,17 @@ type Item = {
   external?: boolean;
   /** weitere Pfade, bei denen der Eintrag markiert bleibt */
   also?: string;
+  /** Verweis (z. B. „Einrichten“), wird nie als aktive Seite markiert */
+  hint?: boolean;
 };
+
+type Group = { title: string; items: Item[] };
 
 /**
  * Eine einzige Quelle für das Menü: Seitenleiste (ab Tablet) und Leiste unten (Handy)
  * lesen beide hieraus, damit sie nie auseinanderlaufen.
  */
-const GROUPS: { title: string; items: Item[] }[] = [
+const GROUPS: Group[] = [
   {
     title: 'Studio',
     items: [
@@ -69,6 +74,7 @@ const ALL = GROUPS.flatMap(g => g.items);
 const PRIMARY = ALL.filter(i => i.short);
 
 function isActive(item: Item, pathname: string) {
+  if (item.hint) return false;
   return pathname === item.to || (item.also !== undefined && pathname.startsWith(item.also));
 }
 
@@ -77,12 +83,10 @@ const rowClass = (active: boolean) =>
     active ? 'bg-cyan-400/10 text-cyan-200' : 'text-slate-300 hover:bg-white/5 hover:text-white'
   }`;
 
-function NavList({ onNavigate, extra }: { onNavigate?: () => void; extra?: Item | null }) {
+function NavList({ onNavigate, extra }: { onNavigate?: () => void; extra?: Group[] }) {
   const { pathname } = useLocation();
-  // Übergabe-Ziel (z. B. Postiz) nur zeigen, wenn es auf dem Server eingerichtet ist
-  const groups = extra
-    ? GROUPS.map((g, i) => (i === 0 ? { ...g, items: [...g.items.slice(0, 3), extra, ...g.items.slice(3)] } : g))
-    : GROUPS;
+  // Übergabe-Ziele (Postiz, Stella) als eigene Bereiche zwischen Studio und Webseite
+  const groups = extra && extra.length ? [GROUPS[0], ...extra, ...GROUPS.slice(1)] : GROUPS;
   return (
     <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-4" aria-label="Admin-Menü">
       {groups.map(g => (
@@ -117,14 +121,23 @@ export default function AdminLayout() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
-  const [handoffItem, setHandoffItem] = useState<Item | null>(null);
+  const [handoffGroups, setHandoffGroups] = useState<Group[]>([]);
 
   useEffect(() => {
     let alive = true;
-    loadHandoffConfig().then(cfg => {
-      if (!alive || !cfg.configured || !cfg.url) return;
-      const name = cfg.target ? HANDOFF_TARGET_LABELS[cfg.target] ?? cfg.target : 'Postiz';
-      setHandoffItem({ to: cfg.url, label: `${name} öffnen`, icon: Send, external: true });
+    // Postiz und Stella je als eigener Bereich im Menü: eingerichtet → „… öffnen“
+    // (neuer Tab), sonst ein Verweis auf die Einstellungen, wo steht, wie man anbindet.
+    loadHandoffTargets().then(targets => {
+      if (!alive) return;
+      setHandoffGroups((['postiz', 'stella'] as const).map(key => {
+        const name = HANDOFF_TARGET_LABELS[key];
+        const icon = key === 'stella' ? Star : Send;
+        const t = targets.find(x => x.target === key && x.configured && x.url);
+        const item: Item = t
+          ? { to: t.url!, label: `${name} öffnen`, icon, external: true }
+          : { to: '/admin/studio/einstellungen', label: 'Einrichten …', icon, hint: true };
+        return { title: name, items: [item] };
+      }));
     });
     return () => {
       alive = false;
@@ -166,7 +179,7 @@ export default function AdminLayout() {
       {/* Ab Tablet: feste Leiste links */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-white/10 bg-slate-950/80 backdrop-blur md:flex">
         <div className="flex h-16 items-center px-6">{brand}</div>
-        <NavList extra={handoffItem} />
+        <NavList extra={handoffGroups} />
         {footer}
       </aside>
 
@@ -203,7 +216,7 @@ export default function AdminLayout() {
                 <X className="h-6 w-6" />
               </button>
             </div>
-            <NavList onNavigate={() => setMoreOpen(false)} extra={handoffItem} />
+            <NavList onNavigate={() => setMoreOpen(false)} extra={handoffGroups} />
             {footer}
           </div>
         </div>

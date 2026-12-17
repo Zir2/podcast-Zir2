@@ -26,7 +26,7 @@ export default {
         warning: v('warning'),
       },
       fontFamily: {
-        sans: ['Outfit Variable', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+        sans: ['Inter Variable', 'ui-sans-serif', 'system-ui', 'sans-serif'],
         mono: ['JetBrains Mono Variable', 'ui-monospace', 'monospace'],
       },
       boxShadow: { none: 'none' },

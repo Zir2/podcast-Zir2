@@ -19,7 +19,7 @@ import {
   HandoffConfig,
   HandoffResult,
   isPostOverdue,
-  loadHandoffConfig,
+  loadHandoffTargets,
   loadSocialPosts,
   loadSocialWebhookConfig,
   PLATFORM_LABELS,
@@ -93,7 +93,7 @@ export default function SocialStep({
   const [promptEdits, setPromptEdits] = useState<Record<string, string>>({});
   const [videoUrlEdits, setVideoUrlEdits] = useState<Record<string, string>>({});
   const [webhookConfigured, setWebhookConfigured] = useState(false);
-  const [handoff, setHandoff] = useState<HandoffConfig | null>(null);
+  const [handoffs, setHandoffs] = useState<HandoffConfig[]>([]);
   const [handoffResults, setHandoffResults] = useState<Record<string, HandoffResult>>({});
   const [postEdits, setPostEdits] = useState<Record<string, {
     platform: SocialPlatform;
@@ -133,14 +133,14 @@ export default function SocialStep({
       loadSocialPosts(topic.id),
       loadRuns(topic.id),
       loadSocialWebhookConfig(),
-      loadHandoffConfig(),
+      loadHandoffTargets(),
     ]);
     setClips(c);
     setPkg(p as Pkg);
     setPosts(s);
     setRuns(r);
     setWebhookConfigured(wh.configured);
-    setHandoff(ho);
+    setHandoffs(ho);
     syncEdits(c, s);
   }, [topic.id]);
 
@@ -236,14 +236,17 @@ export default function SocialStep({
     );
   });
 
-  const handoffLabel = handoff?.target ? HANDOFF_TARGET_LABELS[handoff.target] ?? handoff.target : 'Postiz';
-  const handleHandoff = (postIds?: string[], resend = false) => act(async () => {
-    const res = await sendHandoff(topic.id, postIds, resend);
+  const labelOf = (target: string) => HANDOFF_TARGET_LABELS[target] ?? target;
+  const handleHandoff = (target: string, postIds?: string[], resend = false) => act(async () => {
+    const res = await sendHandoff(topic.id, target, postIds, resend);
     setHandoffResults(prev => ({ ...prev, ...Object.fromEntries(res.results.map(r => [r.post_id, r])) }));
     await reload();
     const skipped = res.results.filter(r => r.result === 'uebersprungen').length;
     const failed = res.results.filter(r => r.result === 'fehler').length;
-    const parts = [`${res.created} ${res.created === 1 ? 'Entwurf' : 'Entwürfe'} in ${handoffLabel} angelegt`];
+    const noun = target === 'stella'
+      ? (res.created === 1 ? 'Beitrag' : 'Beiträge')
+      : (res.created === 1 ? 'Entwurf' : 'Entwürfe');
+    const parts = [`${res.created} ${noun} in ${labelOf(target)} angelegt`];
     if (skipped) parts.push(`${skipped} übersprungen`);
     if (failed) parts.push(`${failed} mit Fehler`);
     setNotice(`${parts.join(', ')}. Details stehen an den Beiträgen.${res.stopped ? ` ${res.stopped}` : ''}`);
@@ -426,23 +429,30 @@ export default function SocialStep({
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {sortedPosts.length > 0 && handoff?.configured && (
-              <button
-                type="button"
-                disabled={busy || sendablePosts.length === 0 || !!consentReason || handoff.reachable === false}
-                title={
-                  consentReason
-                    ? 'Gesperrt bis zur Einwilligung des Gasts.'
-                    : handoff.reachable === false
-                      ? `${handoffLabel} ist gerade nicht erreichbar: ${handoff.error ?? ''}`
-                      : `Legt alle noch nicht übergebenen Beiträge als Entwurf in ${handoffLabel} an. Eingeplant wird dort.`
-                }
-                onClick={() => handleHandoff()}
-                data-testid="social-handoff-send"
-                className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
-                <Send className="h-4 w-4" /> An {handoffLabel} senden (als Entwurf)
-              </button>
-            )}
+            {sortedPosts.length > 0 && handoffs.map(h => {
+              const t = h.target ?? '';
+              const name = labelOf(t);
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  disabled={busy || sendablePosts.length === 0 || !!consentReason || h.reachable === false}
+                  title={
+                    consentReason
+                      ? 'Gesperrt bis zur Einwilligung des Gasts.'
+                      : h.reachable === false
+                        ? `${name} ist gerade nicht erreichbar: ${h.error ?? ''}`
+                        : t === 'stella'
+                          ? 'Legt alle noch nicht übergebenen Beiträge mit Video-Links in Stella an. Gepostet wird dort von Hand.'
+                          : `Legt alle noch nicht übergebenen Beiträge als Entwurf in ${name} an. Eingeplant wird dort.`
+                  }
+                  onClick={() => handleHandoff(t)}
+                  data-testid={t === 'postiz' ? 'social-handoff-send' : `social-handoff-send-${t}`}
+                  className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+                  <Send className="h-4 w-4" /> {t === 'stella' ? 'An Stella senden (von Hand posten)' : `An ${name} senden (als Entwurf)`}
+                </button>
+              );
+            })}
             {sortedPosts.length > 0 && (
               <>
                 <button
@@ -595,8 +605,8 @@ export default function SocialStep({
                     <HandoffInfo
                       post={p}
                       result={handoffResults[p.id] ?? null}
-                      canResend={!!handoff?.configured && handoff.reachable !== false && !consentReason && !busy}
-                      onResend={() => handleHandoff([p.id], true)}
+                      canResend={handoffs.some(h => h.target === p.handoff_target && h.reachable !== false) && !consentReason && !busy}
+                      onResend={() => p.handoff_target && handleHandoff(p.handoff_target, [p.id], true)}
                     />
                   )}
 
@@ -785,7 +795,7 @@ function HandoffInfo({
         failed ? 'border border-amber-400/40 bg-amber-400/10 text-amber-100' : 'border border-emerald-400/30 bg-emerald-400/10 text-emerald-100'
       }`}>
       {post.handoff_at && target && (
-        <span>Als Entwurf an {target} übergeben am {fmtDateTime(post.handoff_at)}.</span>
+        <span>{post.handoff_target === 'stella' ? `An ${target}` : `Als Entwurf an ${target}`} übergeben am {fmtDateTime(post.handoff_at)}.</span>
       )}
       {note && <span className="text-amber-200">{note}</span>}
       {post.handoff_at && canResend && (

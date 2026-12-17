@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
-// Drei Zustaende hinter einem Knopf: System -> Hell -> Dunkel. Gespeichert unter
-// "stella-theme"; das Inline-Skript in index.html liest denselben Schluessel.
+// Drei Zustaende hinter einem Knopf: Dunkel (Studio-Look, Standard) -> Hell -> System.
+// Gespeichert unter "stella-look"; das Inline-Skript in index.html liest denselben Schluessel.
 export type ThemeChoice = 'system' | 'light' | 'dark';
-const KEY = 'stella-theme';
+const KEY = 'stella-look';
 
 function apply(choice: ThemeChoice) {
   const dark = choice === 'dark' || (choice === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -13,7 +13,7 @@ function apply(choice: ThemeChoice) {
 export function useTheme(): [ThemeChoice, () => void] {
   const [choice, setChoice] = useState<ThemeChoice>(() => {
     const saved = localStorage.getItem(KEY);
-    return saved === 'light' || saved === 'dark' ? saved : 'system';
+    return saved === 'light' || saved === 'system' ? saved : 'dark';
   });
 
   useEffect(() => {
@@ -26,6 +26,6 @@ export function useTheme(): [ThemeChoice, () => void] {
     return () => mq.removeEventListener('change', onChange);
   }, [choice]);
 
-  const next = () => setChoice((c) => (c === 'system' ? 'light' : c === 'light' ? 'dark' : 'system'));
+  const next = () => setChoice((c) => (c === 'dark' ? 'light' : c === 'light' ? 'system' : 'dark'));
   return [choice, next];
 }
