@@ -46,6 +46,7 @@ import {
   type StudioClip,
 } from '../../shared/studioStella.ts';
 import { signSsoTicket, ssoSecretOk } from '../../shared/stellaSso.ts';
+import { parsePostizPosts, postizWindow, publishedPatch, stellaPublishedInfo, type PublishedInfo } from '../../shared/studioHandoffStatus.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -983,6 +984,86 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       results,
     };
   }
+
+  // Rückmeldung „gepostet“: fragt bei Postiz und Stella nach, welche übergebenen
+  // Beiträge einer Folge erschienen sind, und setzt sie im Studio auf
+  // „veröffentlicht“ (mit Link, wenn bekannt). Setzt nie zurück und
+  // überschreibt keinen von Hand eingetragenen Link.
+  api.post('/handoff/sync', async (c) => {
+    const body = await readBody(c);
+    const topicId = uuid(body.topic_id, 'Themen-ID');
+    const email = c.get('admin').email;
+    const posts = await sql<{ id: string; status: string; published_url: string | null; handoff_target: string; handoff_ref: string; handoff_at: string | null }[]>`
+      select id, status, published_url, handoff_target, handoff_ref, handoff_at
+      from studio_social_posts
+      where topic_id = ${topicId} and handoff_target is not null and coalesce(handoff_ref, '') <> ''
+        -- Schon fertige Beiträge (veröffentlicht mit Link) nicht erneut abfragen: schont die Postiz-Grenze.
+        and (status <> 'veroeffentlicht' or coalesce(published_url, '') = '')
+    `;
+    const infos = new Map<string, PublishedInfo>();
+    const problems: string[] = [];
+
+    const postizPosts = posts.filter((p) => p.handoff_target === POSTIZ_TARGET);
+    const pCfg = postizConfig();
+    if (postizPosts.length && pCfg) {
+      try {
+        const w = postizWindow(postizPosts.map((p) => p.handoff_at ?? ''));
+        const r = await postizCall(pCfg, `/posts?startDate=${encodeURIComponent(w.startDate)}&endDate=${encodeURIComponent(w.endDate)}`);
+        if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+        const found = parsePostizPosts(r.json);
+        for (const p of postizPosts) {
+          const info = found.get(p.handoff_ref);
+          if (info) infos.set(p.id, info);
+        }
+      } catch (e) {
+        problems.push(`Postiz: ${e instanceof Error ? e.message : 'nicht erreichbar'}.`);
+      }
+    }
+
+    const stellaPosts = posts.filter((p) => p.handoff_target === STELLA_TARGET);
+    const sCfg = stellaConfig();
+    if (stellaPosts.length && sCfg) {
+      try {
+        const project = await stellaProject(sCfg);
+        for (const p of stellaPosts) {
+          const base = `/projects/${project.id}/posts/${encodeURIComponent(p.handoff_ref)}`;
+          const r = await stellaCall(sCfg, `${base}/publications`);
+          if (r.status === 404) continue; // in Stella gelöscht
+          if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+          const pubs = ((r.json as { publications?: { published_at?: unknown; url?: unknown }[] } | null)?.publications) ?? [];
+          let status: string | null = null;
+          if (pubs.length === 0) {
+            const one = await stellaCall(sCfg, base);
+            status = ((one.json as { post?: { status?: string } } | null)?.post?.status) ?? null;
+          }
+          infos.set(p.id, stellaPublishedInfo(pubs, status));
+        }
+      } catch (e) {
+        problems.push(`Stella: ${await errorSentence(e, 'nicht erreichbar')}`);
+      }
+    }
+
+    const results: { post_id: string; target: string; published: boolean; url: string | null; error: string | null; updated: boolean }[] = [];
+    for (const p of posts) {
+      const info = infos.get(p.id);
+      if (!info) continue;
+      const patch = publishedPatch(p, info);
+      if (patch) {
+        await asUser(email, async (tx) => {
+          await tx`
+            update studio_social_posts set status = ${patch.status}, published_url = ${patch.published_url}, updated_at = now()
+            where id = ${p.id}
+          `;
+        });
+      } else if (info.error && p.status !== 'veroeffentlicht') {
+        await asUser(email, async (tx) => {
+          await tx`update studio_social_posts set handoff_note = ${`Postiz meldet: ${info.error}`}, updated_at = now() where id = ${p.id}`;
+        });
+      }
+      results.push({ post_id: p.id, target: p.handoff_target, published: info.published, url: info.url, error: info.error, updated: !!patch });
+    }
+    return c.json({ checked: posts.length, updated: results.filter((r) => r.updated).length, problems, results });
+  });
 
   api.post('/handoff/send', async (c) => {
     const body = await readBody(c);

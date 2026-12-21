@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   BarChart3,
@@ -227,7 +227,10 @@ export default function AdminLayout() {
       )}
 
       <div className="pb-24 md:pb-0 md:pl-60">
-        <Outlet />
+        {/* Seiten werden nachgeladen: Menü bleibt stehen, nur der Inhalt wartet */}
+        <Suspense fallback={<div className="p-8 text-sm text-slate-400">Lädt …</div>}>
+          <Outlet />
+        </Suspense>
       </div>
     </div>
   );

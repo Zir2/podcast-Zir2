@@ -1,10 +1,10 @@
 import { Hash } from 'lucide-react';
-import * as Icons from 'lucide-react';
+import { contentIcon } from '../lib/contentIcons';
 import { topics } from '../data/content';
 
 export default function Topics() {
   const getIcon = (iconName: string) => {
-    const Icon = Icons[iconName.charAt(0).toUpperCase() + iconName.slice(1) as keyof typeof Icons] as Icons.LucideIcon | undefined;
+    const Icon = contentIcon(iconName);
     return Icon ? <Icon className="h-5 w-5 text-cyan-300" /> : null;
   };
 

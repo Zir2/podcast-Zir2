@@ -7,25 +7,43 @@ Für Patrick und Tobias. Einrichtung und Technik stehen in `ANLEITUNG_REDAKTIONS
 Im **Redaktionsplan** stehen alle Themen. Ein Klick auf ein Thema öffnet den **Fahrplan der Folge**
 mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet immer den nächsten offenen Schritt.
 
+## Das Menü (`/admin`)
+
+Am PC links eine Seitenleiste, am Handy unten eine Leiste (Plan, Themen, Kalender, Archiv, „Mehr“).
+
+- **Studio:** Redaktionsplan, Themen suchen, Social-Media-Kalender, Alte Folgen durchsuchen, Zahlen & Bericht,
+  Gastauftritte, Einstellungen.
+- **Stella:** „Stella öffnen“ (ohne zweites Login) und „Anleitung“. Steht dort „Einrichten …“, ist Stella noch nicht angebunden.
+- **Postiz:** „Postiz öffnen“ und „Anleitung“, sonst „Einrichten …“.
+- **Webseite:** Transkripte, Links, Analytics, Episoden-Sync, Backup, Webseite ansehen.
+
 ## Redaktionsplan (`/admin/studio`)
 
-- **Reiter:** Planung (Folgen mit Nummer), Themenideen, Archiv (erschienen), Abgelehnt, Alle.
+- **Reiter:** **Themenideen** (oben „Geplante Folgen“ mit Nummer, darunter „Ideen“), **Archiv** (erschienen), **Abgelehnt**.
+- **Suche** über alle Reiter, auch in den Transkripten erschienener Folgen („Im Transkript: …“).
 - **Farbpunkte (Anfangsbuchstabe):** eure Freigabe. Grün = passt, Gelb = Änderung gewünscht, Rot = nicht dieses Thema.
-  Stehen beide auf Grün, gilt ein Vorschlag automatisch als „Angenommen“ (und wandert in die Planung). Stehen beide auf Rot, wandert das Thema nach „Abgelehnt“.
-- **Neues Thema:** In der Planung bekommt es automatisch die nächste freie Nummer.
+  Stehen beide auf Grün, gilt ein Vorschlag als „Angenommen“ und bekommt die nächste freie Folgennummer (wenn noch keine
+  eingetragen ist). Stehen beide auf Rot, wandert das Thema nach „Abgelehnt“.
+- **Folgennummer** lässt sich auch von Hand eintragen, z. B. um eine Folge vorzuziehen. Doppelte Nummern verhindert das Studio nicht.
+- **Papierkorb** am Thema: löscht endgültig. Die Themensuche darf es später wieder vorschlagen.
 - **Themen suchen:** Die KI schlägt neue Themen vor, passend zu euren Abrufzahlen. Vorschläge landen unter
-  „Themenideen“; nichts Bestehendes wird verändert.
-- **Mehr:** Social-Media-Kalender, in alten Folgen suchen, Tabelle oder Sicherung herunterladen, Einstellungen.
+  „Ideen“; nichts Bestehendes wird verändert.
 
 ## Fahrplan einer Folge
 
 | Schritt | Was ihr dort macht | Erledigt, wenn … |
 | --- | --- | --- |
 | 1. Thema | Titel, Termine, Notizen; jeder setzt seine Farbe. Ein Kasten zeigt ähnliche alte Folgen. Gäste mit Einwilligung eintragen. | beide Grün oder Status „Angenommen“ |
-| 2. Vorbereitung | „Mit KI erstellen“: Gesprächsleitfaden und Zahlen mit Quelle. Jede Zahl prüfen und auf „Geprüft“ stellen. | Leitfaden da, alle Zahlen geprüft |
+| 2. Vorbereitung | Jeder bekommt seinen **eigenen Spickzettel** aus seinem Blickwinkel (laut Stimmprofil): Einstieg, Hintergrund, eigene Schwerpunkte, Fragen an den anderen. Dazu gemeinsame Zahlen mit Quelle – jede prüfen und auf „Geprüft“ stellen. Zwei NotebookLM-Knöpfe: allgemeiner und persönlicher Auftrag. | Vorbereitung da, alle Zahlen geprüft |
 | 3. Aufnahme | Text der Aufnahme hochladen (eine Datei pro Person), Sprecher bei Bedarf korrigieren. | Text gespeichert |
-| 4. Veröffentlichen | Shownotes und Kapitel, Clips vorschlagen lassen, gute Clips „Nehmen“. | Shownotes da, mindestens ein Clip genommen, alle Gäste eingewilligt |
+| 4. Veröffentlichen | **Ein KI-Auftrag** liefert Shownotes, Kapitel, Tags/Hashtags, Clips und Video-Prompts. Gute Clips „Nehmen“. | Shownotes da, mindestens ein Clip genommen, alle Gäste eingewilligt |
 | 5. Social Media | 9:16-Video-Prompts zu den genommenen Clips, Beiträge für eure Kanäle planen (Standard: TikTok, Instagram, Facebook; außerdem YouTube Shorts, LinkedIn und X); nach dem Posten Aufrufe und Link eintragen, nach 7 Tagen die Abrufe der Folge. | Video-Prompts für alle genommenen Clips da und mindestens ein Beitrag auf „Geplant“ oder „Veröffentlicht“ |
+
+**Speichern:** Ab Schritt 2 speichert das Studio von selbst („Speichert …“ / „Gespeichert“). Schritt 1, Gäste,
+Gastauftritte und Einstellungen haben weiter einen Speichern-Knopf.
+
+**Stimmprofil:** Unter Einstellungen → Stimmprofil die Abschnitte „## Patrick“ und „## Tobias“ ausfüllen (Blickwinkel,
+typische Fragen, Rolle). Daraus entsteht die persönliche Vorbereitung.
 
 ## Die KI-Knöpfe
 
@@ -61,6 +79,21 @@ Im Admin-Menü steht unter **Stella** und **Postiz** jeweils „Anleitung“ (`/
 auf „Zu posten“ gibt es die aufklappbare Box **„Kurz erklärt“**. Alle Texte stehen an einer Stelle:
 `shared/anleitungen.ts` – wer einen Ablauf ändert, passt sie dort an.
 
+## Beiträge an Stella übergeben (optional)
+
+Wenn Stella angebunden ist (Anleitung: `deploy/stella.md`), steht in Schritt 5 **„An Stella senden (von Hand posten)“**.
+Je Folge entsteht in Stella eine Kampagne, je Beitrag ein Beitrag, je Clip mit Video-Link ein Medium. Danach führt
+**„In Stella posten“** direkt zur Liste „Zu posten“ dieser Folge: Text kopieren, Video öffnen, Plattform öffnen, posten,
+„Gepostet“ drücken. Erneut senden aktualisiert, legt nichts doppelt an.
+
+## Rückmeldung „gepostet“
+
+Was in Stella als gepostet eingetragen oder in Postiz veröffentlicht wurde, übernimmt das Studio von selbst, sobald
+ihr Schritt 5 der Folge öffnet: Der Beitrag steht dann auf „Veröffentlicht“, mit Link zum Beitrag, wenn Stella bzw.
+Postiz ihn kennt. Von Hand gibt es dafür den Knopf **„Gepostet-Status holen“**. Ein Link, den ihr selbst eingetragen
+habt, wird nie überschrieben, und nichts wird zurückgesetzt. Meldet Postiz einen Fehler beim Veröffentlichen, steht er
+am Beitrag.
+
 ## Beiträge an Postiz übergeben (optional)
 
 Wenn Postiz eingerichtet ist (Anleitung: `deploy/postiz.md`), steht in Schritt 5 der Knopf
@@ -74,11 +107,13 @@ Clip-Video. Eingeplant und veröffentlicht wird danach in Postiz („Postiz öff
 - Kommt das Video nicht mit, steht „Video bitte in Postiz anhängen“. Meist hilft es, die Datei in
   Google Drive auf **„Jeder mit dem Link“** freizugeben.
 - Welche Kanäle verbunden sind, zeigt **Einstellungen → Postiz**.
-- Ohne Postiz funktioniert alles andere genauso wie vorher.
+- Ohne Postiz funktioniert alles andere genauso wie vorher. An- und abschalten: die Variablen `POSTIZ_URL` und
+  `POSTIZ_API_KEY` bei der Webseite in Coolify setzen bzw. löschen und neu deployen. Für Stella gilt dasselbe mit
+  `STELLA_URL` und `STELLA_API_KEY`.
 
 ## Zahlen und Monatsbericht
 
-„Mehr › Zahlen und Monatsbericht“. Einmal im Monat die Gesamt-Statistik aus Spotify for Creators als CSV hochladen.
+Menü „Zahlen & Bericht“. Einmal im Monat die Gesamt-Statistik aus Spotify for Creators als CSV hochladen.
 Auffällige Ausreißer werden markiert und nicht mitgezählt. „Als Text kopieren“ für Tobias oder die Notizen.
 
 ## Wenn etwas nicht klappt

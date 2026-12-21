@@ -4,20 +4,20 @@ import Navigation from './components/Navigation';
 import HomePage from './pages/HomePage';
 import EpisodesPage from './pages/EpisodesPage';
 import EpisodeDetailPage from './pages/EpisodeDetailPage';
-import SyncEpisodesPage from './pages/SyncEpisodesPage';
-import LoginPage from './pages/LoginPage';
-import AdminLayout from './components/AdminLayout';
-import AdminTranscriptionsPage from './pages/AdminTranscriptionsPage';
-import AdminLinksPage from './pages/AdminLinksPage';
-import AdminAnalyticsPage from './pages/AdminAnalyticsPage';
 import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
-import AdminBackupPage from './pages/AdminBackupPage';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
 import { AuthProvider } from './contexts/AuthContext';
 import { useAnalytics } from './hooks/useAnalytics';
 
-// Studio erst laden, wenn es geoeffnet wird - die oeffentliche Seite bleibt klein.
+// Admin, Login und Studio erst laden, wenn sie geoeffnet werden - die oeffentliche Seite bleibt klein.
+const SyncEpisodesPage = lazy(() => import('./pages/SyncEpisodesPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AdminLayout = lazy(() => import('./components/AdminLayout'));
+const AdminTranscriptionsPage = lazy(() => import('./pages/AdminTranscriptionsPage'));
+const AdminLinksPage = lazy(() => import('./pages/AdminLinksPage'));
+const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage'));
+const AdminBackupPage = lazy(() => import('./pages/AdminBackupPage'));
 const StudioPage = lazy(() => import('./studio/StudioPage'));
 const SettingsPage = lazy(() => import('./studio/SettingsPage'));
 const StellaLoginPage = lazy(() => import('./studio/StellaLoginPage'));
@@ -40,7 +40,8 @@ function App() {
   return (
     <AuthProvider>
       {!isAdminRoute && !isLoginRoute && <Navigation />}
-      <CookieConsent />
+      {/* Der Banner gilt der öffentlichen Seite; im Admin und auf dem Druckformular stört er nur */}
+      {!isAdminRoute && !isLoginRoute && <CookieConsent />}
       <Suspense fallback={<div className="min-h-screen bg-page-bg" />}>
       <Routes>
         <Route path="/" element={<HomePage />} />

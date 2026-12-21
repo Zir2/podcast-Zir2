@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { loadClips, PackageExtra, StudioClip } from '../post';
 import RunControls from '../RunControls';
@@ -20,6 +20,7 @@ import {
   HandoffResult,
   isPostOverdue,
   loadHandoffTargets,
+  syncHandoffStatus,
   loadSocialPosts,
   loadSocialWebhookConfig,
   PLATFORM_LABELS,
@@ -150,6 +151,26 @@ export default function SocialStep({
   useEffect(() => {
     reload().catch(e => setError(errorText(e)));
   }, [reload]);
+
+  // Rückmeldung „gepostet“ aus Postiz/Stella beim Öffnen still abholen. Der Server
+  // fragt nur, wenn es übergebene, noch offene Beiträge gibt.
+  useEffect(() => {
+    let cancelled = false;
+    syncHandoffStatus(topic.id)
+      .then(res => { if (!cancelled && res.updated > 0) return reload(); })
+      .catch(() => { /* still: Knopf „Gepostet-Status holen“ zeigt Fehler */ });
+    return () => { cancelled = true; };
+  }, [topic.id, reload]);
+
+  const handleSyncStatus = () => act(async () => {
+    const res = await syncHandoffStatus(topic.id);
+    await reload();
+    const parts = [res.checked === 0
+      ? 'Keine übergebenen, offenen Beiträge zum Abgleichen.'
+      : `${res.updated} von ${res.checked} übergebenen Beiträgen als veröffentlicht übernommen.`];
+    if (res.problems.length) parts.push(res.problems.join(' '));
+    setNotice(parts.join(' '));
+  });
 
   const approvedClips = useMemo(() => clips.filter(c => c.status === 'freigegeben'), [clips]);
   const sortedPosts = useMemo(() => sortCalendarPosts(posts), [posts]);
@@ -457,6 +478,17 @@ export default function SocialStep({
                 </button>
               );
             })}
+            {handoffs.length > 0 && posts.some(p => p.handoff_target) && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={handleSyncStatus}
+                data-testid="social-handoff-sync"
+                title="Fragt bei Stella bzw. Postiz nach, welche Beiträge schon gepostet sind, und übernimmt Status und Link."
+                className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
+                <RefreshCw className="h-4 w-4" /> Gepostet-Status holen
+              </button>
+            )}
             {(() => {
               const st = handoffs.find(h => h.target === 'stella' && h.reachable !== false);
               const href = stellaTodoUrl ?? (st?.open_url && posts.some(p => p.handoff_target === 'stella')

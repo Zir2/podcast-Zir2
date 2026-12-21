@@ -316,6 +316,17 @@ export async function sendHandoff(
   return api('/admin/studio/handoff/send', { method: 'POST', body });
 }
 
+export interface HandoffSyncResult {
+  checked: number;
+  updated: number;
+  problems: string[];
+}
+
+/** Rückmeldung „gepostet“ aus Postiz/Stella holen. Ohne übergebene, offene Beiträge fragt der Server niemanden. */
+export async function syncHandoffStatus(topicId: string): Promise<HandoffSyncResult> {
+  return api('/admin/studio/handoff/sync', { method: 'POST', body: { topic_id: topicId } });
+}
+
 /** Baut das offene Webhook-JSON (zir.social.publish.v1), z. B. zum Kopieren oder Testen in n8n / Postiz. */
 export function buildSocialExportPayload(
   topic: StudioTopic,

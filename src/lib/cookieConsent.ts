@@ -15,9 +15,11 @@ export function getConsentStatus(): ConsentStatus {
 export function setConsentStatus(status: 'accepted' | 'declined'): void {
   localStorage.setItem(CONSENT_KEY, status);
 
+  // Nur das Analyse-Cookie entfernen. Die Entscheidung selbst muss gespeichert
+  // bleiben - frueher loeschte "Ablehnen" sie gleich mit, und der Banner kam
+  // bei jedem Seitenaufruf wieder.
   if (status === 'declined') {
     deleteAnalyticsCookie();
-    deleteAllAnalyticsData();
   }
 }
 

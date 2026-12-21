@@ -153,8 +153,10 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
 - **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
   `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
   `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
-- **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1 MB (222 kB gzip).
-  Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
+- **JS-Bundle:** Haupt-Chunk ~270 kB (85 kB gzip); Admin, Login und Studio werden
+  per `React.lazy` nachgeladen. Icons nie per `import * as Icons from 'lucide-react'`
+  holen – das zog früher die ganze Bibliothek (>1 MB) ins Bundle. Für Icons aus
+  Daten gibt es `src/lib/contentIcons.ts`.
 - **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
   das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
   Dienste ändert, muss ihn mitpflegen. Von fremden Servern kommen derzeit nur

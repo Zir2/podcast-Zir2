@@ -58,6 +58,7 @@ export const GUIDES: Record<GuideId, Guide> = {
           '„<Plattform> öffnen“ öffnet Instagram, TikTok usw. Dort den Text einfügen, Video hochladen, posten.',
           'Dann in Stella „Gepostet“: Der Beitrag verschwindet aus der Liste und gilt als veröffentlicht. „Rückgängig“ holt ihn zurück.',
           'Fehlt der Kanal, steht dort „<Plattform>-Kanal anlegen“. Einmal anlegen, danach geht „Gepostet“.',
+          'Das Studio übernimmt „Gepostet“ samt Link von selbst, sobald dort Schritt „Social Media“ der Folge geöffnet wird (oder mit „Gepostet-Status holen“).',
         ],
       },
       {
@@ -134,7 +135,7 @@ export const GUIDES: Record<GuideId, Guide> = {
         points: [
           'Die Entwürfe stehen im Postiz-Kalender am geplanten Tag um 10:00 Uhr (ohne Datum: morgen).',
           'Entwurf öffnen, Text prüfen, Uhrzeit anpassen, dann einplanen.',
-          'Ab dann veröffentlicht Postiz selbst. Nach dem Posten nichts mehr im Studio eintragen.',
+          'Ab dann veröffentlicht Postiz selbst. Das Studio übernimmt „Veröffentlicht“ und den Link von selbst, sobald Schritt „Social Media“ der Folge geöffnet wird (oder mit „Gepostet-Status holen“). Meldet Postiz einen Fehler, steht er am Beitrag.',
         ],
       },
       {
