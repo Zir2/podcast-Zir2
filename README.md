@@ -241,6 +241,7 @@ Bitte keine Passwörter weitergeben, sondern einladen:
 
 - [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md) und [BEDIENUNG.md](BEDIENUNG.md) — Studio (`/admin/studio`): Einrichtung und Bedienung
 - [AGENTS.md](AGENTS.md) — Regeln, Fallstricke, bekannte Baustellen
+- [deploy/inbetriebnahme.md](deploy/inbetriebnahme.md) — **Checkliste: alles, was bis zum vollständigen Betrieb eingetragen werden muss**
 - [deploy/README.md](deploy/README.md) — Deployment auf Coolify und Umzug von Bolt
 - [deploy/stella.md](deploy/stella.md), [deploy/postiz.md](deploy/postiz.md) — Stella und Postiz einrichten
 - [stella/README.md](stella/README.md), [stella/mcp/README.md](stella/mcp/README.md) — Stella und ihr Claude-Connector

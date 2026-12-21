@@ -12,6 +12,10 @@ Was früher nginx gemacht hat (Security-Header, www-Redirect, Cache-Header,
 SPA-Fallback, `/healthz`, noindex für die Testdomain), steht jetzt in
 `server/app.ts`.
 
+Alles, was nach dem Deploy noch eingetragen werden muss (Variablen, Befehle,
+Einstellungen, Stella, Postiz, Connectoren), steht als Checkliste in
+[inbetriebnahme.md](inbetriebnahme.md).
+
 ---
 
 ## Setup in Coolify
