@@ -72,4 +72,13 @@ Schlüssel/Adressen, Datenbank nur über neue Migrationen, Server-Code nur mit T
   (trägt jetzt auf dem geplanten Kanal ein, mit Rückgängig). Filter `?kampagne=<id>` oder `?ref=<external_ref>`;
   das Studio verlinkt mit „In Stella posten“ direkt auf seine Folge. API `GET /projects/:id/todo`.
 
-Weitere Etappen (KI/Insights/Admin, Connector): siehe Plan.
+- Etappe 5 (KI, Insights, Admin): Am Beitrag „Bild oder Video erzeugen“ – Prompt aus Beitrag und
+  Markenprofil zum Kopieren; das Ergebnis kommt als Link zurück und hängt dann als Medium am Beitrag
+  (keine Bild-/Video-KI angebunden). Mit `OPENROUTER_API_KEY`: „Kampagnen vorschlagen“ und „Beiträge
+  vorschlagen“ (landen als Idee) als Hintergrund-Auftrag, Modell aus Projekt › Admin › `OPENROUTER_MODEL`,
+  Monatsgrenze (Standard 5 USD), jede Anfrage mit Kosten protokolliert. Insights: Zahlen je Kanal und
+  Tag von Hand eintragen, Verlauf mit Veränderung. Admin (`/admin`): KI-Kosten und Grenze, Modell-Profile,
+  alle Schlüssel, Protokoll. Projektschlüssel kommen an KI, Insights und Admin nicht heran.
+- Etappe 6 (Claude-Connector): `stella/mcp` – lokaler MCP-Server mit 16 Werkzeugen `stella_…`
+  (Medien/Varianten als Links, Captions, Beiträge, Posting-Log, Kampagnen). Einrichtung:
+  [mcp/README.md](mcp/README.md). Betrieb auf Coolify: [../deploy/stella.md](../deploy/stella.md).

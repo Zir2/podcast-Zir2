@@ -27,3 +27,6 @@ tools/*/.env
 stella/dist
 stella/dist-server
 stella/.env
+stella/mcp/node_modules
+stella/mcp/dist
+stella/mcp/.env

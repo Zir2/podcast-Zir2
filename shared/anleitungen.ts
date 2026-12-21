@@ -70,6 +70,30 @@ export const GUIDES: Record<GuideId, Guide> = {
         ],
       },
       {
+        title: 'Bilder und Videos mit KI',
+        points: [
+          'Am Beitrag unten „Bild oder Video erzeugen“: Stella baut einen Prompt aus Beitrag und Markenprofil. „Prompt kopieren“, im eigenen Werkzeug (z. B. Midjourney, Runway, CapCut) erzeugen.',
+          'Ergebnis in Google Drive ablegen, Link bei „Link zum Ergebnis“ einfügen, „Als Medium eintragen“: Es hängt dann am Beitrag.',
+          'Eine Bild- oder Video-KI ist nicht direkt angebunden – das ist Absicht, nichts kostet unbemerkt Geld.',
+        ],
+      },
+      {
+        title: 'Vorschläge von der KI',
+        points: [
+          'Kampagnen: unten „Kampagnen vorschlagen (KI)“, optional einen Wunsch eintragen. Vorschläge erst mit „Übernehmen“ anlegen.',
+          'Beiträge: in einer Kampagne „Beiträge vorschlagen (KI)“. Sie landen als „Idee“ und erscheinen erst unter „Zu posten“, wenn du sie auf „Entwurf“ setzt.',
+          'Geht nur mit OpenRouter-Schlüssel bei Stella. Kosten, Monatsgrenze und Modell stehen unter „Admin“.',
+        ],
+      },
+      {
+        title: 'Insights und Admin',
+        points: [
+          'Insights: Zahlen (Follower, Aufrufe, Likes …) je Kanal aus der App ablesen und eintragen, etwa einmal pro Woche. Stella zeigt den Verlauf und die Veränderung.',
+          'Admin: KI-Kosten und Monatsgrenze, Modelle, alle API-Schlüssel und das Protokoll, wer wann was geändert hat.',
+          'Claude-Connector „stella“: Damit kann Claude direkt Medien-Links, Varianten und Beiträge eintragen. Einrichtung in stella/mcp/README.md.',
+        ],
+      },
+      {
         title: 'Wenn etwas nicht klappt',
         points: [
           'Knopf „An Stella senden“ fehlt im Studio: Stella ist noch nicht angebunden (Studio → Einstellungen).',
