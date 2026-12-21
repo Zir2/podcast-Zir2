@@ -9,6 +9,7 @@ import { requireUser, type StellaEnv } from './auth.ts';
 import { authApi } from './api/auth.ts';
 import { projectsApi } from './api/projects.ts';
 import { tokensApi } from './api/tokens.ts';
+import { adminApi } from './api/admin.ts';
 
 export interface StellaAppOptions {
   sql: Sql;
@@ -17,9 +18,11 @@ export interface StellaAppOptions {
   log?: (msg: string) => void;
   /** Umgebung (Tests); Standard process.env */
   env?: Record<string, string | undefined>;
+  /** fuer OpenRouter (Tests ersetzen es) */
+  fetchFn?: typeof fetch;
 }
 
-export function createStellaApp({ sql, staticDir, log = console.error, env = process.env }: StellaAppOptions) {
+export function createStellaApp({ sql, staticDir, log = console.error, env = process.env, fetchFn = fetch }: StellaAppOptions) {
   const app = new Hono<StellaEnv>();
 
   app.use('*', async (c, next) => {
@@ -48,10 +51,12 @@ export function createStellaApp({ sql, staticDir, log = console.error, env = pro
   app.route('/api/auth', authApi(sql, env));
   app.use('/api/projects/*', requireUser(sql));
   app.use('/api/projects', requireUser(sql));
-  app.route('/api/projects', projectsApi(sql));
+  app.route('/api/projects', projectsApi(sql, { env, fetchFn, log }));
   app.use('/api/tokens/*', requireUser(sql));
   app.use('/api/tokens', requireUser(sql));
   app.route('/api/tokens', tokensApi(sql));
+  app.use('/api/admin/*', requireUser(sql));
+  app.route('/api/admin', adminApi(sql, env));
   app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden.' }, 404));
 
   if (staticDir) {

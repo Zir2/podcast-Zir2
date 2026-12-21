@@ -17,6 +17,8 @@ import { GuidePage } from './pages/GuidePage.tsx';
 import { PostPage } from './pages/PostPage.tsx';
 import { AssetsPage } from './pages/AssetsPage.tsx';
 import { AssetPage } from './pages/AssetPage.tsx';
+import { InsightsPage } from './pages/InsightsPage.tsx';
+import { AdminPage } from './pages/AdminPage.tsx';
 
 export default function App() {
   const [email, setEmail] = useState<string | null | undefined>(undefined);
@@ -64,12 +66,12 @@ export default function App() {
           <Route path="/p/:id/persona" element={<ProfilePage />} />
           <Route path="/p/:id/marke" element={<ProfilePage />} />
           <Route path="/p/:id/kanaele" element={<ChannelsPage />} />
-          <Route path="/p/:id/insights" element={<Placeholder title="Insights" stage={5} />} />
+          <Route path="/p/:id/insights" element={<InsightsPage />} />
           <Route path="/p/:id/einstellungen" element={<ProjectSettingsPage />} />
           {/* Alte Lesezeichen: eigener Kalenderpfad leitet auf die Startansicht um (Spec 5.2) */}
           <Route path="/p/:id/kalender" element={<Navigate to=".." relative="path" replace />} />
           <Route path="/anleitung" element={<GuidePage />} />
-          <Route path="/admin" element={<Placeholder title="Admin" stage={5} />} />
+          <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<Placeholder title="Seite nicht gefunden" />} />
         </Routes>
       </Layout>

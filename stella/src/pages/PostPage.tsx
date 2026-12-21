@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { errorText, fromLocalInput, toLocalInput, useChannels, useLoad, useProject } from '../data.ts';
 import { ErrorText, StatusChip } from '../components/bits.tsx';
 import { PostWorkbench } from '../components/PostWorkbench.tsx';
+import { PromptPanel } from '../components/PromptPanel.tsx';
 import type { Publication } from '../../shared/media.ts';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
 import {
@@ -30,6 +31,8 @@ export function PostPage() {
   const pubs = useLoad<{ publications: Publication[] }>(`/projects/${id}/posts/${postId}/publications`);
   const publications = pubs.data?.publications ?? [];
   const [form, setForm] = useState<Post | null>(null);
+  // Neu laden der Medien am Beitrag, wenn ein Prompt-Ergebnis eingetragen wurde.
+  const [workbenchKey, setWorkbenchKey] = useState(0);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
 
@@ -134,8 +137,9 @@ export function PostPage() {
         </div>
         {deleteBlocked && <p className="text-xs text-muted-foreground">{deleteBlocked}</p>}
       </section>
-      <PostWorkbench projectId={id!} post={form} channels={channels} colors={colors} publications={publications}
+      <PostWorkbench key={workbenchKey} projectId={id!} post={form} channels={channels} colors={colors} publications={publications}
         reloadPublications={pubs.reload} onPostChanged={(p) => setForm({ ...form, status: p.status, updated_at: p.updated_at })} />
+      <PromptPanel projectId={id!} postId={postId!} onResult={() => setWorkbenchKey((k) => k + 1)} />
     </div>
   );
 }

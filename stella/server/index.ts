@@ -27,6 +27,12 @@ for (let attempt = 1; ; attempt++) {
 
 await ensureDevOwner(sql, databaseUrl);
 
+// KI-Auftraege laufen im Prozess. Was beim letzten Halt offen war, kommt nie mehr an.
+await sql`
+  update generation_jobs set status = 'failed', error = 'Stella wurde neu gestartet, der Auftrag ist abgebrochen. Bitte erneut starten.', finished_at = now()
+  where status in ('pending', 'running')
+`;
+
 const port = Number(process.env.PORT ?? 3000);
 const staticDir = process.env.SERVE_STATIC === '0' ? null : resolve(process.env.STATIC_DIR ?? 'stella/dist');
 if (staticDir && !existsSync(resolve(staticDir, 'index.html'))) {

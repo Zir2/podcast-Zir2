@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Save, Trash2 } from 'lucide-react';
 import { api } from '../api.ts';
-import { errorText, useProject } from '../data.ts';
+import { errorText, useLoad, useProject } from '../data.ts';
+import type { ModelProfile } from '../../shared/ai.ts';
 import { ErrorText } from '../components/bits.tsx';
 import { ProjectTokens } from '../components/ProjectTokens.tsx';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
@@ -12,6 +13,7 @@ export function ProjectSettingsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { project, error } = useProject(id);
+  const models = useLoad<{ models: ModelProfile[] }>('/admin/models');
   const [form, setForm] = useState<Project | null>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -61,7 +63,10 @@ export function ProjectSettingsPage() {
           <span><strong>Freigabekette</strong> – Beiträge gehen über „Review“ und „Freigegeben“. Wer allein arbeitet, braucht das nicht; aus blendet die beiden Spalten aus, ohne Status zu ändern.</span>
         </label>
         <label className="flex flex-col gap-1 text-sm">KI-Modell für dieses Projekt (optional, OpenRouter-Kennung)
-          <input className={input} value={form.llm_model ?? ''} maxLength={200} onChange={(e) => setForm({ ...form, llm_model: e.target.value })} placeholder="leer = globales Modell" />
+          <input className={`${input} font-mono`} list="project-models" value={form.llm_model ?? ''} maxLength={200} onChange={(e) => setForm({ ...form, llm_model: e.target.value })} placeholder="leer = Standardmodell aus dem Admin" />
+          <datalist id="project-models">
+            {models.data?.models.map((m) => <option key={m.id} value={m.model}>{m.name}</option>)}
+          </datalist>
         </label>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={btnPrimary} onClick={() => void save()}><Save className="h-4 w-4" aria-hidden /> Speichern</button>

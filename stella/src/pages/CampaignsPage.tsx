@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { api } from '../api.ts';
-import { errorText, fmtDate, useLoad } from '../data.ts';
+import { errorText, fmtDate, useLoad, useProject } from '../data.ts';
+import { CampaignIdeas } from '../components/CampaignIdeas.tsx';
 import { ErrorText } from '../components/bits.tsx';
 import { btnPrimary, card, input } from '../ui.ts';
 import { CAMPAIGN_STATUS_LABELS, type Campaign } from '../../shared/planning.ts';
@@ -10,6 +11,7 @@ import { CAMPAIGN_STATUS_LABELS, type Campaign } from '../../shared/planning.ts'
 export function CampaignsPage() {
   const { id } = useParams();
   const { data, error, reload } = useLoad<{ campaigns: Campaign[] }>(`/projects/${id}/campaigns`);
+  const { project } = useProject(id);
   const [name, setName] = useState('');
   const [startsOn, setStartsOn] = useState('');
   const [err, setErr] = useState('');
@@ -59,6 +61,7 @@ export function CampaignsPage() {
         <ErrorText text={err} />
         <button type="submit" className={`${btnPrimary} self-start`}><Plus className="h-4 w-4" aria-hidden /> Anlegen</button>
       </form>
+      <CampaignIdeas projectId={id!} projectModel={project?.llm_model ?? null} onCreated={reload} />
     </div>
   );
 }

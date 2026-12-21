@@ -3,6 +3,8 @@ import type { Sql } from '../../../server/db.ts';
 import { fail, optionalString, readBody, requiredString, uuid, type Body } from '../../../server/http.ts';
 import { PROJECT_TYPES, type Project, type ProjectType } from '../../shared/types.ts';
 import { audit, type StellaEnv } from '../auth.ts';
+import { registerAi, type AiDeps } from './ai.ts';
+import { registerInsights } from './insights.ts';
 import { registerMedia } from './media.ts';
 import { registerPlanning } from './planning.ts';
 
@@ -17,7 +19,7 @@ function optionalBool(body: Body, key: string): boolean | undefined {
 
 // Projekte des angemeldeten Besitzers. Ein projektgebundener Schluessel
 // (Etappe 4) sieht hier hoechstens sein eigenes Projekt.
-export function projectsApi(sql: Sql) {
+export function projectsApi(sql: Sql, deps: AiDeps) {
   const api = new Hono<StellaEnv>();
 
   api.get('/', async (c) => {
@@ -87,6 +89,8 @@ export function projectsApi(sql: Sql) {
 
   registerPlanning(api, sql);
   registerMedia(api, sql);
+  registerAi(api, sql, deps);
+  registerInsights(api, sql);
   return api;
 }
 

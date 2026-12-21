@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Plus, Save, Trash2 } from 'lucide-react';
 import { api } from '../api.ts';
-import { errorText, fmtDateTime, useChannels, useLoad } from '../data.ts';
+import { errorText, fmtDateTime, useChannels, useLoad, useProject } from '../data.ts';
+import { GeneratePosts } from '../components/GeneratePosts.tsx';
 import { ChannelTag, ErrorText, StatusChip } from '../components/bits.tsx';
 import { btnPrimary, btnSecondary, card, input } from '../ui.ts';
 import { CAMPAIGN_STATUSES, CAMPAIGN_STATUS_LABELS, type Campaign, type CampaignStatus, type Post } from '../../shared/planning.ts';
@@ -13,6 +14,7 @@ export function CampaignPage() {
   const camp = useLoad<{ campaign: Campaign }>(`/projects/${id}/campaigns/${cid}`);
   const posts = useLoad<{ posts: Post[] }>(`/projects/${id}/posts?campaign_id=${cid}`);
   const { channels, colors } = useChannels(id);
+  const { project } = useProject(id);
   const [form, setForm] = useState<Campaign | null>(null);
   const [msg, setMsg] = useState('');
   const [err, setErr] = useState('');
@@ -103,6 +105,7 @@ export function CampaignPage() {
           <h2 className="text-lg font-semibold">Beiträge</h2>
           <button type="button" className={btnSecondary} onClick={() => void newPost()}><Plus className="h-4 w-4" aria-hidden /> Neuer Beitrag</button>
         </div>
+        <GeneratePosts projectId={id!} campaignId={cid!} projectModel={project?.llm_model ?? null} onDone={posts.reload} />
         {posts.data?.posts.length === 0 && <p className="text-muted-foreground">Noch keine Beiträge.</p>}
         {posts.data?.posts.map((p) => (
           <Link key={p.id} to={`/p/${id}/beitrag/${p.id}`} className="flex items-center gap-3 rounded-lg px-2 min-h-[44px] hover:bg-muted">
