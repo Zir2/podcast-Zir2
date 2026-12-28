@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <!-- Muss das erste Skript sein: setzt Hell/Dunkel vor dem ersten Bild. Standard ist Dunkel (Studio-Look). -->
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('stella-look');
+          var light = t === 'light' || (t === 'system' && !window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (!light) document.documentElement.classList.add('dark');
+        } catch (e) { document.documentElement.classList.add('dark'); }
+      })();
+    </script>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Stella</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

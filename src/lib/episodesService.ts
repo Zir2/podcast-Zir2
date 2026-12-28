@@ -13,6 +13,8 @@ interface EpisodeRow {
   audio_url: string;
   cover_image: string;
   episode_url: string | null;
+  // nur bei /episodes/latest: gibt es ein Transkript?
+  has_transcript?: boolean;
 }
 
 interface EpisodeDetailRow extends EpisodeRow {
@@ -35,7 +37,8 @@ function toEpisode(episode: EpisodeRow): PodcastEpisode {
     }),
     audioUrl: episode.audio_url,
     coverImage: episode.cover_image,
-    episodeUrl: episode.episode_url ?? undefined
+    episodeUrl: episode.episode_url ?? undefined,
+    hasTranscript: episode.has_transcript
   };
 }
 
@@ -95,6 +98,22 @@ export async function saveTranscription(episodeId: string, transcriptionText: st
 
 export async function saveEpisodeLink(link: Omit<EpisodeLink, 'id' | 'created_at'>): Promise<void> {
   await api('/admin/episode-links', { method: 'POST', body: link });
+}
+
+/**
+ * Speichert mehrere Links nacheinander. Bricht beim ersten Fehler ab und
+ * meldet, wie viele schon gespeichert sind (kein Alles-oder-nichts mehr wie
+ * unter Supabase - die API nimmt einen Link pro Anfrage).
+ */
+export async function saveEpisodeLinks(links: Omit<EpisodeLink, 'id' | 'created_at'>[]): Promise<void> {
+  for (let i = 0; i < links.length; i++) {
+    try {
+      await saveEpisodeLink(links[i]);
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      throw new Error(i > 0 ? `${msg} (${i} von ${links.length} Links waren schon gespeichert)` : msg);
+    }
+  }
 }
 
 export async function updateEpisodeLink(linkId: string, updates: Partial<EpisodeLink>): Promise<void> {

@@ -1,4 +1,6 @@
+import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { hashStudioToken } from './api/studio.ts';
 import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './auth.ts';
 import { createDb, requireDatabaseUrl } from './db.ts';
 import { importBackup } from './importBackup.ts';
@@ -10,7 +12,12 @@ import { migrate } from './migrate.ts';
 const USAGE = `Befehle:
   migrate                          Datenbankschema auf den neuesten Stand bringen
   import-backup <datei> [--replace] JSON-Backup von /admin/backup einspielen
-  admin-password <email>           Passwort fuer einen Admin setzen (legt ihn bei Bedarf an)`;
+  admin-password <email>           Passwort fuer einen Admin setzen (legt ihn bei Bedarf an)
+  studio-token <email> <name>      Studio-Schluessel fuer den Connector erzeugen (nur /api/admin/studio)
+  studio-token-list                Studio-Schluessel anzeigen (ohne Klartext)
+  studio-token-revoke <id>         Studio-Schluessel sperren
+  studio-member <email> <Name>     Anzeigenamen im Studio setzen (z. B. "Patrick")
+  seed <datei.sql>                 SQL-Datei aus db/seed/ einspielen (z. B. Redaktionsplan, fehlende Transkripte)`;
 
 const [command, ...args] = process.argv.slice(2);
 
@@ -66,6 +73,67 @@ try {
         where admin_id = (select id from admin_users where lower(email) = lower(${email}))
       `;
       console.log(row.created ? `Admin ${email} angelegt.` : `Passwort fuer ${email} gesetzt.`);
+      break;
+    }
+
+    case 'studio-token': {
+      const email = args[0]?.trim();
+      const name = args.slice(1).join(' ').trim() || 'Connector';
+      if (!email || !email.includes('@')) throw new Error('E-Mail-Adresse des Admins fehlt.');
+      await migrate(sql);
+      const [admin] = await sql<{ id: string }[]>`select id from admin_users where lower(email) = lower(${email})`;
+      if (!admin) throw new Error(`Kein Admin mit ${email}. Erst anlegen: npm run admin:password -- ${email}`);
+      const token = `zir_${randomBytes(32).toString('base64url')}`;
+      await sql`
+        insert into studio_api_tokens (name, token_hash, admin_id)
+        values (${name.slice(0, 100)}, ${hashStudioToken(token)}, ${admin.id})
+      `;
+      console.log(`Studio-Schluessel "${name}" fuer ${email}:\n\n  ${token}\n`);
+      console.log('Er wird nur jetzt angezeigt. Nicht ins Repo, nicht in Chats kopieren.');
+      console.log('Gilt nur fuer /api/admin/studio. Anzeigen/Sperren: node server/cli.ts studio-token-list bzw. studio-token-revoke <id>');
+      break;
+    }
+
+    case 'studio-token-list': {
+      const rows = await sql<{ id: string; name: string; email: string; created_at: string; last_used_at: string | null; revoked_at: string | null }[]>`
+        select t.id, t.name, a.email, t.created_at, t.last_used_at, t.revoked_at
+        from studio_api_tokens t join admin_users a on a.id = t.admin_id order by t.created_at
+      `;
+      if (rows.length === 0) console.log('Keine Studio-Schluessel.');
+      for (const r of rows) {
+        console.log(`${r.id}  ${r.revoked_at ? 'GESPERRT' : 'aktiv   '}  ${r.name} (${r.email}), zuletzt genutzt: ${r.last_used_at ?? 'nie'}`);
+      }
+      break;
+    }
+
+    case 'studio-token-revoke': {
+      const id = args[0]?.trim() ?? '';
+      if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('ID des Schluessels fehlt (siehe studio-token-list).');
+      const rows = await sql`update studio_api_tokens set revoked_at = now() where id = ${id} and revoked_at is null returning id`;
+      console.log(rows.length ? 'Schluessel gesperrt.' : 'Kein aktiver Schluessel mit dieser ID.');
+      break;
+    }
+
+    case 'seed': {
+      const file = args[0];
+      if (!file || !file.endsWith('.sql')) throw new Error('Pfad zur .sql-Datei fehlt (z. B. db/seed/studio_import_redaktionsplan.sql).');
+      await migrate(sql);
+      // Die Seed-Dateien bringen ihr eigenes BEGIN/COMMIT mit und sind mehrfach ausfuehrbar.
+      await sql.unsafe(await readFile(file, 'utf8')).simple();
+      console.log(`${file} eingespielt.`);
+      break;
+    }
+
+    case 'studio-member': {
+      const email = args[0]?.trim();
+      const name = args.slice(1).join(' ').trim();
+      if (!email || !email.includes('@') || !name) throw new Error('Aufruf: studio-member <email> <Name>');
+      await migrate(sql);
+      await sql`
+        insert into studio_members (email, name) values (${email}, ${name.slice(0, 100)})
+        on conflict (email) do update set name = excluded.name
+      `;
+      console.log(`Studio-Mitglied ${email} heisst jetzt "${name}".`);
       break;
     }
 

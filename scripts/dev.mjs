@@ -3,12 +3,16 @@
 // Postgres muss laufen: `npm run db:up`
 import { spawn } from 'node:child_process';
 
+// Unter Windows ist npm eine .cmd-Datei; die startet Node nur ueber die Shell.
+const shell = process.platform === 'win32';
+
 const procs = [
   spawn('npm', ['run', 'dev:api'], {
     stdio: 'inherit',
+    shell,
     env: { ...process.env, PORT: '3001', SERVE_STATIC: '0', RSS_SYNC_SCHEDULE: 'off', DEV_ADMIN: '1' },
   }),
-  spawn('npm', ['run', 'dev:web'], { stdio: 'inherit' }),
+  spawn('npm', ['run', 'dev:web'], { stdio: 'inherit', shell }),
 ];
 
 // Stirbt einer, beide beenden - sonst haengt z. B. Vite ohne API herum.

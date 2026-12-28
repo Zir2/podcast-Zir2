@@ -14,13 +14,17 @@ export default function AudioPlayer({ audioUrl, title, episode }: AudioPlayerPro
     currentTime,
     duration,
     volume,
+    playbackRate,
     togglePlayPause,
     seek,
     skipBackward,
     skipForward,
     changeVolume,
+    cyclePlaybackRate,
     formatTime
   } = useAudioPlayer(audioUrl);
+
+  const rateLabel = `${playbackRate.toLocaleString('de-DE')}×`;
 
   const handleProgressClick = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -98,6 +102,14 @@ export default function AudioPlayer({ audioUrl, title, episode }: AudioPlayerPro
         >
           <SkipForward className="h-4 w-4" />
           <span className="text-xs">+30s</span>
+        </button>
+        <button
+          onClick={cyclePlaybackRate}
+          title="Abspielgeschwindigkeit ändern"
+          aria-label={`Abspielgeschwindigkeit ${rateLabel}, klicken zum Ändern`}
+          className={`inline-flex min-w-[3.5rem] justify-center rounded-md border px-3 py-1.5 text-xs tabular-nums focus:outline-none focus:ring-2 focus:ring-cyan-400/50 transition ${playbackRate === 1 ? 'border-white/10 bg-white/[0.02] hover:border-cyan-400/50 hover:text-cyan-200' : 'border-cyan-400/60 text-cyan-200 bg-cyan-400/10'}`}
+        >
+          {rateLabel}
         </button>
         <div className="ml-auto inline-flex items-center gap-2">
           <Volume2 className="h-4 w-4 text-slate-400" />

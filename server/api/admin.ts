@@ -20,7 +20,9 @@ import { requireAdmin } from './auth.ts';
 // Alles unter /api/admin verlangt eine gueltige Admin-Session.
 export function adminApi(sql: Sql, runRssSync: () => Promise<SyncResult>) {
   const api = new Hono<AppEnv>();
-  api.use('*', requireAdmin(sql));
+  const adminOnly = requireAdmin(sql);
+  // /api/admin/studio prueft selbst (Session oder Studio-Schluessel), siehe api/studio.ts
+  api.use('*', (c, next) => (c.req.path.startsWith('/api/admin/studio/') ? next() : adminOnly(c, next)));
 
   // --- Transkriptionen ------------------------------------------------------
 

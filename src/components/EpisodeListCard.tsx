@@ -1,5 +1,5 @@
 import { Play, Clock } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PodcastEpisode } from '../types';
 
 interface EpisodeListCardProps {
@@ -9,6 +9,7 @@ interface EpisodeListCardProps {
 
 export default function EpisodeListCard({ episode, onPlay }: EpisodeListCardProps) {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -18,7 +19,8 @@ export default function EpisodeListCard({ episode, onPlay }: EpisodeListCardProp
   };
 
   const handleCardClick = () => {
-    navigate(`/episode/${episode.episode}`);
+    // Herkunft (z. B. "vom Admin-Dashboard") an die Folgenseite weitergeben
+    navigate(`/episode/${episode.episode}`, { state: location.state });
   };
 
   return (

@@ -33,6 +33,8 @@ WORKDIR /app
 COPY --from=build /app/dist-server ./
 COPY --from=build /app/dist ./dist
 COPY db/migrations ./db/migrations
+# Einmalige Importe (Redaktionsplan, fehlende Transkripte): node cli.mjs seed db/seed/<datei>
+COPY db/seed ./db/seed
 
 USER node
 

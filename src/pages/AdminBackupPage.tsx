@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, DatabaseBackup, Download, Loader2 } from 'lucide-react';
-import AdminNav from '../components/AdminNav';
 import GalaxyBackground from '../components/GalaxyBackground';
 import { BACKUP_TABLES, BackupTable, createBackup, downloadBackup } from '../lib/backupService';
 
@@ -13,6 +12,23 @@ const TABLE_LABELS: Record<BackupTable, string> = {
   analytics_sessions: 'Analytics: Sitzungen',
   analytics_page_views: 'Analytics: Seitenaufrufe',
   analytics_events: 'Analytics: Ereignisse',
+  studio_members: 'Redaktionsplan: Mitglieder',
+  studio_topics: 'Redaktionsplan: Themen',
+  studio_approvals: 'Redaktionsplan: Freigaben',
+  studio_topic_history: 'Redaktionsplan: Verlauf',
+  studio_ai_settings: 'Studio: KI-Einstellungen',
+  studio_prompt_templates: 'Studio: Prompt-Vorlagen',
+  studio_runs: 'Studio: KI-Aufträge',
+  studio_packages: 'Studio: Folgen-Pakete',
+  studio_guides: 'Studio: Persönliche Vorbereitungen',
+  studio_facts: 'Studio: Fakten',
+  studio_transcript_segments: 'Studio: Transkript-Abschnitte',
+  studio_clips: 'Studio: Clips',
+  studio_social_posts: 'Studio: Social-Media-Beiträge',
+  studio_stats_daily: 'Studio: Tageswerte Spotify',
+  studio_guests: 'Studio: Gäste',
+  studio_guest_consent_log: 'Studio: Einwilligungs-Protokoll',
+  studio_appearances: 'Studio: Gastauftritte',
 };
 
 export default function AdminBackupPage() {
@@ -44,9 +60,8 @@ export default function AdminBackupPage() {
   return (
     <div className="min-h-screen bg-page-bg text-white">
       <GalaxyBackground />
-      <AdminNav />
 
-      <div className="relative mx-auto max-w-5xl px-6 md:px-8 py-12">
+      <div className="relative w-full px-6 md:px-8 py-12">
         <div className="mb-8">
           <h1 className="text-3xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
             Backup
@@ -61,7 +76,7 @@ export default function AdminBackupPage() {
             <div>
               <h2 className="font-semibold text-white mb-2">Enthalten</h2>
               <p className="text-slate-400">
-                Episoden, Transkripte, Links, Admins, das RSS-Sync-Protokoll und alle Analytics-Daten.
+                Episoden, Transkripte, Links, Admins, das RSS-Sync-Protokoll, alle Analytics-Daten und das Studio (Redaktionsplan, Pakete, Clips, Social Media, Gäste mit Einwilligungs-Protokoll).
               </p>
             </div>
             <div>
@@ -70,6 +85,7 @@ export default function AdminBackupPage() {
                 <li>Passwörter: Nach einer Wiederherstellung setzt man sie per <code>npm run admin:password</code> neu.</li>
                 <li>Datenbank-Struktur: liegt als Migrationen im Repository (<code>db/migrations</code>).</li>
                 <li>Newsletter-Kontakte: liegen bei Brevo.</li>
+                <li>Unterschriebene Einwilligungsformulare der Gäste: liegen in der Datenbank (Tabelle studio_files) und sind im Postgres-Backup von Coolify enthalten, nicht in dieser Datei.</li>
               </ul>
             </div>
           </div>

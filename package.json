@@ -15,11 +15,25 @@
     "db:up": "docker compose up -d --wait db",
     "db:migrate": "node --env-file-if-exists=.env server/cli.ts migrate",
     "db:import": "node --env-file-if-exists=.env server/cli.ts import-backup",
-    "admin:password": "node --env-file-if-exists=.env server/cli.ts admin-password"
+    "admin:password": "node --env-file-if-exists=.env server/cli.ts admin-password",
+    "studio:token": "node --env-file-if-exists=.env server/cli.ts studio-token",
+    "studio:member": "node --env-file-if-exists=.env server/cli.ts studio-member",
+    "db:seed": "node --env-file-if-exists=.env server/cli.ts seed",
+    "test": "vitest run",
+    "dev:stella": "node scripts/dev-stella.mjs",
+    "dev:stella:api": "node --watch --env-file-if-exists=stella/.env stella/server/index.ts",
+    "dev:stella:web": "vite --config stella/vite.config.ts",
+    "build:stella": "tsc -p stella/tsconfig.json && tsc -p stella/tsconfig.server.json && vite build --config stella/vite.config.ts && esbuild stella/server/index.ts stella/server/cli.ts --bundle --platform=node --format=esm --target=node22 --outdir=stella/dist-server --out-extension:.js=.mjs --log-level=warning",
+    "start:stella": "node --env-file-if-exists=stella/.env stella/dist-server/index.mjs",
+    "stella:migrate": "node --env-file-if-exists=stella/.env stella/server/cli.ts migrate",
+    "stella:owner": "node --env-file-if-exists=stella/.env stella/server/cli.ts owner",
+    "stella:token": "node --env-file-if-exists=stella/.env stella/server/cli.ts token"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/orbitron": "^5.3.1",
+    "@fontsource-variable/outfit": "^5.3.1",
     "@hono/node-server": "^2.1.12",
     "hono": "^5.0.3",
     "lucide-react": "^0.468.0",
@@ -30,6 +44,7 @@
     "react-router-dom": "^7.1.3"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@eslint/js": "^9.17.0",
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.18",
@@ -45,6 +60,7 @@
     "tailwindcss": "^3.4.17",
     "typescript": "~5.6.2",
     "typescript-eslint": "^8.18.2",
-    "vite": "^6.0.5"
+    "vite": "^6.0.5",
+    "vitest": "^3.2.7"
   }
 }

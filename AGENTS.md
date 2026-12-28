@@ -34,6 +34,22 @@ Deployment: [deploy/README.md](deploy/README.md).
    `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
    im Backup unter `/admin/backup` und beim Import, ohne dass es jemand merkt.
 7. **Backup-Dateien nie committen.** Sie enthalten personenbezogene Daten.
+8. **Studio (`/admin/studio`) geht nur ueber `/api/admin/studio`** (`server/api/studio.ts`).
+   Neue Studio-Tabelle: Migration, `STUDIO_TABLES` (erlaubte Aktionen) und
+   `BACKUP_TABLES` ergaenzen. Der Endpunkt `/db` laesst nur Tabellen aus
+   `STUDIO_TABLES` und echte Spaltennamen zu - nie freie SQL-Teile vom Client.
+   Dort gilt auch ein Studio-Schluessel (`Authorization: Bearer`, fuer den
+   Connector `tools/mcp-studio`); der Rest von `/api/admin` bleibt Session-only.
+9. **Studio-Dateien liegen in `studio_files` (bytea), nicht im Dateisystem.**
+   Der Container hat kein Volume; alles, was einen Deploy ueberleben muss,
+   gehoert in die Datenbank. `studio_files` ist bewusst nicht in `BACKUP_TABLES`
+   (Groesse, unterschriebene Formulare) - gesichert wird sie mit dem Postgres-Backup.
+10. **Stella (`stella/`) ist ein eigener Dienst** mit eigener Datenbank, eigenen
+   Migrationen (`stella/db/migrations/`) und eigenem Container (`stella/Dockerfile`,
+   Anleitung `deploy/stella.md`). Die Webseite spricht Stella nur ueber HTTP an
+   (`STELLA_URL` + Schluessel), nie ueber deren Datenbank. Stella-Tabellen gehoeren
+   nicht in `BACKUP_TABLES`. Der Connector `stella/mcp` hat eigene `node_modules`/`dist`/`.env`
+   (nicht committen). Tests: `tests/stella-*.test.ts`.
 
 ## Fallstricke
 
@@ -132,13 +148,15 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
 
 ## Bekannte Baustellen
 
-- **Keine automatisierten Tests.** Die API wurde beim Umbau von Supabase per
-  Skript gegen die Live-Daten geprüft, aber es gibt keine Test-Suite im Repo.
+- **Tests nur für Studio und Hilfsfunktionen.** `npm test` (Vitest); die
+  Studio-API-Tests laufen gegen die Docker-Datenbank (`npm run db:up`). Die übrige API (Episoden, Links, Analytics) hat noch keine eigenen Tests.
 - **Zwei Lint-Warnungen offen**, beide harmlos: `exhaustive-deps` in
   `AdminAnalyticsPage.tsx` (funktioniert korrekt, nur das Muster) und
   `only-export-components` in `AuthContext.tsx` (betrifft nur Hot Reload).
-- **Großes JS-Bundle.** Alles liegt in einem Chunk mit ~1 MB (222 kB gzip).
-  Die Admin-Seiten per `React.lazy` nachzuladen wäre der naheliegende erste Schritt.
+- **JS-Bundle:** Haupt-Chunk ~270 kB (85 kB gzip); Admin, Login und Studio werden
+  per `React.lazy` nachgeladen. Icons nie per `import * as Icons from 'lucide-react'`
+  holen – das zog früher die ganze Bibliothek (>1 MB) ins Bundle. Für Icons aus
+  Daten gibt es `src/lib/contentIcons.ts`.
 - **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
   das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
   Dienste ändert, muss ihn mitpflegen. Von fremden Servern kommen derzeit nur

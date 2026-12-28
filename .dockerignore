@@ -17,3 +17,16 @@ supabase/
 zir-backup-*.json
 
 *.log
+
+# Werkzeug-Abhaengigkeiten
+tools/*/node_modules
+tools/*/dist
+tools/*/.env
+
+# Stella
+stella/dist
+stella/dist-server
+stella/.env
+stella/mcp/node_modules
+stella/mcp/dist
+stella/mcp/.env

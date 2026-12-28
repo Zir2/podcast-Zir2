@@ -14,6 +14,24 @@ export const BACKUP_TABLES = [
   'analytics_sessions',
   'analytics_page_views',
   'analytics_events',
+  // Studio (db/migrations/0002_studio.sql)
+  'studio_members',
+  'studio_topics',
+  'studio_approvals',
+  'studio_topic_history',
+  'studio_ai_settings',
+  'studio_prompt_templates',
+  'studio_runs',
+  'studio_packages',
+  'studio_guides',
+  'studio_facts',
+  'studio_transcript_segments',
+  'studio_clips',
+  'studio_social_posts',
+  'studio_stats_daily',
+  'studio_guests',
+  'studio_guest_consent_log',
+  'studio_appearances',
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
@@ -30,6 +48,12 @@ export interface BackupFile {
   source: string;
   row_counts: Record<BackupTable, number>;
   tables: Record<BackupTable, BackupRow[]>;
+}
+
+// Tabellen, die in aelteren Backups (vor dem Studio) noch fehlen. Fehlen sie
+// in einer Datei, laesst der Import sie unangetastet, statt abzubrechen.
+export function isOptionalBackupTable(name: string): boolean {
+  return name.startsWith('studio_');
 }
 
 export function isBackupTable(name: string): name is BackupTable {

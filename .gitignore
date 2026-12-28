@@ -23,3 +23,26 @@ deploy/deploy.env
 # Persoenliche Editor-/Agent-Configs (enthalten lokale Pfade)
 .claude/settings.local.json
 .cursor/hooks.json
+
+# Lokale Python-Umgebung des Transkriptions-Skripts
+tools/transkription/.venv/
+__pycache__/
+
+# Sicherung: Zugangsdaten und Sicherungsdateien nie ins Repo
+tools/sicherung/.env
+tools/sicherung/sicherungen/
+tools/sicherung/*.log
+
+# Studio-Connector (MCP)
+tools/mcp-studio/node_modules/
+tools/mcp-studio/dist/
+tools/mcp-studio/.env
+
+# Stella (eigener Dienst in stella/)
+stella/dist/
+stella/dist-server/
+
+# Stella-Connector (MCP)
+stella/mcp/node_modules/
+stella/mcp/dist/
+stella/mcp/.env

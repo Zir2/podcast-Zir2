@@ -87,6 +87,13 @@ docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor
 | `npm run db:migrate` | Schema auf den neuesten Stand bringen (passiert auch beim Serverstart) |
 | `npm run db:import -- <datei> [--replace]` | Backup-Datei einspielen |
 | `npm run admin:password -- <email>` | Passwort setzen oder ändern, legt den Admin bei Bedarf an |
+| `npm test` | Tests (Vitest); die Studio-API-Tests brauchen `npm run db:up` |
+| `npm run db:seed -- <datei.sql>` | Datei aus `db/seed/` einspielen (Redaktionsplan, fehlende Transkripte) |
+| `npm run studio:token -- <email> <name>` | Schlüssel für den Studio-Connector (`tools/mcp-studio`) |
+| `npm run studio:member -- <email> <Name>` | Anzeigenamen im Studio setzen |
+| `npm run dev:stella` | Stella lokal (UI 5174, API 3002, Datenbank `stella`), siehe [stella/README.md](stella/README.md) |
+| `npm run build:stella` | Stella bauen (Typecheck, Bundle, Server) |
+| `npm run stella:owner -- <email>` / `stella:token -- <name> [projekt-id]` | Stella-Besitzer anlegen / Stella-Schlüssel ausstellen |
 
 ### Umgebungsvariablen
 
@@ -101,8 +108,14 @@ Der Server liest sie zur Laufzeit; keine davon landet im Browser-Bundle.
 | `SERVE_STATIC` | an | `0` = nur API, kein Frontend (so läuft die API unter `npm run dev`) |
 | `STATIC_DIR` | `dist` | Ordner mit dem Vite-Bundle |
 | `MIGRATIONS_DIR` | `db/migrations` | Ordner mit den SQL-Migrationen |
+| `OPENROUTER_API_KEY` | — | Studio: KI-Knöpfe über OpenRouter (Modell wählt man im Studio) |
+| `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | — | Studio: E-Mail-Hinweise |
+| `STUDIO_SOCIAL_WEBHOOK_URL`, `STUDIO_SOCIAL_WEBHOOK_SECRET` | — | Studio: Beiträge gebündelt an n8n o. ä. senden |
+| `POSTIZ_URL`, `POSTIZ_API_KEY` (`POSTIZ_API_URL`) | — | Studio: Beiträge als Entwurf an Postiz, Rückmeldung „gepostet“ ([deploy/postiz.md](deploy/postiz.md)) |
+| `STELLA_URL`, `STELLA_API_KEY` (`STELLA_PROJECT_ID`) | — | Studio: Beiträge an Stella, Rückmeldung „gepostet“ ([deploy/stella.md](deploy/stella.md)) |
+| `STELLA_SSO_SECRET` | — | Einmal-Anmeldung in Stella über den Admin (gleicher Wert bei Stella) |
 
-In Coolify wird nur `DATABASE_URL` gesetzt.
+In Coolify ist nur `DATABASE_URL` Pflicht; die Studio-Variablen sind optional.
 
 ## Architektur
 
@@ -114,7 +127,10 @@ In Coolify wird nur `DATABASE_URL` gesetzt.
 | `/episoden` | Episodenliste |
 | `/episode/:episodeNumber` | Episodenseite mit Player, Transkript, Links, Schema.org-Daten |
 | `/login` | Admin-Login (E-Mail + Passwort) |
-| `/admin` | Admin-Dashboard (geschützt) |
+| `/admin` | Admin-Bereich (geschützt), startet im Redaktionsplan |
+| `/admin/studio/…` | Studio: Redaktionsplan, Folgen-Fahrplan (`folge/:id`), Themen suchen, Kalender, Archiv, Bericht, Gastauftritte, Einstellungen |
+| `/admin/stella` | Weiterleitung nach Stella mit Einmal-Anmeldung |
+| `/admin/anleitung/:id` | Anleitungen für Stella und Postiz |
 | `/admin/transcriptions` | Transkripte pflegen |
 | `/admin/links` | weiterführende Links pro Episode pflegen |
 | `/admin/sync-episodes` | RSS-Sync manuell anstoßen |
@@ -135,6 +151,8 @@ Alles unter `/api`, JSON. Öffentlich:
 
 Unter `/api/admin/*` nur mit Admin-Session: Transkripte, Links, RSS-Sync,
 Analytics-Auswertung, Backup. Die Endpunkte stehen in `server/api/admin.ts`.
+Das Studio liegt unter `/api/admin/studio` (`server/api/studio.ts`), dort gilt
+zusätzlich der Studio-Schlüssel des Connectors.
 
 ### Woher die Episoden kommen
 
@@ -158,6 +176,11 @@ Anchor-RSS-Feed
 | `analytics_sessions`, `analytics_page_views`, `analytics_events` | eigenes Tracking |
 | `rss_sync_log` | Protokoll der RSS-Syncs |
 | `schema_migrations` | welche Migrationen schon gelaufen sind |
+| `studio_*` | Studio: Themen, Freigaben, Vorbereitung, Fakten, Clips, Beiträge, Gäste, KI-Protokoll, Einstellungen, Dateien |
+
+**Stella** ist ein eigener Dienst in `stella/` mit eigener Datenbank `stella`
+und eigenen Migrationen (`stella/db/migrations/`); Überblick in
+[stella/README.md](stella/README.md).
 
 Die Migrationen liegen in `db/migrations/`. `supabase/` ist das alte Backend
 und wird nur noch als Referenz aufgehoben, bis `main` umgestellt ist.
@@ -216,5 +239,10 @@ Bitte keine Passwörter weitergeben, sondern einladen:
 
 ## Weitere Doku
 
+- [ANLEITUNG_REDAKTIONSPLAN.md](ANLEITUNG_REDAKTIONSPLAN.md) und [BEDIENUNG.md](BEDIENUNG.md) — Studio (`/admin/studio`): Einrichtung und Bedienung
 - [AGENTS.md](AGENTS.md) — Regeln, Fallstricke, bekannte Baustellen
+- [deploy/inbetriebnahme.md](deploy/inbetriebnahme.md) — **Checkliste: alles, was bis zum vollständigen Betrieb eingetragen werden muss**
 - [deploy/README.md](deploy/README.md) — Deployment auf Coolify und Umzug von Bolt
+- [deploy/stella.md](deploy/stella.md), [deploy/postiz.md](deploy/postiz.md) — Stella und Postiz einrichten
+- [stella/README.md](stella/README.md), [stella/mcp/README.md](stella/mcp/README.md) — Stella und ihr Claude-Connector
+- [tools/mcp-studio/README.md](tools/mcp-studio/README.md) — Studio-Connector

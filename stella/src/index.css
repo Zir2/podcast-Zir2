@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Farb-Token im Look des Studios der Webseite (/admin/studio): fast schwarzes Blau,
+   Karten mit feinem hellen Rand, Cyan als Akzent, Schrift Inter. Dunkel ist Standard;
+   Hell bleibt waehlbar (gleiche Akzentfarbe, Cyan 700 fuer genug Kontrast). */
+:root {
+  --page: 241 245 249;            /* slate-100 */
+  --card: 255 255 255;
+  --foreground: 15 23 42;         /* slate-900 */
+  --muted: 226 232 240;           /* slate-200 */
+  --muted-foreground: 71 85 105;  /* slate-600 */
+  --border: 203 213 225;          /* slate-300 */
+  --primary: 14 116 144;          /* cyan-700 */
+  --primary-foreground: 255 255 255;
+  --danger: 225 29 72;            /* rose-600 */
+  --success: 5 150 105;
+  --warning: 217 119 6;
+  color-scheme: light;
+}
+
+/* Wie das Studio: Seite #070911, Karten wie slate-900/70, Rand wie white/10. */
+.dark {
+  --page: 7 9 17;
+  --card: 11 16 34;
+  --foreground: 226 232 240;      /* slate-200 */
+  --muted: 30 41 59;              /* slate-800 */
+  --muted-foreground: 148 163 184;/* slate-400 */
+  --border: 35 40 56;
+  --primary: 34 211 238;          /* cyan-400 */
+  --primary-foreground: 15 23 42; /* slate-900 */
+  --danger: 251 113 133;          /* rose-400 */
+  --success: 52 211 153;
+  --warning: 251 191 36;
+  color-scheme: dark;
+}
+
+html, body, #root { min-height: 100%; }
+body { @apply bg-page text-foreground font-sans antialiased; }
+::selection { background: rgb(34 211 238 / 0.2); }
+
+/* Beruehrungsziele mindestens 44px hoch. Bei reinen Symbol-Knoepfen die Breite
+   zusaetzlich mit w-11 angeben. */
+button, a.btn, input, select, textarea { min-height: 44px; }
+
+:focus-visible { outline: 2px solid rgb(var(--primary)); outline-offset: 2px; }

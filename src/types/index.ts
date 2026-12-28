@@ -9,6 +9,7 @@ export interface PodcastEpisode {
   audioUrl: string;
   coverImage: string;
   episodeUrl?: string;
+  hasTranscript?: boolean;
 }
 
 export interface PodcastHost {

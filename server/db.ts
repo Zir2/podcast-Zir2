@@ -20,6 +20,14 @@ export function createDb(databaseUrl: string) {
         serialize: (x: unknown) => (x instanceof Date ? x.toISOString() : String(x)),
         parse: timestamptzToIso,
       },
+      // date als "JJJJ-MM-TT" lassen (wie Supabase), nicht als Date-Objekt -
+      // sonst kommt im Browser "2027-01-05T00:00:00.000Z" an (Studio-Termine).
+      date: {
+        to: 1082,
+        from: [1082],
+        serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)),
+        parse: (x: string) => x,
+      },
     },
     max: 10,
     onnotice: () => {},

@@ -9,6 +9,7 @@ import { buildSitemap } from './sitemap.ts';
 import { adminApi } from './api/admin.ts';
 import { authApi } from './api/auth.ts';
 import { publicApi } from './api/public.ts';
+import { studioApi, type StudioOptions } from './api/studio.ts';
 import { hostOf, type AppEnv } from './http.ts';
 
 // Uebernimmt, was vorher nginx gemacht hat (deploy/nginx/default.conf, in der Git-Historie):
@@ -26,9 +27,10 @@ export interface AppOptions {
   // null = nur API, z. B. in der Entwicklung, wo Vite das Frontend ausliefert
   staticDir: string | null;
   log?: (msg: string) => void;
+  studio?: StudioOptions;
 }
 
-export function createApp({ sql, runRssSync, staticDir, log = console.error }: AppOptions) {
+export function createApp({ sql, runRssSync, staticDir, log = console.error, studio }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Fuer alle Antworten, auch Fehler und Redirects
@@ -64,10 +66,18 @@ export function createApp({ sql, runRssSync, staticDir, log = console.error }: A
   const tooLarge = (c: Parameters<MiddlewareHandler>[0]) => c.json({ error: 'Anfrage zu gross.' }, 413);
   const adminLimit = bodyLimit({ maxSize: 5 * 1024 * 1024, onError: tooLarge });
   const publicLimit = bodyLimit({ maxSize: 16 * 1024, onError: tooLarge });
-  app.use('/api/*', (c, next) => (c.req.path.startsWith('/api/admin/') ? adminLimit : publicLimit)(c, next));
+  // Einwilligungsformulare bis 10 MB, als Base64 im JSON etwa ein Drittel mehr
+  const fileLimit = bodyLimit({ maxSize: 15 * 1024 * 1024, onError: tooLarge });
+  app.use('/api/*', (c, next) => {
+    if (c.req.path.startsWith('/api/admin/studio/files/')) return fileLimit(c, next);
+    return (c.req.path.startsWith('/api/admin/') ? adminLimit : publicLimit)(c, next);
+  });
 
   app.route('/api', publicApi(sql));
   app.route('/api/auth', authApi(sql));
+  // Studio vor dem Rest von /api/admin: eigene Pruefung, die auch
+  // Studio-Schluessel (Connector) zulaesst - adminApi ueberspringt /studio.
+  app.route('/api/admin/studio', studioApi(sql, studio));
   app.route('/api/admin', adminApi(sql, runRssSync));
   app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden.' }, 404));
 

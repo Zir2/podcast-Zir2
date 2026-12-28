@@ -5,7 +5,7 @@ import type { AdminIdentity } from './auth.ts';
 
 export type AppEnv = { Variables: { admin: AdminIdentity } };
 
-export function fail(status: 400 | 401 | 403 | 404 | 409 | 413 | 429, message: string): never {
+export function fail(status: 400 | 401 | 403 | 404 | 409 | 413 | 429 | 502, message: string): never {
   throw new HTTPException(status, {
     res: new Response(JSON.stringify({ error: message }), {
       status,
