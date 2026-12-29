@@ -8,6 +8,14 @@ export function applyColorVariant(): void {
   if (stored !== 'cyan' && stored !== 'standard') document.documentElement.dataset.farben = 'aurora';
 }
 
+// Im Kopf der Seite geht das Licht als Morgenrot von unten auf. Zum Vergleichen
+// zeigt ?licht=aurora die fruehere Fassung mit gruenen Strahlen von oben.
+export function sunrise(): { strahl: string; staub: string } | undefined {
+  const chosen = new URLSearchParams(window.location.search).get('licht');
+  if (chosen) sessionStorage.setItem('licht', chosen);
+  return sessionStorage.getItem('licht') === 'aurora' ? undefined : { strahl: '#ff8a4c', staub: '#ffd2a8' };
+}
+
 /** Wert einer Farbvariable als "r, g, b" - fuer Canvas, das kein var() kennt. */
 export function themeRgb(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim().split(/\s+/).join(', ');

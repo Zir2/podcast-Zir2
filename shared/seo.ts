@@ -10,7 +10,7 @@ export const DEFAULT_IMAGE = `${SITE_URL}/a-modern-podcast-cover-design-featurin
 export const HOME_META = {
   title: 'Zukunft ist relativ | Der Podcast über KI und Zukunft',
   description:
-    'Zwei Freunde streiten über KI, Jobs, Schule, Überwachung, Liebe und ewiges Leben: frech, nachdenklich und jeden Dienstag neu.',
+    'Zwei Freunde diskutieren über KI, Jobs, Schule, Überwachung, Liebe und ewiges Leben: frech, nachdenklich und jeden Dienstag neu.',
 };
 
 export const EPISODES_META = {

@@ -28,6 +28,13 @@ export default function HeroTitle(props: Props) {
   // Der Zustand dient nur dazu, bei Groessenaenderung neu zu zeichnen
   const [, setWidth] = useState(window.innerWidth);
   const accent = themeHex('--akzent-400');
+  // Das Canvas zeichnet mit einer Ersatzschrift, wenn Orbitron noch fehlt
+  const [fontReady, setFontReady] = useState(false);
+
+  useEffect(() => {
+    const ready = () => setFontReady(true);
+    document.fonts.load("700 64px 'Orbitron Variable'").then(ready, ready);
+  }, []);
 
   useEffect(() => {
     const resize = () => setWidth(window.innerWidth);
@@ -44,9 +51,9 @@ export default function HeroTitle(props: Props) {
       <span aria-hidden="true" className="block">
         {shown.map((line, i) => (
           <span key={line} className="block" style={{ height: fontSize * 1.25 }}>
-            <TechText
+            {fontReady && <TechText
               text={line}
-              fontFamily="'Orbitron Variable'"
+              fontFamily="'Orbitron Variable', sans-serif"
               fontWeight={700}
               fontSize={fontSize}
               letterSpacing={0.06}
@@ -56,8 +63,9 @@ export default function HeroTitle(props: Props) {
               sweep={i === 0}
               specks={8}
               labels={false}
+              lineStyle="solid"
               reach={120}
-            />
+            />}
           </span>
         ))}
       </span>

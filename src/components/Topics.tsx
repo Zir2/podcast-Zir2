@@ -14,7 +14,7 @@ export default function Topics() {
         <p className="mt-5 max-w-2xl text-base sm:text-lg leading-relaxed text-slate-300">
           Die Zukunft kommt nicht mit Fanfaren. Sie kommt als Update um drei Uhr nachts, und du klickst auf
           „Akzeptieren“, ohne zu lesen. Wir sind zwei Freunde, die sich seit Jahrzehnten kennen und trotzdem
-          noch miteinander diskutieren können. Wir gehen diesen Tag mit dir durch: neugierig, unverblümt und garantiert nicht von der
+          noch miteinander diskutieren können. Wir gehen mit dir durch einen Tag, wie er bald aussehen könnte, in sieben Alltagssituationen: neugierig, unverblümt und garantiert nicht von der
           Tech-Branche gesponsert.
         </p>
         <p className="mt-4 max-w-2xl text-base italic leading-relaxed text-slate-400">
@@ -25,13 +25,14 @@ export default function Topics() {
 
         <ol className="mt-12">
           {storyChapters.map((chapter, index) => (
-            <li key={chapter.time} className="relative border-l border-white/10 pb-12 pl-7 last:pb-0 sm:pl-10">
+            <li key={chapter.moment} className="relative border-l border-white/10 pb-12 pl-7 last:pb-0 sm:pl-10">
               <span className="marke-flaeche absolute -left-[7px] top-1.5 h-3.5 w-3.5 rounded-full bg-page-bg ring-2 ring-inset ring-cyan-400" aria-hidden="true" />
-              <p className="marke-zeichen font-tech text-sm tracking-[0.15em] text-cyan-300">{chapter.time} Uhr</p>
+              <p className="marke-zeichen font-tech text-sm tracking-[0.15em] text-cyan-300">{chapter.moment}</p>
               <h3 className="mt-2 text-xl sm:text-2xl font-semibold text-white">{chapter.title}</h3>
-              {/* details: der Text bleibt auch zugeklappt im Dokument (Suchmaschinen) */}
-              <details className="group/more mt-2" open={index === 0}>
-                <summary className="inline-flex min-h-10 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200 [&::-webkit-details-marker]:hidden">
+              <p className="mt-3 text-base leading-relaxed text-slate-300">{chapter.teaser}</p>
+              {/* details: der Rest bleibt auch zugeklappt im Dokument (Suchmaschinen) */}
+              <details className="group/more mt-1" open={index === 0}>
+                <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-cyan-300 hover:text-cyan-200 [&::-webkit-details-marker]:hidden">
                   <span className="group-open/more:hidden">Weiterlesen</span>
                   <span className="hidden group-open/more:inline">Weniger</span>
                   <ChevronDown className="h-4 w-4 group-open/more:rotate-180" aria-hidden="true" />
@@ -40,30 +41,31 @@ export default function Topics() {
                 <p className="mt-4 border-l-2 border-cyan-400/50 pl-4 text-base italic leading-relaxed text-slate-400">
                   {chapter.question}
                 </p>
+                <p className="mt-5 text-sm font-medium text-slate-400">Folgen zu diesem Thema:</p>
+                <ul className="mt-1">
+                  {chapter.episodes.map((episode) => (
+                    <li key={episode.number}>
+                      <Link
+                        to={`/episode/${episode.number}`}
+                        className="group inline-flex min-h-10 items-center gap-2.5 py-1 text-sm text-slate-200 hover:text-white"
+                      >
+                        <Play className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
+                        <span className="underline decoration-white/20 underline-offset-4 group-hover:decoration-cyan-300">
+                          Folge {episode.number}: {episode.title}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
               </details>
-              <ul className="mt-4 flex flex-wrap gap-2" aria-label="Passende Folgen">
-                {chapter.episodes.map((episode) => (
-                  <li key={episode.number}>
-                    <Link
-                      to={`/episode/${episode.number}`}
-                      className="inline-flex min-h-10 items-center gap-2 rounded-2xl border border-cyan-400/25 bg-white/[0.02] px-4 py-2 text-sm text-slate-200 transition hover:border-cyan-300/70 hover:text-white"
-                    >
-                      <Play className="h-3.5 w-3.5 shrink-0 text-cyan-300" aria-hidden="true" />
-                      <span>
-                        <span className="font-medium text-cyan-300">#{episode.number}</span> {episode.title}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
-              </ul>
             </li>
           ))}
         </ol>
 
         <div className="mt-14 rounded-2xl border border-white/10 bg-white/[0.02] p-6 sm:p-8">
-          <p className="text-xl sm:text-2xl font-semibold text-white">Um wie viel Uhr wolltest du dein WLAN abschalten?</p>
+          <p className="text-xl sm:text-2xl font-semibold text-white">Und, schaltest du jetzt dein WLAN ab?</p>
           <p className="mt-2 text-slate-300">
-            Fang genau dort an zu hören. Und wenn du uns für Schwarzmaler oder Träumer hältst: Stell dich hinten an, wir streiten selbst noch.
+            Fang genau dort an zu hören. Und wenn du uns für Schwarzmaler oder Träumer hältst: Stell dich hinten an, wir diskutieren selbst noch.
           </p>
           <Link
             to="/episoden"

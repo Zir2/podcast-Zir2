@@ -24,8 +24,9 @@ export interface PodcastHost {
 }
 
 export interface StoryChapter {
-  time: string;
+  moment: string;
   title: string;
+  teaser: string;
   text: string;
   question: string;
   episodes: { number: number; title: string }[];

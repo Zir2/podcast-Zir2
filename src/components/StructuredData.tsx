@@ -28,7 +28,7 @@ export default function StructuredData({ type, episode }: StructuredDataProps) {
     "@context": "https://schema.org",
     "@type": "PodcastSeries",
     "name": "Zukunft ist relativ",
-    "description": "Der Podcast über das neue KI-Zeitalter, Identität und die Pfade des Fortschritts. Tobias und Patrick streiten über Jobs, Schule, Überwachung, Liebe und ewiges Leben.",
+    "description": "Der Podcast über das neue KI-Zeitalter, Identität und die Pfade des Fortschritts. Tobias und Patrick diskutieren über Jobs, Schule, Überwachung, Liebe und ewiges Leben.",
     "url": siteUrl,
     "inLanguage": "de-DE",
     "genre": ["Technology", "Science", "Philosophy"],
