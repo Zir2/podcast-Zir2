@@ -18,11 +18,3 @@ export function themeHex(name: string): string {
   const parts = themeRgb(name).split(', ');
   return '#' + parts.map((p) => Number(p).toString(16).padStart(2, '0')).join('');
 }
-
-/** Hintergrund im Hero zum Vergleichen: ?hero=rays, ?hero=aurora oder ?hero=soft. */
-export function heroBackground(): 'rays' | 'aurora' | 'soft' {
-  const chosen = new URLSearchParams(window.location.search).get('hero');
-  if (chosen) sessionStorage.setItem('hero', chosen);
-  const stored = sessionStorage.getItem('hero');
-  return stored === 'aurora' || stored === 'soft' ? stored : 'rays';
-}
