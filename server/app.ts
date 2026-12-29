@@ -3,7 +3,7 @@ import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
 import { HTTPException } from 'hono/http-exception';
 import { serveStatic } from '@hono/node-server/serve-static';
-import type { Sql } from './db.ts';
+import { dbError, type Db } from './db.ts';
 import type { SyncResult } from './rssSync.ts';
 import { buildSitemap } from './sitemap.ts';
 import { adminApi } from './api/admin.ts';
@@ -22,7 +22,7 @@ const APEX_HOST = 'zukunft-ist-relativ.de';
 const NOINDEX_HOSTS = new Set(['zir.torinea.com']);
 
 export interface AppOptions {
-  sql: Sql;
+  db: Db;
   runRssSync: () => Promise<SyncResult>;
   // null = nur API, z. B. in der Entwicklung, wo Vite das Frontend ausliefert
   staticDir: string | null;
@@ -30,7 +30,7 @@ export interface AppOptions {
   studio?: StudioOptions;
 }
 
-export function createApp({ sql, runRssSync, staticDir, log = console.error, studio }: AppOptions) {
+export function createApp({ db, runRssSync, staticDir, log = console.error, studio }: AppOptions) {
   const app = new Hono<AppEnv>();
 
   // Fuer alle Antworten, auch Fehler und Redirects
@@ -73,23 +73,23 @@ export function createApp({ sql, runRssSync, staticDir, log = console.error, stu
     return (c.req.path.startsWith('/api/admin/') ? adminLimit : publicLimit)(c, next);
   });
 
-  app.route('/api', publicApi(sql));
-  app.route('/api/auth', authApi(sql));
+  app.route('/api', publicApi(db));
+  app.route('/api/auth', authApi(db));
   // Studio vor dem Rest von /api/admin: eigene Pruefung, die auch
   // Studio-Schluessel (Connector) zulaesst - adminApi ueberspringt /studio.
-  app.route('/api/admin/studio', studioApi(sql, studio));
-  app.route('/api/admin', adminApi(sql, runRssSync));
+  app.route('/api/admin/studio', studioApi(db, studio));
+  app.route('/api/admin', adminApi(db, runRssSync));
   app.all('/api/*', (c) => c.json({ error: 'Nicht gefunden.' }, 404));
 
   // --- Sitemap aus der Datenbank, Fallback auf die statische Datei ----------
 
   app.get('/sitemap.xml', async (c, next) => {
     try {
-      const xml = await buildSitemap(sql);
+      const xml = await buildSitemap(db);
       c.header('Cache-Control', 'public, max-age=3600');
       return c.body(xml, 200, { 'Content-Type': 'application/xml; charset=UTF-8' });
     } catch (error) {
-      log(`Sitemap aus der DB fehlgeschlagen, nutze statische Datei: ${String(error)}`);
+      log(`Sitemap aus der DB fehlgeschlagen, nutze statische Datei: ${String(dbError(error))}`);
       await next();
     }
   });
@@ -131,7 +131,9 @@ export function createApp({ sql, runRssSync, staticDir, log = console.error, stu
 
   app.onError((error, c) => {
     if (error instanceof HTTPException) return error.getResponse();
-    log(`Fehler bei ${c.req.method} ${c.req.path}: ${error instanceof Error ? error.stack : String(error)}`);
+    // Ohne SQL und Werte: Die koennen personenbezogene Daten enthalten.
+    const cause = dbError(error);
+    log(`Fehler bei ${c.req.method} ${c.req.path}: ${cause instanceof Error ? cause.stack : String(cause)}`);
     return c.json({ error: 'Interner Fehler.' }, 500);
   });
 

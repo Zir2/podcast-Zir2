@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
+import { and, asc, desc, eq, getTableColumns, inArray, isNull, ne, sql, type SQL } from 'drizzle-orm';
+import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { SESSION_COOKIE, getSessionAdmin, type AdminIdentity } from '../auth.ts';
-import type { Sql, Tx } from '../db.ts';
+import { SESSION_COOKIE, getSessionAdmin } from '../auth.ts';
+import { dbError, type Db, type Tx } from '../db.ts';
+import * as schema from '../schema.ts';
 import { fail, hasPgCode, readBody, uuid, type AppEnv, type Body } from '../http.ts';
 import { buildOpenRouterBody, parseOpenRouterResponse } from '../../shared/studioAiCore.ts';
 import { buildMail, isNotifyEvent, recipients } from '../../shared/studioNotifyCore.ts';
@@ -12,7 +15,6 @@ import {
   type WebhookClipInput,
   type WebhookPostInput,
   type WebhookSocialStatus,
-  type WebhookTopicInput,
 } from '../../shared/studioSocialWebhook.ts';
 import { countRequest, DAILY_REQUEST_LIMIT, fetchFreeModels, modelCandidates, registerAiModelRoutes, requestsToday } from './studioAiModels.ts';
 
@@ -28,7 +30,7 @@ import { countRequest, DAILY_REQUEST_LIMIT, fetchFreeModels, modelCandidates, re
 //   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare (Tabelle studio_files)
 //
 // Zugang: Admin-Session (Cookie) ODER ein Studio-Schluessel
-// (Authorization: Bearer ...), siehe db/migrations/0003_studio_api_tokens.sql.
+// (Authorization: Bearer ...), siehe studio_api_tokens in ../schema.ts.
 // Ein Schluessel gilt nur hier, nicht fuer den Rest von /api/admin.
 // ---------------------------------------------------------------------------
 
@@ -36,7 +38,7 @@ type Op = 'select' | 'insert' | 'update' | 'delete';
 const ALL: Op[] = ['select', 'insert', 'update', 'delete'];
 
 // Entspricht den frueheren RLS-Policies der Studio-Migrationen.
-export const STUDIO_TABLES: Record<string, Op[]> = {
+export const STUDIO_TABLES = {
   // Oeffentliche Daten der Webseite, im Studio nur gelesen (Archiv, Transkripte, Links)
   episodes: ['select'],
   episode_transcriptions: ['select'],
@@ -62,15 +64,28 @@ export const STUDIO_TABLES: Record<string, Op[]> = {
   studio_stats_daily: ALL,
   studio_guests: ALL,
   studio_appearances: ALL,
-};
+} satisfies Partial<Record<keyof typeof schema, Op[]>>;
 
-const IDENT = /^[a-z_][a-z0-9_]{0,62}$/;
 const MAX_ROWS = 20_000;
 const CONSENT_BUCKET = 'studio-einwilligungen';
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
 const SOCIAL_WEBHOOK_TIMEOUT_MS = 30_000;
+
+const {
+  admin_users,
+  studio_ai_settings,
+  studio_api_tokens,
+  studio_approvals,
+  studio_clips,
+  studio_files,
+  studio_guests,
+  studio_members,
+  studio_runs,
+  studio_social_posts,
+  studio_topics,
+} = schema;
 
 export interface StudioOptions {
   fetchFn?: typeof fetch;
@@ -82,19 +97,25 @@ export function hashStudioToken(token: string): string {
 }
 
 // Session wie in requireAdmin, alternativ ein Studio-Schluessel.
-export function requireStudioAccess(sql: Sql): MiddlewareHandler<AppEnv> {
+export function requireStudioAccess(db: Db): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    let admin = await getSessionAdmin(sql, getCookie(c, SESSION_COOKIE));
+    let admin = await getSessionAdmin(db, getCookie(c, SESSION_COOKIE));
     const auth = c.req.header('authorization') ?? '';
     if (!admin && auth.startsWith('Bearer ')) {
       const token = auth.slice(7).trim();
       if (token.length >= 20 && token.length <= 200) {
-        const [row] = await sql<AdminIdentity[]>`
-          update studio_api_tokens t set last_used_at = now()
-          from admin_users a
-          where t.token_hash = ${hashStudioToken(token)} and t.revoked_at is null and a.id = t.admin_id
-          returning a.id, a.email
-        `;
+        const [row] = await db
+          .update(studio_api_tokens)
+          .set({ last_used_at: sql`now()` })
+          .from(admin_users)
+          .where(
+            and(
+              eq(studio_api_tokens.token_hash, hashStudioToken(token)),
+              isNull(studio_api_tokens.revoked_at),
+              eq(admin_users.id, studio_api_tokens.admin_id)
+            )
+          )
+          .returning({ id: admin_users.id, email: admin_users.email });
         admin = row ?? null;
       }
     }
@@ -104,76 +125,54 @@ export function requireStudioAccess(sql: Sql): MiddlewareHandler<AppEnv> {
   };
 }
 
-// Spalten und Typen der erlaubten Tabellen, einmal pro Prozess gelesen.
-type Columns = Map<string, string>;
-function columnCache(sql: Sql) {
-  let cache: Promise<Map<string, Columns>> | null = null;
-  return () => {
-    cache ??= (async () => {
-      const rows = await sql<{ table_name: string; column_name: string; data_type: string }[]>`
-        select table_name, column_name, data_type from information_schema.columns
-        where table_schema = current_schema() and table_name in ${sql(Object.keys(STUDIO_TABLES))}
-      `;
-      const map = new Map<string, Columns>();
-      for (const r of rows) {
-        if (!map.has(r.table_name)) map.set(r.table_name, new Map());
-        map.get(r.table_name)!.set(r.column_name, r.data_type);
-      }
-      return map;
-    })().catch((e) => {
-      cache = null;
-      throw e;
-    });
-    return cache;
-  };
-}
-
 function plainObject(value: unknown, what: string): Body {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) fail(400, `${what}: Objekt erwartet.`);
   return value as Body;
 }
 
-export function studioApi(sql: Sql, options: StudioOptions = {}) {
+export function studioApi(db: Db, options: StudioOptions = {}) {
   const api = new Hono<AppEnv>();
   const env = options.env ?? process.env;
   const fetchFn = options.fetchFn ?? fetch;
-  const columns = columnCache(sql);
 
-  api.use('*', requireStudioAccess(sql));
+  api.use('*', requireStudioAccess(db));
+
+  const memberColumns = { id: studio_members.id, email: studio_members.email, name: studio_members.name };
 
   // Mitglied zur angemeldeten Person; beim ersten Besuch automatisch angelegt.
   // Den Anzeigenamen aendert `npm run studio:member -- <email> <Name>`.
-  async function memberFor(db: Sql | Tx, email: string): Promise<{ id: string; email: string; name: string }> {
-    const [existing] = await db<{ id: string; email: string; name: string }[]>`
-      select id, email, name from studio_members where lower(email) = lower(${email})
-    `;
+  async function memberFor(from: Db | Tx, email: string): Promise<{ id: string; email: string; name: string }> {
+    const [existing] = await from
+      .select(memberColumns)
+      .from(studio_members)
+      .where(eq(sql`lower(${studio_members.email})`, email.toLowerCase()));
     if (existing) return existing;
     const local = email.split('@')[0] ?? 'Mitglied';
     const name = local.charAt(0).toUpperCase() + local.slice(1);
-    const [created] = await db<{ id: string; email: string; name: string }[]>`
-      insert into studio_members (email, name) values (${email}, ${name})
-      on conflict (email) do update set email = excluded.email
-      returning id, email, name
-    `;
+    const [created] = await from
+      .insert(studio_members)
+      .values({ email, name })
+      .onConflictDoUpdate({ target: studio_members.email, set: { email } })
+      .returning(memberColumns);
     return created;
   }
 
   // Alles Schreibende in einer Transaktion, damit die Trigger wissen, wer es war.
   function asUser<T>(email: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    return sql.begin(async (tx) => {
-      await tx`select set_config('app.user_email', ${email}, true)`;
+    return db.transaction(async (tx) => {
+      await tx.execute(sql`select set_config('app.user_email', ${email}, true)`);
       return fn(tx);
-    }) as Promise<T>;
+    });
   }
 
   api.get('/me', async (c) => {
     const admin = c.get('admin');
-    const member = await memberFor(sql, admin.email);
+    const member = await memberFor(db, admin.email);
     return c.json({ email: admin.email, member });
   });
 
   api.get('/month-cost', async (c) => {
-    const [{ cost }] = await sql<{ cost: string }[]>`select studio_month_cost_usd()::text as cost`;
+    const [{ cost }] = await db.execute<{ cost: string }>(sql`select studio_month_cost_usd()::text as cost`);
     return c.json({ cost_usd: Number(cost) });
   });
 
@@ -183,26 +182,33 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     const body = await readBody(c);
     const op = body.op;
     const table = body.table;
-    if (typeof table !== 'string' || !(table in STUDIO_TABLES)) fail(403, 'Diese Tabelle ist im Studio nicht freigegeben.');
-    const allowed = STUDIO_TABLES[table];
-    const cols = (await columns()).get(table);
-    if (!cols) throw new Error(`Tabelle ${table} fehlt in der Datenbank. Erst migrieren.`);
+    if (typeof table !== 'string' || !Object.hasOwn(STUDIO_TABLES, table)) {
+      fail(403, 'Diese Tabelle ist im Studio nicht freigegeben.');
+    }
+    const name = table as keyof typeof STUDIO_TABLES;
+    const allowed: Op[] = STUDIO_TABLES[name];
+    const target = schema[name] as PgTable;
+    const cols: Record<string, PgColumn> = getTableColumns(target);
 
-    const col = (name: unknown): string => {
-      if (typeof name !== 'string' || !IDENT.test(name) || !cols.has(name)) fail(400, `Unbekannte Spalte "${String(name)}".`);
-      return name;
+    // Spaltennamen kommen nur aus dem Schema, Werte nur als Parameter.
+    const col = (key: unknown): PgColumn => {
+      if (typeof key !== 'string' || !Object.hasOwn(cols, key)) fail(400, `Unbekannte Spalte "${String(key)}".`);
+      return cols[key];
     };
-    const value = (name: string, v: unknown) => {
-      if (v === undefined) return null;
-      if (v !== null && cols.get(name) === 'jsonb') return sql.json(v as Parameters<typeof sql.json>[0]);
-      if (v !== null && typeof v === 'object' && !Array.isArray(v)) fail(400, `Spalte "${name}": Objekt nicht erlaubt.`);
+    const value = (column: PgColumn, v: unknown) => {
+      if (v === null || column.dataType === 'json') return v;
+      if (column.dataType === 'array') {
+        if (!Array.isArray(v)) fail(400, `Spalte "${column.name}": Liste erwartet.`);
+      } else if (typeof v === 'object') {
+        fail(400, `Spalte "${column.name}": Objekt nicht erlaubt.`);
+      }
       return v;
     };
     const rowOf = (raw: unknown): Record<string, unknown> => {
       const obj = plainObject(raw, 'Zeile');
       const row: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(obj)) {
-        if (v !== undefined) row[col(k)] = value(k, v);
+        if (v !== undefined) row[k] = value(col(k), v);
       }
       if (Object.keys(row).length === 0) fail(400, 'Leere Zeile.');
       return row;
@@ -210,40 +216,29 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     const eqOf = (raw: unknown): Record<string, unknown> => {
       if (raw === undefined || raw === null) return {};
       const obj = plainObject(raw, 'Filter');
-      const eq: Record<string, unknown> = {};
+      const filter: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(obj)) {
         if (v !== null && !['string', 'number', 'boolean'].includes(typeof v)) fail(400, `Filter "${k}": ungueltiger Wert.`);
-        eq[col(k)] = v;
+        const { dataType } = col(k);
+        if (v !== null && (dataType === 'array' || dataType === 'json')) fail(400, `Filter "${k}": ungueltiger Wert.`);
+        filter[k] = v;
       }
-      return eq;
+      return filter;
     };
     const need = (o: Op) => {
-      if (!allowed.includes(o)) fail(403, `${table}: "${o}" ist nicht erlaubt.`);
+      if (!allowed.includes(o)) fail(403, `${name}: "${o}" ist nicht erlaubt.`);
     };
-    const where = (db: Sql | Tx, eq: Record<string, unknown>) => {
-      const parts = Object.entries(eq).map(([k, v]) => (v === null ? db`${db(k)} is null` : db`${db(k)} = ${v as string}`));
-      if (parts.length === 0) return db``;
-      return db`where ${parts.reduce((a, b) => db`${a} and ${b}`)}`;
-    };
+    const where = (filter: Record<string, unknown>): SQL | undefined =>
+      and(...Object.entries(filter).map(([k, v]) => (v === null ? isNull(cols[k]) : eq(cols[k], v))));
 
     const admin = c.get('admin');
-    // numeric und bigint liefert Postgres als Text; Supabase gab Zahlen zurueck,
-    // und das Studio rechnet damit (Kosten, Limit).
-    const numericCols = [...cols].filter(([, t]) => t === 'numeric' || t === 'bigint').map(([k]) => k);
-    const norm = <T>(rows: T): T => {
-      if (numericCols.length === 0) return rows;
-      for (const r of rows as unknown as Record<string, unknown>[]) {
-        for (const k of numericCols) if (r[k] !== null && r[k] !== undefined) r[k] = Number(r[k]);
-      }
-      return rows;
-    };
 
     // Freigaben: jede Person nur die eigene Spalte (vorher RLS)
-    const ownApproval = async (db: Sql | Tx, eq: Record<string, unknown>, rows: Record<string, unknown>[]) => {
-      if (table !== 'studio_approvals') return;
-      const me = await memberFor(db, admin.email);
-      if (eq.member_id !== undefined && eq.member_id !== me.id) fail(403, 'Nur die eigene Freigabe darf geaendert werden.');
-      eq.member_id = me.id;
+    const ownApproval = async (tx: Tx, filter: Record<string, unknown>, rows: Record<string, unknown>[]) => {
+      if (name !== 'studio_approvals') return;
+      const me = await memberFor(tx, admin.email);
+      if (filter.member_id !== undefined && filter.member_id !== me.id) fail(403, 'Nur die eigene Freigabe darf geaendert werden.');
+      filter.member_id = me.id;
       for (const r of rows) {
         if (r.member_id !== undefined && r.member_id !== me.id) fail(403, 'Nur die eigene Freigabe darf gesetzt werden.');
         r.member_id = me.id;
@@ -254,17 +249,14 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       switch (op) {
         case 'select': {
           need('select');
-          const eq = eqOf(body.eq);
+          const filter = eqOf(body.eq);
           const order = body.order === undefined ? null : col(body.order);
           const limit = typeof body.limit === 'number' && Number.isInteger(body.limit) && body.limit > 0
             ? Math.min(body.limit, MAX_ROWS) : MAX_ROWS;
-          const dir = body.ascending === false ? sql`desc` : sql`asc`;
-          const rows = await sql`
-            select * from ${sql(table)} ${where(sql, eq)}
-            ${order ? sql`order by ${sql(order)} ${dir}` : sql``}
-            limit ${limit}
-          `;
-          return c.json(norm(rows));
+          const direction = body.ascending === false ? desc : asc;
+          let query = db.select().from(target).where(where(filter)).limit(limit).$dynamic();
+          if (order) query = query.orderBy(direction(order));
+          return c.json(await query);
         }
         case 'insert': {
           need('insert');
@@ -274,17 +266,13 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
           const result = await asUser(admin.email, async (tx) => {
             await ownApproval(tx, {}, rows);
             const out: unknown[] = [];
-            // Zeilen mit gleichen Spalten zusammen einfuegen; fehlende Spalten
-            // bekommen so ihren Standardwert statt NULL.
-            for (const group of groupByColumns(rows)) {
-              const keys = Object.keys(group[0]);
-              for (let i = 0; i < group.length; i += 500) {
-                out.push(...(await tx`insert into ${tx(table)} ${tx(group.slice(i, i + 500), keys)} returning *`));
-              }
+            // Fehlende Spalten bekommen ihren Standardwert statt NULL.
+            for (let i = 0; i < rows.length; i += 500) {
+              out.push(...(await tx.insert(target).values(rows.slice(i, i + 500)).returning()));
             }
             return out;
           });
-          return c.json(many ? { count: result.length } : norm(result)[0]);
+          return c.json(many ? { count: result.length } : result[0]);
         }
         case 'upsert': {
           need('insert');
@@ -293,52 +281,55 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
           const rows = (many ? (body.rows as unknown[]) : [body.row]).map(rowOf);
           if (rows.length > MAX_ROWS) fail(413, 'Zu viele Zeilen auf einmal.');
           if (typeof body.onConflict !== 'string') fail(400, 'onConflict fehlt.');
-          const conflict = body.onConflict.split(',').map((s) => col(s.trim()));
+          const conflict = body.onConflict.split(',').map((part) => part.trim());
+          const conflictColumns = conflict.map(col);
           const result = await asUser(admin.email, async (tx) => {
             await ownApproval(tx, {}, rows);
             const out: unknown[] = [];
+            // Nur die mitgeschickten Spalten ueberschreiben, deshalb je Spaltensatz.
             for (const group of groupByColumns(rows)) {
               const keys = Object.keys(group[0]);
               for (const k of conflict) if (!keys.includes(k)) fail(400, `onConflict-Spalte "${k}" fehlt in der Zeile.`);
               const rest = keys.filter((k) => !conflict.includes(k));
-              const set = (rest.length > 0 ? rest : conflict.slice(0, 1))
-                .map((k) => tx`${tx(k)} = excluded.${tx(k)}`)
-                .reduce((a, b) => tx`${a}, ${b}`);
+              const set = Object.fromEntries(
+                (rest.length > 0 ? rest : conflict.slice(0, 1)).map((k) => [k, sql`excluded.${sql.identifier(cols[k].name)}`])
+              );
               for (let i = 0; i < group.length; i += 500) {
-                out.push(...(await tx`
-                  insert into ${tx(table)} ${tx(group.slice(i, i + 500), keys)}
-                  on conflict (${tx(conflict)}) do update set ${set}
-                  returning *
-                `));
+                out.push(...(await tx
+                  .insert(target)
+                  .values(group.slice(i, i + 500))
+                  .onConflictDoUpdate({ target: conflictColumns, set })
+                  .returning()));
               }
             }
             return out;
           });
-          return c.json(many ? { count: result.length } : norm(result)[0]);
+          return c.json(many ? { count: result.length } : result[0]);
         }
         case 'update': {
           need('update');
-          const eq = eqOf(body.eq);
-          if (Object.keys(eq).length === 0) fail(400, 'Aendern ohne Filter ist nicht erlaubt.');
+          const filter = eqOf(body.eq);
+          if (Object.keys(filter).length === 0) fail(400, 'Aendern ohne Filter ist nicht erlaubt.');
           const patch = rowOf(body.patch);
           const rows = await asUser(admin.email, async (tx) => {
-            await ownApproval(tx, eq, [patch]);
-            return tx`update ${tx(table)} set ${tx(patch, Object.keys(patch))} ${where(tx, eq)} returning *`;
+            await ownApproval(tx, filter, [patch]);
+            return tx.update(target).set(patch).where(where(filter)).returning();
           });
           if (rows.length === 0) fail(404, 'Eintrag nicht gefunden.');
-          return c.json(norm(rows)[0]);
+          return c.json(rows[0]);
         }
         case 'delete': {
           need('delete');
-          const eq = eqOf(body.eq);
-          if (Object.keys(eq).length === 0) fail(400, 'Loeschen ohne Filter ist nicht erlaubt.');
+          const filter = eqOf(body.eq);
+          if (Object.keys(filter).length === 0) fail(400, 'Loeschen ohne Filter ist nicht erlaubt.');
           const rows = await asUser(admin.email, async (tx) => {
-            await ownApproval(tx, eq, []);
-            if (table === 'studio_guests') {
-              // Einwilligungsformulare des Gasts mit loeschen (kein Fremdschluessel, siehe 0004)
-              await tx`delete from studio_files where guest_id in (select id from studio_guests ${where(tx, eq)})`;
+            await ownApproval(tx, filter, []);
+            if (name === 'studio_guests') {
+              // Einwilligungsformulare des Gasts mit loeschen (kein Fremdschluessel)
+              const guests = tx.select({ id: studio_guests.id }).from(studio_guests).where(where(filter));
+              await tx.delete(studio_files).where(inArray(studio_files.guest_id, guests));
             }
-            return tx`delete from ${tx(table)} ${where(tx, eq)} returning 1`;
+            return tx.delete(target).where(where(filter)).returning();
           });
           return c.json({ deleted: rows.length });
         }
@@ -350,7 +341,8 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       if (hasPgCode(error, '23505')) fail(409, 'Eintrag existiert schon.');
       if (hasPgCode(error, '23503')) fail(400, 'Verweis auf einen Eintrag, den es nicht gibt.');
       if (hasPgCode(error, '23514') || hasPgCode(error, '23502')) {
-        fail(400, `Ungueltige Eingabe: ${(error as { constraint_name?: string; column_name?: string }).constraint_name ?? (error as { column_name?: string }).column_name ?? 'Pruefung'}`);
+        const { constraint_name, column_name } = dbError(error) as { constraint_name?: string; column_name?: string };
+        fail(400, `Ungueltige Eingabe: ${constraint_name ?? column_name ?? 'Pruefung'}`);
       }
       if (hasPgCode(error, '22P02') || hasPgCode(error, '22007') || hasPgCode(error, '22008') || hasPgCode(error, '22003')) {
         fail(400, 'Ungueltiger Wert.');
@@ -367,14 +359,16 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     const apiKey = env.OPENROUTER_API_KEY;
     const email = c.get('admin').email;
 
-    const [run] = await sql<{ id: string; mode: string; status: string; system_prompt: string | null; prompt: string }[]>`
-      select id, mode, status, system_prompt, prompt from studio_runs where id = ${runId}
-    `;
+    const { id, mode, status, system_prompt, prompt } = studio_runs;
+    const [run] = await db
+      .select({ id, mode, status, system_prompt, prompt })
+      .from(studio_runs)
+      .where(eq(studio_runs.id, runId));
     if (!run) fail(404, 'Auftrag nicht gefunden.');
     if (run.mode !== 'server' || run.status !== 'offen') fail(409, 'Auftrag ist nicht offen.');
 
-    const setRun = (patch: Record<string, unknown>) =>
-      asUser(email, (tx) => tx`update studio_runs set ${tx(patch, Object.keys(patch))} where id = ${runId}`);
+    const setRun = (patch: Partial<typeof studio_runs.$inferInsert>) =>
+      asUser(email, (tx) => tx.update(studio_runs).set(patch).where(eq(studio_runs.id, runId)));
     const failRun = async (status: 400 | 409 | 429, message: string) => {
       await setRun({ status: 'fehler', error: message, finished_at: new Date().toISOString() });
       // 429 steht hier fuer "Limit erreicht" (Hono-fail kennt kein 402)
@@ -385,16 +379,19 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       return failRun(400, 'OPENROUTER_API_KEY ist auf dem Server nicht gesetzt. Lokal in .env eintragen, in Coolify als Umgebungsvariable. Oder „kopieren und einfügen“ nutzen.');
     }
 
-    const candidates = await modelCandidates(sql);
+    const candidates = await modelCandidates(db);
     if (candidates.length === 0) return failRun(400, 'Kein Modell aktiv (Studio > Einstellungen > KI).');
     const limitMsg = `Tageslimit erreicht (${DAILY_REQUEST_LIMIT} KI-Aufrufe). Morgen wieder, oder „kopieren und einfügen“ nutzen.`;
-    if ((await requestsToday(sql)) >= DAILY_REQUEST_LIMIT) return failRun(429, limitMsg);
+    if ((await requestsToday(db)) >= DAILY_REQUEST_LIMIT) return failRun(429, limitMsg);
 
     // Atomar von "offen" auf "laeuft", damit ein Doppelklick nicht zweimal aufruft
-    const started = await asUser(email, (tx) => tx`
-      update studio_runs set status = 'laeuft', model = ${candidates[0]}, web_search = false
-      where id = ${runId} and status = 'offen' returning id
-    `);
+    const started = await asUser(email, (tx) =>
+      tx
+        .update(studio_runs)
+        .set({ status: 'laeuft', model: candidates[0], web_search: false })
+        .where(and(eq(studio_runs.id, runId), eq(studio_runs.status, 'offen')))
+        .returning({ id: studio_runs.id })
+    );
     if (started.length === 0) fail(409, 'Auftrag laeuft schon.');
 
     try {
@@ -402,8 +399,8 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       const free = new Set((await fetchFreeModels(fetchFn, apiKey)).map((m) => m.id));
       let problem = 'Kein Modell auf der Liste ist bei OpenRouter noch kostenlos. Bitte in den Einstellungen ein anderes wählen.';
       for (const model of candidates.filter((m) => free.has(m))) {
-        if ((await requestsToday(sql)) >= DAILY_REQUEST_LIMIT) throw new Error(limitMsg);
-        await countRequest(sql);
+        if ((await requestsToday(db)) >= DAILY_REQUEST_LIMIT) throw new Error(limitMsg);
+        await countRequest(db);
         const res = await fetchFn('https://openrouter.ai/api/v1/chat/completions', {
           method: 'POST',
           signal: AbortSignal.timeout(AI_TIMEOUT_MS),
@@ -426,14 +423,17 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
         const json = (await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }))) as Record<string, unknown>;
         if (!res.ok && !json.error) json.error = { message: `HTTP ${res.status}` };
         const result = parseOpenRouterResponse(json);
-        await asUser(email, (tx) => tx`
-          update studio_runs set
-            status = 'fertig', model = ${model}, result = ${result.text},
-            citations = ${tx.json(result.citations as unknown as Parameters<typeof tx.json>[0])},
-            cost_usd = ${result.costUsd}, tokens_in = ${result.tokensIn}, tokens_out = ${result.tokensOut},
-            finished_at = now(), error = null
-          where id = ${runId}
-        `);
+        await setRun({
+          status: 'fertig',
+          model,
+          result: result.text,
+          citations: result.citations,
+          cost_usd: result.costUsd,
+          tokens_in: result.tokensIn,
+          tokens_out: result.tokensOut,
+          finished_at: sql`now()` as unknown as string,
+          error: null,
+        });
         return c.json({ ok: true, cost_usd: result.costUsd });
       }
       throw new Error(problem);
@@ -444,7 +444,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     }
   });
 
-  registerAiModelRoutes(api, sql, env, fetchFn);
+  registerAiModelRoutes(api, db, env, fetchFn);
 
   // --- E-Mail-Hinweis (vorher Edge Function studio-notify) -------------------
 
@@ -454,25 +454,32 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     if (!isNotifyEvent(event)) fail(400, 'event fehlt.');
     const topicId = uuid(body.topic_id, 'Themen-ID');
 
-    const [settings] = await sql<{ notify_email: boolean }[]>`select notify_email from studio_ai_settings where id = 1`;
+    const [settings] = await db
+      .select({ notify_email: studio_ai_settings.notify_email })
+      .from(studio_ai_settings)
+      .where(eq(studio_ai_settings.id, 1));
     if (!settings?.notify_email) return c.json({ skipped: 'E-Mail-Hinweise sind aus' });
     const apiKey = env.RESEND_API_KEY;
     const from = env.STUDIO_MAIL_FROM;
     if (!apiKey || !from) return c.json({ skipped: 'RESEND_API_KEY oder STUDIO_MAIL_FROM fehlt' });
 
     const email = c.get('admin').email;
-    const [topic] = await sql<{ id: string; title: string }[]>`select id, title from studio_topics where id = ${topicId}`;
+    const [topic] = await db
+      .select({ id: studio_topics.id, title: studio_topics.title })
+      .from(studio_topics)
+      .where(eq(studio_topics.id, topicId));
     if (!topic) fail(404, 'Thema nicht gefunden.');
-    const members = await sql<{ id: string; email: string; name: string }[]>`select id, email, name from studio_members`;
+    const members = await db.select(memberColumns).from(studio_members);
     const sender = members.find((m) => m.email.toLowerCase() === email.toLowerCase());
     if (!sender) fail(403, 'Nur Studio-Mitglieder.');
 
     let color: string | null = null;
     let comment: string | null = null;
     if (event === 'freigabe') {
-      const [a] = await sql<{ color: string; comment: string | null }[]>`
-        select color, comment from studio_approvals where topic_id = ${topicId} and member_id = ${sender.id}
-      `;
+      const [a] = await db
+        .select({ color: studio_approvals.color, comment: studio_approvals.comment })
+        .from(studio_approvals)
+        .where(and(eq(studio_approvals.topic_id, topicId), eq(studio_approvals.member_id, sender.id)));
       color = a?.color ?? null;
       comment = a?.comment ?? null;
     }
@@ -519,40 +526,58 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       fail(400, 'STUDIO_SOCIAL_WEBHOOK_URL muss mit http:// oder https:// beginnen.');
     }
 
-    const [topic] = await sql<WebhookTopicInput[]>`
-      select id, episode_number, title, publish_date from studio_topics where id = ${topicId}
-    `;
+    const [topic] = await db
+      .select({
+        id: studio_topics.id,
+        episode_number: studio_topics.episode_number,
+        title: studio_topics.title,
+        publish_date: studio_topics.publish_date,
+      })
+      .from(studio_topics)
+      .where(eq(studio_topics.id, topicId));
     if (!topic) fail(404, 'Thema nicht gefunden.');
 
-    const blockedGuests = await sql<{ id: string }[]>`
-      select id from studio_guests where topic_id = ${topicId} and consent_status <> 'erteilt' limit 1
-    `;
+    const blockedGuests = await db
+      .select({ id: studio_guests.id })
+      .from(studio_guests)
+      .where(and(eq(studio_guests.topic_id, topicId), ne(studio_guests.consent_status, 'erteilt')))
+      .limit(1);
     if (blockedGuests.length > 0) {
       fail(409, 'Gesperrt: Einwilligung des Gasts fehlt oder wurde widerrufen.');
     }
 
-    const posts = postIds
-      ? await sql<WebhookPostInput[]>`
-          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags
-          from studio_social_posts
-          where topic_id = ${topicId} and id in ${sql(postIds)}
-          order by scheduled_date asc nulls last, platform asc
-        `
-      : await sql<WebhookPostInput[]>`
-          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags
-          from studio_social_posts
-          where topic_id = ${topicId} and status <> 'veroeffentlicht'
-          order by scheduled_date asc nulls last, platform asc
-        `;
+    const wanted = postIds
+      ? inArray(studio_social_posts.id, postIds)
+      : ne(studio_social_posts.status, 'veroeffentlicht');
+    const posts: WebhookPostInput[] = await db
+      .select({
+        id: studio_social_posts.id,
+        clip_id: studio_social_posts.clip_id,
+        platform: studio_social_posts.platform,
+        status: studio_social_posts.status,
+        scheduled_date: studio_social_posts.scheduled_date,
+        hook: studio_social_posts.hook,
+        body: studio_social_posts.body,
+        hashtags: studio_social_posts.hashtags,
+      })
+      .from(studio_social_posts)
+      .where(and(eq(studio_social_posts.topic_id, topicId), wanted))
+      .orderBy(sql`${studio_social_posts.scheduled_date} asc nulls last`, asc(studio_social_posts.platform)) as WebhookPostInput[];
     if (posts.length === 0) {
       fail(400, 'Keine offenen oder geplanten Beiträge zum Senden vorhanden.');
     }
 
-    const clips = await sql<WebhookClipInput[]>`
-      select id, headline, start_ms, end_ms, quote, video_url
-      from studio_clips
-      where topic_id = ${topicId}
-    `;
+    const clips: WebhookClipInput[] = await db
+      .select({
+        id: studio_clips.id,
+        headline: studio_clips.headline,
+        start_ms: studio_clips.start_ms,
+        end_ms: studio_clips.end_ms,
+        quote: studio_clips.quote,
+        video_url: studio_clips.video_url,
+      })
+      .from(studio_clips)
+      .where(eq(studio_clips.topic_id, topicId));
 
     const email = c.get('admin').email;
     const payload = buildSocialWebhookPayload({
@@ -608,7 +633,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
         const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
         if (nextStatus) patch.status = nextStatus;
         if (nextUrl) patch.published_url = nextUrl;
-        await tx`update studio_social_posts set ${tx(patch, Object.keys(patch))} where id = ${p.id}`;
+        await tx.update(studio_social_posts).set(patch).where(eq(studio_social_posts.id, p.id));
         updated++;
       }
     });
@@ -617,7 +642,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
   });
 
   // --- Dateien (vorher privater Supabase-Bucket) -----------------------------
-  // Liegen in der Tabelle studio_files (db/migrations/0004_studio_files.sql),
+  // Liegen in der Tabelle studio_files (server/schema.ts),
   // verknuepft mit Gast und Folge. Kein Volume noetig.
 
   const checkPath = (bucket: string, path: string) => {
@@ -653,15 +678,17 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     // Pfad beginnt mit der Gast-ID (siehe src/studio/guests.ts) -> Gast und Folge zuordnen
     const guestId = /^[0-9a-f-]{36}$/i.test(parts[0]) && parts.length === 2 ? parts[0] : null;
     try {
-      await asUser(c.get('admin').email, (tx) => tx`
-        insert into studio_files (bucket, path, topic_id, guest_id, content_type, size_bytes, data)
-        values (
-          ${bucket}, ${path},
-          (select topic_id from studio_guests where id = ${guestId}),
-          (select id from studio_guests where id = ${guestId}),
-          ${type}, ${bytes.length}, ${bytes}
-        )
-      `);
+      await asUser(c.get('admin').email, (tx) =>
+        tx.insert(studio_files).values({
+          bucket,
+          path,
+          topic_id: sql`(select topic_id from studio_guests where id = ${guestId})`,
+          guest_id: sql`(select id from studio_guests where id = ${guestId})`,
+          content_type: type,
+          size_bytes: bytes.length,
+          data: bytes,
+        })
+      );
     } catch (e) {
       if (hasPgCode(e, '23505')) fail(409, 'Datei existiert schon.');
       throw e;
@@ -673,9 +700,10 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     const bucket = c.req.param('bucket');
     const path = pathParam(c, bucket);
     checkPath(bucket, path);
-    const [file] = await sql<{ content_type: string; data: Buffer }[]>`
-      select content_type, data from studio_files where bucket = ${bucket} and path = ${path}
-    `;
+    const [file] = await db
+      .select({ content_type: studio_files.content_type, data: studio_files.data })
+      .from(studio_files)
+      .where(and(eq(studio_files.bucket, bucket), eq(studio_files.path, path)));
     if (!file) fail(404, 'Datei nicht gefunden.');
     const type = FILE_TYPES.has(file.content_type) ? file.content_type : 'application/octet-stream';
     return c.body(new Uint8Array(file.data), 200, {
@@ -692,7 +720,9 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     const bucket = c.req.param('bucket');
     const path = pathParam(c, bucket);
     checkPath(bucket, path);
-    await asUser(c.get('admin').email, (tx) => tx`delete from studio_files where bucket = ${bucket} and path = ${path}`);
+    await asUser(c.get('admin').email, (tx) =>
+      tx.delete(studio_files).where(and(eq(studio_files.bucket, bucket), eq(studio_files.path, path)))
+    );
     return c.json({ ok: true });
   });
 

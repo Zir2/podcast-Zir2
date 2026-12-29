@@ -1,41 +1,31 @@
-import postgres, { type TransactionSql } from 'postgres';
+import { DrizzleQueryError } from 'drizzle-orm/errors';
+import { drizzle } from 'drizzle-orm/postgres-js';
+import postgres from 'postgres';
 
-// Postgres liefert timestamptz als "2026-05-20 06:31:37.919875+00". Daraus
-// wird ISO 8601 ("2026-05-20T06:31:37.919875+00:00") - dasselbe Format, das
-// Supabase geliefert hat, und anders als ein Date ohne Verlust der
-// Mikrosekunden (wichtig fuer verlustfreie Backups).
-export function timestamptzToIso(value: string): string {
-  return value.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00');
-}
-
+// Alle Zugriffe laufen ueber Drizzle, die Tabellen stehen in schema.ts.
 export function createDb(databaseUrl: string) {
-  return postgres(databaseUrl, {
-    // Ohne feste Zeitzone haengt das Ausgabeformat oben von der
-    // Server-Einstellung ab.
+  const client = postgres(databaseUrl, {
+    // Ohne feste Zeitzone haengt das Ausgabeformat der Zeitstempel
+    // (schema.ts, timestamptzToIso) von der Server-Einstellung ab.
     connection: { TimeZone: 'UTC' },
-    types: {
-      timestamptz: {
-        to: 1184,
-        from: [1184],
-        serialize: (x: unknown) => (x instanceof Date ? x.toISOString() : String(x)),
-        parse: timestamptzToIso,
-      },
-      // date als "JJJJ-MM-TT" lassen (wie Supabase), nicht als Date-Objekt -
-      // sonst kommt im Browser "2027-01-05T00:00:00.000Z" an (Studio-Termine).
-      date: {
-        to: 1082,
-        from: [1082],
-        serialize: (x: unknown) => (x instanceof Date ? x.toISOString().slice(0, 10) : String(x)),
-        parse: (x: string) => x,
-      },
-    },
     max: 10,
     onnotice: () => {},
   });
+  return drizzle(client);
 }
 
-export type Sql = ReturnType<typeof createDb>;
-export type Tx = TransactionSql<Sql extends postgres.Sql<infer T> ? T : never>;
+export type Db = ReturnType<typeof createDb>;
+export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export async function closeDb(db: Db): Promise<void> {
+  await db.$client.end({ timeout: 5 });
+}
+
+// Drizzle verpackt Datenbankfehler und haengt SQL samt Werten an die Meldung.
+// Code und Meldung von Postgres stehen in "cause" - nur die gehoeren ins Log.
+export function dbError(error: unknown): unknown {
+  return error instanceof DrizzleQueryError ? (error.cause ?? error) : error;
+}
 
 export function requireDatabaseUrl(): string {
   const url = process.env.DATABASE_URL;

@@ -27,15 +27,17 @@ Deployment: [deploy/README.md](deploy/README.md).
    RLS mehr. Neue Admin-Endpunkte gehören deshalb unter `/api/admin` (dort
    prüft `requireAdmin` die Session); alles unter `/api` außerhalb davon ist
    öffentlich.
-5. **Datenbank nur über neue Migrationen** in `db/migrations/` ändern
-   (fortlaufend nummeriert, `0002_….sql`), bestehende nicht anfassen. Der
-   Server spielt sie beim Start ein. `supabase/migrations/` ist Altbestand.
+5. **Datenbankzugriffe nur über Drizzle**, Tabellen in `server/schema.ts`.
+   Schema dort ändern, dann `npm run db:generate` — das legt eine neue Datei in
+   `db/migrations/` an, die der Server beim Start einspielt. Bestehende
+   Migrationen nicht anfassen. Trigger, Funktionen und Vorlagentexte:
+   `npm run db:generate -- --custom`. `supabase/migrations/` ist Altbestand.
 6. **Neue Tabelle → auch ins Backup.** In `shared/backupTables.ts` zu
    `BACKUP_TABLES` hinzufügen (Elterntabellen vor abhängigen). Sonst fehlt sie
    im Backup unter `/admin/backup` und beim Import, ohne dass es jemand merkt.
 7. **Backup-Dateien nie committen.** Sie enthalten personenbezogene Daten.
 8. **Studio (`/admin/studio`) geht nur ueber `/api/admin/studio`** (`server/api/studio.ts`).
-   Neue Studio-Tabelle: Migration, `STUDIO_TABLES` (erlaubte Aktionen) und
+   Neue Studio-Tabelle: Schema, Migration, `STUDIO_TABLES` (erlaubte Aktionen) und
    `BACKUP_TABLES` ergaenzen. Der Endpunkt `/db` laesst nur Tabellen aus
    `STUDIO_TABLES` und echte Spaltennamen zu - nie freie SQL-Teile vom Client.
    Dort gilt auch ein Studio-Schluessel (`Authorization: Bearer`, fuer den
@@ -66,11 +68,19 @@ entfernt dabei nur Typen und übersetzt keine TypeScript-Syntax. Deshalb in
 
 `tsc -p tsconfig.server.json` (Teil von `npm run build`) prüft das.
 
-### jsonb-Werte nicht selbst serialisieren
+### Drizzle
 
-Für `jsonb`-Spalten `sql.json(wert)` verwenden, nicht `JSON.stringify(wert)`.
-Sonst speichert postgres.js einen JSON-**String** statt eines Objekts, und
-Abfragen wie `event_data->>'x'` liefern nichts.
+- `jsonb`-Spalten bekommen das Objekt, nicht `JSON.stringify(wert)` — sonst
+  steht ein JSON-**String** in der Datenbank und `event_data->>'x'` liefert nichts.
+- Die Eigenschaften in `server/schema.ts` heißen wie die Spalten (snake_case),
+  so kennen Frontend und Backup sie. Nicht auf camelCase umstellen.
+- In `sql`-Ausdrücken innerhalb der Feldliste eines `select` lässt Drizzle bei
+  nur einer Tabelle den Tabellennamen weg. Korrelierte Unterabfragen dort mit
+  ausgeschriebenen Namen formulieren.
+- `db.execute(sql\`…\`)` liefert Zeitstempel im Postgres-Format. Nur die
+  Abfragen über das Schema liefern ISO 8601.
+- Fehlermeldungen von Drizzle enthalten SQL **und Werte**. Vor dem Loggen mit
+  `dbError()` aus `server/db.ts` auspacken.
 
 ### Schreibzugriffe brauchen gleiche Herkunft
 

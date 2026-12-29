@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrationPart } from './migrationPart';
+import { migrationTemplate } from './migrationPart';
 import { readFileSync } from 'fs';
 import {
   fmtTime, mergeTracks, parseClock, parseSrt, quoteInTranscript, toTurns, transcriptForPrompt, transcriptForWebsite,
@@ -86,16 +86,17 @@ describe('Shownotes und Clips', () => {
   });
 
   it('Vorlage für den gemeinsamen Auftrag nutzt nur bekannte Platzhalter', () => {
-    const sql = readFileSync('db/migrations/0010_studio_nachbereitung.sql', 'utf8');
+    const sql = migrationTemplate('nachbereitung');
     const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
     expect(used.size).toBeGreaterThan(0);
     for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil']).toContain(k);
   });
 
   it('Vorlagen nutzen nur bekannte Platzhalter', () => {
-    const sql = migrationPart('20261214150000_studio_stufe4_nach_der_aufnahme.sql');
+    const sql = ['shownotes', 'clips', 'social', 'stimmprofil'].map(migrationTemplate).join();
     const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
-    for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil']).toContain(k);
+    // beschreibung, clips, kanaele, veroeffentlichung fuellt src/studio/social.ts
+    for (const k of used) expect(['titel', 'nummer', 'worum', 'transkript', 'stimmprofil', 'beschreibung', 'clips', 'kanaele', 'veroeffentlichung']).toContain(k);
   });
 });
 

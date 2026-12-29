@@ -106,9 +106,9 @@ describe('Folgennummer erst nach Freigabe', () => {
 
 describe('Persönliche Vorbereitung (0012)', () => {
   it('Vorlage nutzt nur Platzhalter, die createPackageRun befüllt', async () => {
-    const { readFileSync } = await import('fs');
+    const { migrationTemplate } = await import('./migrationPart');
     const { topicVars } = await import('../src/studio/ai');
-    const sql = readFileSync('db/migrations/0012_studio_persoenliche_vorbereitung.sql', 'utf8');
+    const sql = migrationTemplate('paket');
     const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
     const provided = Object.keys({
       ...topicVars({ episode_number: null, title: 'T', summary: null, notes: null, recording_date: null }, [], ''),

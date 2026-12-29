@@ -104,7 +104,7 @@ async function createRun(kind: 'shownotes' | 'clips' | 'nachbereitung', topic: S
   if (segments.length === 0) throw new Error('Erst das Transkript hochladen.');
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === kind);
-  if (!tpl) throw new Error(`Vorlage „${kind}“ fehlt. Bitte die Migration für Stufe 4 ausführen.`);
+  if (!tpl) throw new Error(`Vorlage „${kind}“ fehlt. Bitte die Datenbank-Migrationen ausführen.`);
   const vars = {
     titel: topic.title,
     nummer: topic.episode_number !== null ? `#${topic.episode_number} ` : '',

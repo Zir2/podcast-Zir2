@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { hashStudioToken } from './api/studio.ts';
-import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from './auth.ts';
-import { createDb, requireDatabaseUrl } from './db.ts';
+import { hashPassword, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, setAdminPassword } from './auth.ts';
+import { closeDb, createDb, dbError, requireDatabaseUrl } from './db.ts';
 import { importBackup } from './importBackup.ts';
 import { migrate } from './migrate.ts';
+import { admin_sessions, admin_users, studio_api_tokens, studio_members } from './schema.ts';
 
 // Verwaltungsbefehle. Lokal ueber npm-Skripte (siehe package.json), im
 // Container direkt:  node cli.mjs <befehl>
@@ -26,22 +28,24 @@ if (!command || command === '--help' || command === '-h') {
   process.exit(command ? 0 : 1);
 }
 
-const sql = createDb(requireDatabaseUrl());
+const db = createDb(requireDatabaseUrl());
+
+// Gross- und Kleinschreibung der Adresse spielt keine Rolle
+const adminByEmail = (email: string) => eq(sql`lower(${admin_users.email})`, email.toLowerCase());
 
 try {
   switch (command) {
     case 'migrate': {
-      const applied = await migrate(sql);
-      console.log(applied.length ? `${applied.length} Migration(en) angewendet.` : 'Schema ist aktuell.');
+      if ((await migrate(db)) === 0) console.log('Schema ist aktuell.');
       break;
     }
 
     case 'import-backup': {
       const file = args.find((a) => !a.startsWith('--'));
       if (!file) throw new Error('Pfad zur Backup-Datei fehlt.');
-      await migrate(sql);
+      await migrate(db);
       const backup = JSON.parse(await readFile(file, 'utf8'));
-      const counts = await importBackup(sql, backup, { replace: args.includes('--replace') });
+      const counts = await importBackup(db, backup, { replace: args.includes('--replace') });
       console.log(`Backup vom ${backup.created_at} eingespielt:`);
       for (const [table, count] of Object.entries(counts)) console.log(`  ${table.padEnd(24)} ${count}`);
       console.log('\nPasswoerter stehen nicht im Backup. Login einrichten mit: npm run admin:password -- <email>');
@@ -51,7 +55,7 @@ try {
     case 'admin-password': {
       const email = args[0]?.trim();
       if (!email || !email.includes('@')) throw new Error('E-Mail-Adresse fehlt.');
-      await migrate(sql);
+      await migrate(db);
 
       const password = await readPassword('Neues Passwort: ');
       if (password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
@@ -62,17 +66,11 @@ try {
       }
 
       const hash = await hashPassword(password);
-      const [row] = await sql<{ created: boolean }[]>`
-        insert into admin_users (email, password_hash) values (${email}, ${hash})
-        on conflict (lower(email)) do update set password_hash = excluded.password_hash
-        returning (xmax = 0) as created
-      `;
+      const created = await setAdminPassword(db, email, hash);
       // Bestehende Sitzungen beenden - wer das alte Passwort kannte, fliegt raus.
-      await sql`
-        delete from admin_sessions
-        where admin_id = (select id from admin_users where lower(email) = lower(${email}))
-      `;
-      console.log(row.created ? `Admin ${email} angelegt.` : `Passwort fuer ${email} gesetzt.`);
+      const [admin] = await db.select({ id: admin_users.id }).from(admin_users).where(adminByEmail(email));
+      await db.delete(admin_sessions).where(eq(admin_sessions.admin_id, admin.id));
+      console.log(created ? `Admin ${email} angelegt.` : `Passwort fuer ${email} gesetzt.`);
       break;
     }
 
@@ -80,14 +78,13 @@ try {
       const email = args[0]?.trim();
       const name = args.slice(1).join(' ').trim() || 'Connector';
       if (!email || !email.includes('@')) throw new Error('E-Mail-Adresse des Admins fehlt.');
-      await migrate(sql);
-      const [admin] = await sql<{ id: string }[]>`select id from admin_users where lower(email) = lower(${email})`;
+      await migrate(db);
+      const [admin] = await db.select({ id: admin_users.id }).from(admin_users).where(adminByEmail(email));
       if (!admin) throw new Error(`Kein Admin mit ${email}. Erst anlegen: npm run admin:password -- ${email}`);
       const token = `zir_${randomBytes(32).toString('base64url')}`;
-      await sql`
-        insert into studio_api_tokens (name, token_hash, admin_id)
-        values (${name.slice(0, 100)}, ${hashStudioToken(token)}, ${admin.id})
-      `;
+      await db
+        .insert(studio_api_tokens)
+        .values({ name: name.slice(0, 100), token_hash: hashStudioToken(token), admin_id: admin.id });
       console.log(`Studio-Schluessel "${name}" fuer ${email}:\n\n  ${token}\n`);
       console.log('Er wird nur jetzt angezeigt. Nicht ins Repo, nicht in Chats kopieren.');
       console.log('Gilt nur fuer /api/admin/studio. Anzeigen/Sperren: node server/cli.ts studio-token-list bzw. studio-token-revoke <id>');
@@ -95,10 +92,12 @@ try {
     }
 
     case 'studio-token-list': {
-      const rows = await sql<{ id: string; name: string; email: string; created_at: string; last_used_at: string | null; revoked_at: string | null }[]>`
-        select t.id, t.name, a.email, t.created_at, t.last_used_at, t.revoked_at
-        from studio_api_tokens t join admin_users a on a.id = t.admin_id order by t.created_at
-      `;
+      const { id, name, created_at, last_used_at, revoked_at } = studio_api_tokens;
+      const rows = await db
+        .select({ id, name, email: admin_users.email, created_at, last_used_at, revoked_at })
+        .from(studio_api_tokens)
+        .innerJoin(admin_users, eq(admin_users.id, studio_api_tokens.admin_id))
+        .orderBy(asc(created_at));
       if (rows.length === 0) console.log('Keine Studio-Schluessel.');
       for (const r of rows) {
         console.log(`${r.id}  ${r.revoked_at ? 'GESPERRT' : 'aktiv   '}  ${r.name} (${r.email}), zuletzt genutzt: ${r.last_used_at ?? 'nie'}`);
@@ -109,7 +108,11 @@ try {
     case 'studio-token-revoke': {
       const id = args[0]?.trim() ?? '';
       if (!/^[0-9a-f-]{36}$/i.test(id)) throw new Error('ID des Schluessels fehlt (siehe studio-token-list).');
-      const rows = await sql`update studio_api_tokens set revoked_at = now() where id = ${id} and revoked_at is null returning id`;
+      const rows = await db
+        .update(studio_api_tokens)
+        .set({ revoked_at: sql`now()` })
+        .where(and(eq(studio_api_tokens.id, id), isNull(studio_api_tokens.revoked_at)))
+        .returning({ id: studio_api_tokens.id });
       console.log(rows.length ? 'Schluessel gesperrt.' : 'Kein aktiver Schluessel mit dieser ID.');
       break;
     }
@@ -117,9 +120,10 @@ try {
     case 'seed': {
       const file = args[0];
       if (!file || !file.endsWith('.sql')) throw new Error('Pfad zur .sql-Datei fehlt (z. B. db/seed/studio_import_redaktionsplan.sql).');
-      await migrate(sql);
+      await migrate(db);
       // Die Seed-Dateien bringen ihr eigenes BEGIN/COMMIT mit und sind mehrfach ausfuehrbar.
-      await sql.unsafe(await readFile(file, 'utf8')).simple();
+      // Fertiges SQL mit mehreren Befehlen - dafuer direkt der Treiber unter Drizzle.
+      await db.$client.unsafe(await readFile(file, 'utf8')).simple();
       console.log(`${file} eingespielt.`);
       break;
     }
@@ -128,11 +132,11 @@ try {
       const email = args[0]?.trim();
       const name = args.slice(1).join(' ').trim();
       if (!email || !email.includes('@') || !name) throw new Error('Aufruf: studio-member <email> <Name>');
-      await migrate(sql);
-      await sql`
-        insert into studio_members (email, name) values (${email}, ${name.slice(0, 100)})
-        on conflict (email) do update set name = excluded.name
-      `;
+      await migrate(db);
+      await db
+        .insert(studio_members)
+        .values({ email, name: name.slice(0, 100) })
+        .onConflictDoUpdate({ target: studio_members.email, set: { name: name.slice(0, 100) } });
       console.log(`Studio-Mitglied ${email} heisst jetzt "${name}".`);
       break;
     }
@@ -142,10 +146,11 @@ try {
       process.exitCode = 1;
   }
 } catch (error) {
-  console.error(`Fehler: ${error instanceof Error ? error.message : String(error)}`);
+  const cause = dbError(error);
+  console.error(`Fehler: ${cause instanceof Error ? cause.message : String(cause)}`);
   process.exitCode = 1;
 } finally {
-  await sql.end({ timeout: 5 });
+  await closeDb(db);
 }
 
 // Liest ein Passwort, ohne es im Terminal anzuzeigen. Ohne Terminal (z. B.

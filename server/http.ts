@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { HTTPException } from 'hono/http-exception';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import type { AdminIdentity } from './auth.ts';
+import { dbError } from './db.ts';
 
 export type AppEnv = { Variables: { admin: AdminIdentity } };
 
@@ -120,5 +121,6 @@ export function clientIp(c: Context): string {
 }
 
 export function hasPgCode(error: unknown, code: string): boolean {
-  return typeof error === 'object' && error !== null && (error as { code?: string }).code === code;
+  const cause = dbError(error);
+  return typeof cause === 'object' && cause !== null && (cause as { code?: string }).code === code;
 }

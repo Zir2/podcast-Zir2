@@ -65,7 +65,7 @@ export interface StudioPackage {
   updated_at: string;
 }
 
-/** Persönliche Vorbereitung einer Person für ein Thema (Migration 0012). */
+/** Persönliche Vorbereitung einer Person für ein Thema. */
 export interface StudioGuide {
   id: string;
   topic_id: string;
@@ -283,7 +283,7 @@ export async function createPackageRun(
 ): Promise<StudioRun> {
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === 'paket');
-  if (!tpl) throw new Error('Vorlage „paket“ fehlt. Bitte die Migration für Stufe 2 ausführen.');
+  if (!tpl) throw new Error('Vorlage „paket“ fehlt. Bitte die Datenbank-Migrationen ausführen.');
   const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
   const vars = { ...topicVars(topic, archive, voice), person: people.person, partner: people.partner };
   return repo.insert<StudioRun>('studio_runs', {

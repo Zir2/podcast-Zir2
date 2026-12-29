@@ -1,14 +1,18 @@
-import type { Sql } from './db.ts';
+import { desc, eq } from 'drizzle-orm';
+import type { Db } from './db.ts';
+import { episodes as episodesTable } from './schema.ts';
 
 export const SITE_URL = 'https://www.zukunft-ist-relativ.de';
 
 // Ersetzt scripts/generate-sitemap.ts: Die Sitemap entsteht jetzt bei jedem
 // Abruf aus der Datenbank, statt beim Build eingebacken zu werden. Neue
 // Episoden aus dem RSS-Sync stehen damit sofort drin, ohne neuen Deploy.
-export async function buildSitemap(sql: Sql): Promise<string> {
-  const episodes = await sql<{ episode: number; published_date: string }[]>`
-    select episode, published_date from episodes where not is_preview order by episode desc
-  `;
+export async function buildSitemap(db: Db): Promise<string> {
+  const episodes = await db
+    .select({ episode: episodesTable.episode, published_date: episodesTable.published_date })
+    .from(episodesTable)
+    .where(eq(episodesTable.is_preview, false))
+    .orderBy(desc(episodesTable.episode));
   const today = new Date().toISOString().split('T')[0];
 
   const pages = [

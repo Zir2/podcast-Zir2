@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrationPart } from './migrationPart';
-import { readFileSync } from 'fs';
+import { migrationTemplate } from './migrationPart';
 import {
   compactExistingTopics,
   compactFrequentTerms,
@@ -46,16 +45,9 @@ describe('Themenfinder', () => {
     expect(n).toContain('https://a.de');
   });
 
-  it('die Vorlage nutzt nur bekannte Platzhalter (inkl. 0008 & 0009)', () => {
-    const sql = migrationPart('20261214140000_studio_stufe3_themenfinder.sql');
-    const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
-    expect([...used].sort()).toEqual(['anzahl', 'erfolgsmuster', 'haeufige_begriffe', 'stimmprofil', 'vorhandene_themen']);
-
-    for (const file of ['db/migrations/0008_studio_themenfinder_links.sql', 'db/migrations/0009_studio_themenfinder_kompakt.sql']) {
-      const mSql = readFileSync(file, 'utf8');
-      const mUsed = new Set([...mSql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
-      expect([...mUsed].sort()).toEqual(['anzahl', 'erfolgsmuster', 'gesammelte_links', 'haeufige_begriffe', 'stimmprofil', 'vorhandene_themen']);
-    }
+  it('die Vorlage nutzt nur bekannte Platzhalter', () => {
+    const used = new Set([...migrationTemplate('themen').matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
+    expect([...used].sort()).toEqual(['anzahl', 'erfolgsmuster', 'gesammelte_links', 'haeufige_begriffe', 'stimmprofil', 'vorhandene_themen']);
   });
 
   it('komprimiert Erfolgsmuster, geplante Dubletten, Begriffe und Stimmprofil token-sparsam', () => {

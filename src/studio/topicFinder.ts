@@ -220,7 +220,7 @@ export async function createTopicsRun(
 ): Promise<StudioRun> {
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === 'themen');
-  if (!tpl) throw new Error('Vorlage „themen“ fehlt. Bitte die Migration für Stufe 3 ausführen.');
+  if (!tpl) throw new Error('Vorlage „themen“ fehlt. Bitte die Datenbank-Migrationen ausführen.');
   const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
   const published = topics.filter(t => t.status === 'veroeffentlicht');
   const gesammelteLinks = linksForTopicsPrompt(archive, topics);

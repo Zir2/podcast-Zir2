@@ -1,6 +1,8 @@
 import { Hono, type MiddlewareHandler } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
-import type { Sql } from '../db.ts';
+import { eq, sql } from 'drizzle-orm';
+import type { Db } from '../db.ts';
+import { admin_users } from '../schema.ts';
 import {
   FailureLimiter,
   PASSWORD_MAX_LENGTH,
@@ -16,7 +18,7 @@ import { clientIp, fail, isHttps, readBody, requiredString, type AppEnv } from '
 
 const WINDOW_MS = 15 * 60 * 1000;
 
-export function authApi(sql: Sql) {
+export function authApi(db: Db) {
   const api = new Hono<AppEnv>();
   // Pro IP und pro Konto. Das Konto-Limit greift auch, wenn jemand ueber
   // viele IPs raet; es ist hoeher, damit Fremde den Admin nicht so leicht
@@ -38,9 +40,10 @@ export function authApi(sql: Sql) {
       fail(429, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.');
     }
 
-    const [admin] = await sql<{ id: string; email: string; password_hash: string | null }[]>`
-      select id, email, password_hash from admin_users where lower(email) = ${emailKey}
-    `;
+    const [admin] = await db
+      .select({ id: admin_users.id, email: admin_users.email, password_hash: admin_users.password_hash })
+      .from(admin_users)
+      .where(eq(sql`lower(${admin_users.email})`, emailKey));
 
     let ok = false;
     if (admin?.password_hash) {
@@ -57,7 +60,7 @@ export function authApi(sql: Sql) {
 
     byIp.reset(ip);
     byEmail.reset(emailKey);
-    const token = await createSession(sql, admin.id);
+    const token = await createSession(db, admin.id);
     setCookie(c, SESSION_COOKIE, token, {
       httpOnly: true,
       secure: isHttps(c),
@@ -69,7 +72,7 @@ export function authApi(sql: Sql) {
   });
 
   api.post('/logout', async (c) => {
-    await deleteSession(sql, getCookie(c, SESSION_COOKIE));
+    await deleteSession(db, getCookie(c, SESSION_COOKIE));
     deleteCookie(c, SESSION_COOKIE, { path: '/', secure: isHttps(c) });
     return c.json({ ok: true });
   });
@@ -77,16 +80,16 @@ export function authApi(sql: Sql) {
   // Laeuft bei jedem Seitenaufruf. "Nicht angemeldet" ist hier der Normalfall
   // und kein Fehler - sonst stuende bei jedem Besucher ein 401 in der Konsole.
   api.get('/me', async (c) => {
-    const admin = await getSessionAdmin(sql, getCookie(c, SESSION_COOKIE));
+    const admin = await getSessionAdmin(db, getCookie(c, SESSION_COOKIE));
     return c.json({ user: admin ? { email: admin.email } : null });
   });
 
   return api;
 }
 
-export function requireAdmin(sql: Sql): MiddlewareHandler<AppEnv> {
+export function requireAdmin(db: Db): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
-    const admin = await getSessionAdmin(sql, getCookie(c, SESSION_COOKIE));
+    const admin = await getSessionAdmin(db, getCookie(c, SESSION_COOKIE));
     if (!admin) fail(401, 'Nicht angemeldet.');
     c.set('admin', admin);
     await next();

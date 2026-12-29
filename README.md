@@ -31,7 +31,7 @@ Branches haben inzwischen verschiedene Backends: `main` spricht mit Supabase,
 ## Stack
 
 - **Frontend:** Vite 6, React 18, TypeScript, Tailwind CSS 3, React Router 7 (Single-Page-App)
-- **Backend:** eigene API in `server/` — Node 24, [Hono](https://hono.dev), [postgres.js](https://github.com/porsager/postgres)
+- **Backend:** eigene API in `server/` — Node 24, [Hono](https://hono.dev), [Drizzle ORM](https://orm.drizzle.team) auf [postgres.js](https://github.com/porsager/postgres)
 - **Datenbank:** PostgreSQL 17
 - **Produktion:** ein Docker-Container auf Coolify; Node liefert Seite und API
   aus, Postgres ist eine eigene Coolify-Ressource
@@ -94,22 +94,8 @@ Seite: http://localhost:5173, Anmeldung unter http://localhost:5173/login mit
 den lokalen Admin auch. Beenden mit `Ctrl+C`; die Datenbank läuft weiter
 (`docker compose stop db` hält sie an, die Daten bleiben).
 
-**4. Daten füllen** (nur beim ersten Mal, in einem zweiten Terminal)
-
-Mit einer Sicherung von `/admin/backup`:
-
-```bash
-npm run db:import -- ~/Downloads/zir-backup-....json
-```
-
-Sind schon Daten da, braucht der Import `--replace` und **ersetzt sie dann**.
-
-Ohne Sicherung: unter `/admin/sync-episodes` einmal den RSS-Abgleich starten,
-danach bei Bedarf den bisherigen Redaktionsplan einspielen:
-
-```bash
-npm run db:seed -- db/seed/studio_import_redaktionsplan.sql
-```
+**4. Daten füllen** (nur beim ersten Mal): siehe
+[Datenbank einrichten](#datenbank-einrichten).
 
 **Produktionsnah testen** (derselbe Container wie auf dem Server):
 
@@ -139,19 +125,10 @@ nicht an.
 4. **Domain** (vorerst die Testdomain) eintragen, Healthcheck `/healthz` auf
    Port `3000`.
 5. **Deploy.** Im Log steht am Ende `Server laeuft auf http://localhost:3000`.
-6. **Admin anlegen**, bei der App unter *Terminal* (Passwort mindestens 12 Zeichen),
-   danach den Anzeigenamen im Studio setzen:
-
-   ```bash
-   node cli.mjs admin-password deine@mail.de
-   ```
-
-   ```bash
-   node cli.mjs studio-member deine@mail.de Vorname
-   ```
-
-7. **Daten einspielen:** siehe [deploy/README.md](deploy/README.md#7-daten-und-admin-login).
-8. **Prüfen:** `/healthz` antwortet `ok`, `/api/episodes` liefert die Folgen,
+6. **Daten und Admin** einrichten: siehe
+   [Datenbank auf dem Server](#datenbank-auf-dem-server-coolify). Die Reihenfolge
+   zählt, erst die Daten, dann das Passwort.
+7. **Prüfen:** `/healthz` antwortet `ok`, `/api/episodes` liefert die Folgen,
    `/login` funktioniert.
 
 Alles Optionale (KI-Schlüssel, E-Mail, Connector) steht in der
@@ -182,7 +159,136 @@ zum Training nutzen, und Transkripte und Gastnamen gehen mit.
 | `ECONNREFUSED` beim Start | Datenbank läuft nicht: `npm run db:up` |
 | `EADDRINUSE` | Port 3001 oder 5173 belegt, meist läuft `npm run dev` schon |
 | 502 Bad Gateway in Coolify | *Ports Exposes* ist nicht `3000` |
-| Seite ist leer | noch keine Daten, siehe Schritt 4 |
+| Seite ist leer | noch keine Daten, siehe [Datenbank einrichten](#datenbank-einrichten) |
+
+## Datenbank einrichten
+
+PostgreSQL 17. **Tabellen legst du nie von Hand an:** Der Server spielt beim
+Start alle fehlenden Dateien aus `db/migrations/` ein und merkt sich in
+`drizzle.__drizzle_migrations`, welche schon gelaufen sind. Zu tun bleibt: Datenbank
+bereitstellen, Daten füllen, Zugänge anlegen.
+
+### Datenbank lokal
+
+**1. Starten.** Docker Desktop muss laufen.
+
+```bash
+npm run db:up
+```
+
+Das startet Postgres aus `docker-compose.yaml`: `localhost:54329`, Datenbank,
+Benutzer und Passwort jeweils `zir`. Die Daten liegen im Docker-Volume `zir-db`
+und bleiben nach einem Neustart erhalten.
+
+**2. Verbindung eintragen.** In `.env` (aus `.env.example` kopiert) steht schon:
+
+```
+DATABASE_URL=postgres://zir:zir@localhost:54329/zir
+```
+
+**3. Tabellen anlegen.** Passiert bei `npm run dev` von selbst, einzeln geht es so:
+
+```bash
+npm run db:migrate
+```
+
+**4. Daten füllen**, entweder A oder B.
+
+**A. Aus einer Sicherung** (Datei von `/admin/backup`, auch aus der Supabase-Zeit):
+
+```bash
+npm run db:import -- ~/Downloads/zir-backup-....json --replace
+```
+
+`--replace` ersetzt den Inhalt aller Tabellen, die in der Datei stehen. Nötig ist
+es, sobald dort schon etwas drin ist, etwa der Test-Admin nach dem ersten
+`npm run dev`. Passwörter stehen nicht in der Sicherung.
+
+**B. Ohne Sicherung:** `npm run dev` starten, anmelden und unter
+`/admin/sync-episodes` den RSS-Abgleich laufen lassen. Danach bei Bedarf in einem
+zweiten Terminal:
+
+```bash
+npm run db:seed -- db/seed/studio_import_redaktionsplan.sql
+```
+
+```bash
+npm run db:seed -- db/seed/transkripte_fehlende_folgen.sql
+```
+
+Die Transkripte brauchen die Folgen aus dem Abgleich. Beide Dateien legen nichts
+doppelt an. Nach A sind sie nur nötig, wenn die Sicherung älter als das Studio
+ist.
+
+**5. Anmelden.** `admin@zir.test` / `zukunft` legt der Server bei jedem Start von
+`npm run dev` an. Nach einem Import also gegebenenfalls neu starten.
+
+**6. Nachsehen**, ob alles da ist:
+
+```bash
+docker compose exec db psql -U zir -d zir -c "select count(*) from episodes"
+```
+
+**Von vorn anfangen.** Das löscht die lokale Datenbank samt allen Daten
+unwiderruflich:
+
+```bash
+docker compose down -v
+```
+
+### Datenbank auf dem Server (Coolify)
+
+**1. Anlegen.** Im selben Projekt und auf demselben Server wie die App:
+*New Resource* → **PostgreSQL**, Version 17, starten.
+
+**2. Sicherung einschalten.** Bei der Datenbank unter *Backups* einen täglichen
+Plan anlegen, am besten mit S3-Ziel. Nur darin sind auch die hochgeladenen
+Einwilligungen enthalten.
+
+**3. Verbinden.** Die **interne** URL der Datenbank kopieren und bei der App als
+`DATABASE_URL` eintragen, ohne Haken „Build Variable“.
+
+**4. App deployen.** Im Log steht `2 Migration(en) angewendet.`, danach
+`Server laeuft auf …`. Die Tabellen sind jetzt da.
+
+**5. Daten einspielen** (vom eigenen Rechner, im Projektordner):
+
+1. Bei der Datenbank *Make it publicly available* einschalten und einen Port wählen.
+2. Importieren. Die URL ist die **öffentliche** aus Coolify:
+
+   ```bash
+   DATABASE_URL='postgres://BENUTZER:PASSWORT@SERVER:PORT/postgres' npm run db:import -- ~/Downloads/zir-backup-....json --replace
+   ```
+
+3. *Make it publicly available* **sofort wieder ausschalten.**
+
+Die URL nicht in `.env` oder ins Repo schreiben. Achtung bei einem späteren
+Import: `--replace` überschreibt auch das, was inzwischen auf dem Server
+eingetragen wurde.
+
+Ohne Sicherung stattdessen: erst Schritt 6, dann unter `/admin/sync-episodes` den
+RSS-Abgleich starten und im *Terminal* der App:
+
+```bash
+node cli.mjs seed db/seed/studio_import_redaktionsplan.sql
+```
+
+```bash
+node cli.mjs seed db/seed/transkripte_fehlende_folgen.sql
+```
+
+**6. Admins anlegen**, im *Terminal* der App, für jede Person (Passwort mindestens
+12 Zeichen):
+
+```bash
+node cli.mjs admin-password deine@mail.de
+```
+
+```bash
+node cli.mjs studio-member deine@mail.de Vorname
+```
+
+**7. Prüfen:** `/api/episodes` liefert die Folgen, `/login` funktioniert.
 
 ## Scripts
 
@@ -276,10 +382,35 @@ Anchor-RSS-Feed
 | `admin_sessions` | laufende Admin-Logins (nur Hash des Cookie-Tokens) |
 | `analytics_sessions`, `analytics_page_views`, `analytics_events` | eigenes Tracking |
 | `rss_sync_log` | Protokoll der RSS-Syncs |
-| `schema_migrations` | welche Migrationen schon gelaufen sind |
 | `studio_*` | Studio: Themen, Freigaben, Vorbereitung, Fakten, Clips, Beiträge, Gäste, KI-Protokoll, Einstellungen, Dateien |
 
-Die Migrationen liegen in `db/migrations/`. `supabase/` ist das alte Backend
+### Schema ändern
+
+Die Tabellen stehen in [server/schema.ts](server/schema.ts), alle Abfragen laufen
+über Drizzle.
+
+```bash
+npm run db:generate
+```
+
+erzeugt aus den Änderungen eine neue Datei in `db/migrations/`. Ansehen,
+mitcommitten; der Server spielt sie beim nächsten Start ein. Trigger, Funktionen
+und Vorlagentexte kennt Drizzle nicht, dafür gibt es eine leere Migration zum
+Selbstschreiben:
+
+```bash
+npm run db:generate -- --custom --name=mein_trigger
+```
+
+Wer lokal noch eine Datenbank aus der Zeit vor Drizzle hat, legt sie einmal neu
+an (löscht die lokalen Daten) und füllt sie wie unter
+[Datenbank lokal](#datenbank-lokal):
+
+```bash
+docker compose down -v
+```
+
+`supabase/` ist das alte Backend
 und wird nur noch als Referenz aufgehoben, bis `main` umgestellt ist.
 
 ### Admin-Zugang

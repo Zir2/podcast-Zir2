@@ -1,4 +1,6 @@
-import type { Sql } from './db.ts';
+import { eq, sql } from 'drizzle-orm';
+import { dbError, type Db } from './db.ts';
+import { episodes as episodesTable, rss_sync_log } from './schema.ts';
 
 // Portiert aus supabase/functions/sync-rss-feed. Parsing und Feldzuordnung
 // sind absichtlich unveraendert, damit die Episoden genauso aussehen wie bisher.
@@ -35,16 +37,16 @@ export class SyncAlreadyRunningError extends Error {
   }
 }
 
-export async function syncRssFeed(sql: Sql, feedUrl: string = RSS_FEED_URL): Promise<SyncResult> {
+export async function syncRssFeed(db: Db, feedUrl: string = RSS_FEED_URL): Promise<SyncResult> {
   // Eigene Verbindung fuer den Lock: Advisory Locks haengen an der Session.
-  const lockConn = await sql.reserve();
+  const lockConn = await db.$client.reserve();
   try {
     const [{ locked }] = await lockConn<{ locked: boolean }[]>`
       select pg_try_advisory_lock(hashtext('zir:rss-sync')) as locked
     `;
     if (!locked) throw new SyncAlreadyRunningError();
     try {
-      return await runSync(sql, feedUrl);
+      return await runSync(db, feedUrl);
     } finally {
       await lockConn`select pg_advisory_unlock(hashtext('zir:rss-sync'))`;
     }
@@ -53,10 +55,11 @@ export async function syncRssFeed(sql: Sql, feedUrl: string = RSS_FEED_URL): Pro
   }
 }
 
-async function runSync(sql: Sql, feedUrl: string): Promise<SyncResult> {
-  const [log] = await sql<{ id: string }[]>`
-    insert into rss_sync_log (started_at, status) values (now(), 'running') returning id
-  `;
+async function runSync(db: Db, feedUrl: string): Promise<SyncResult> {
+  const [log] = await db
+    .insert(rss_sync_log)
+    .values({ started_at: sql`now()`, status: 'running' })
+    .returning({ id: rss_sync_log.id });
 
   try {
     const response = await fetch(feedUrl, { signal: AbortSignal.timeout(30_000) });
@@ -83,14 +86,16 @@ async function runSync(sql: Sql, feedUrl: string): Promise<SyncResult> {
           rss_imported_at: new Date().toISOString(),
           is_preview: false,
         };
-        const columns = Object.keys(data) as (keyof typeof data)[];
 
-        const [existing] = await sql<{ id: string }[]>`select id from episodes where guid = ${episode.guid}`;
+        const [existing] = await db
+          .select({ id: episodesTable.id })
+          .from(episodesTable)
+          .where(eq(episodesTable.guid, episode.guid));
         if (existing) {
-          await sql`update episodes set ${sql(data, columns)} where id = ${existing.id}`;
+          await db.update(episodesTable).set(data).where(eq(episodesTable.id, existing.id));
           details.episodesUpdated++;
         } else {
-          await sql`insert into episodes ${sql(data, columns)}`;
+          await db.insert(episodesTable).values(data);
           details.episodesAdded++;
         }
       } catch (error) {
@@ -105,16 +110,17 @@ async function runSync(sql: Sql, feedUrl: string): Promise<SyncResult> {
           ? 'partial'
           : 'success';
 
-    await sql`
-      update rss_sync_log set
-        completed_at = now(),
-        status = ${status},
-        episodes_added = ${details.episodesAdded},
-        episodes_updated = ${details.episodesUpdated},
-        episodes_total = ${details.episodesTotal},
-        error_message = ${details.errors.length > 0 ? details.errors.join('; ') : null}
-      where id = ${log.id}
-    `;
+    await db
+      .update(rss_sync_log)
+      .set({
+        completed_at: sql`now()`,
+        status,
+        episodes_added: details.episodesAdded,
+        episodes_updated: details.episodesUpdated,
+        episodes_total: details.episodesTotal,
+        error_message: details.errors.length > 0 ? details.errors.join('; ') : null,
+      })
+      .where(eq(rss_sync_log.id, log.id));
 
     return {
       success: true,
@@ -123,16 +129,17 @@ async function runSync(sql: Sql, feedUrl: string): Promise<SyncResult> {
     };
   } catch (error) {
     // Anders als die Edge Function: Der Log-Eintrag bleibt nicht auf "running" haengen.
-    await sql`
-      update rss_sync_log set completed_at = now(), status = 'failed', error_message = ${errorMessage(error)}
-      where id = ${log.id}
-    `;
+    await db
+      .update(rss_sync_log)
+      .set({ completed_at: sql`now()`, status: 'failed', error_message: errorMessage(error) })
+      .where(eq(rss_sync_log.id, log.id));
     throw error;
   }
 }
 
 function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  const cause = dbError(error);
+  return cause instanceof Error ? cause.message : String(cause);
 }
 
 export function parseRSSFeed(xmlText: string): RSSItem[] {
@@ -198,7 +205,7 @@ function extractEpisodeNumber(title: string): number {
 }
 
 // Taeglich um 06:00 UTC - wie der fruehere pg_cron-Job ('0 6 * * *').
-export function scheduleDailySync(sql: Sql, log: (msg: string) => void = console.log): () => void {
+export function scheduleDailySync(db: Db, log: (msg: string) => void = console.log): () => void {
   let timer: NodeJS.Timeout;
 
   const scheduleNext = () => {
@@ -207,7 +214,7 @@ export function scheduleDailySync(sql: Sql, log: (msg: string) => void = console
     if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
     timer = setTimeout(async () => {
       try {
-        const result = await syncRssFeed(sql);
+        const result = await syncRssFeed(db);
         log(`RSS-Sync: ${result.message}`);
       } catch (error) {
         log(`RSS-Sync fehlgeschlagen: ${errorMessage(error)}`);

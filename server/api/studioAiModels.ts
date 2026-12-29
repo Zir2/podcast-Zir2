@@ -1,6 +1,8 @@
 import type { Hono } from 'hono';
 import { toFreeModels, type FreeModel, type OpenRouterModel } from '../../shared/openRouterModels.ts';
-import type { Sql } from '../db.ts';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
+import type { Db } from '../db.ts';
+import { studio_ai_models, studio_ai_settings, studio_ai_usage } from '../schema.ts';
 import { fail, readBody, type AppEnv } from '../http.ts';
 
 // KI-Modelle wie in ownlevel: Schluessel nur als Umgebungsvariable, Liste der
@@ -20,34 +22,37 @@ export async function fetchFreeModels(fetchFn: typeof fetch, apiKey: string): Pr
   return toFreeModels(body.data ?? []);
 }
 
-export async function requestsToday(sql: Sql): Promise<number> {
-  const [row] = await sql<{ requests: number }[]>`
-    select requests from studio_ai_usage where day = (now() at time zone 'utc')::date
-  `;
+const today = sql`(now() at time zone 'utc')::date`;
+const isActive = sql<boolean>`${studio_ai_models.model_id} = ${studio_ai_settings.model}`;
+
+export async function requestsToday(db: Db): Promise<number> {
+  const [row] = await db
+    .select({ requests: studio_ai_usage.requests })
+    .from(studio_ai_usage)
+    .where(eq(studio_ai_usage.day, today));
   return row?.requests ?? 0;
 }
 
-export async function countRequest(sql: Sql): Promise<void> {
-  await sql`
-    insert into studio_ai_usage (day, requests) values ((now() at time zone 'utc')::date, 1)
-    on conflict (day) do update set requests = studio_ai_usage.requests + 1
-  `;
+export async function countRequest(db: Db): Promise<void> {
+  await db
+    .insert(studio_ai_usage)
+    .values({ day: today, requests: 1 })
+    .onConflictDoUpdate({ target: studio_ai_usage.day, set: { requests: sql`${studio_ai_usage.requests} + 1` } });
 }
 
 /** Aktives Modell zuerst, dann der Rest der Liste als Ausweiche. Leer = Server-KI aus. */
-export async function modelCandidates(sql: Sql): Promise<string[]> {
-  const rows = await sql<{ model_id: string; active: boolean }[]>`
-    select m.model_id, m.model_id = s.model as active
-    from studio_ai_models m, studio_ai_settings s
-    where s.id = 1
-    order by active desc, m.label
-  `;
+export async function modelCandidates(db: Db): Promise<string[]> {
+  const rows = await db
+    .select({ model_id: studio_ai_models.model_id, active: isActive })
+    .from(studio_ai_models)
+    .innerJoin(studio_ai_settings, eq(studio_ai_settings.id, 1))
+    .orderBy(desc(isActive), asc(studio_ai_models.label));
   return rows[0]?.active ? rows.map((r) => r.model_id) : [];
 }
 
 export function registerAiModelRoutes(
   api: Hono<AppEnv>,
-  sql: Sql,
+  db: Db,
   env: Record<string, string | undefined>,
   fetchFn: typeof fetch
 ) {
@@ -62,29 +67,34 @@ export function registerAiModelRoutes(
     }
   };
 
-  const setActive = (modelId: string, email: string) => sql`
-    update studio_ai_settings set model = ${modelId}, updated_at = now(), updated_by_email = ${email} where id = 1
-  `;
+  const setActive = (modelId: string, email: string) =>
+    db
+      .update(studio_ai_settings)
+      .set({ model: modelId, updated_at: sql`now()`, updated_by_email: email })
+      .where(eq(studio_ai_settings.id, 1));
 
   const byId = async (id: string) => {
     if (!UUID.test(id)) fail(400, 'Ungültige ID.');
-    const [row] = await sql<{ model_id: string }[]>`select model_id from studio_ai_models where id = ${id}`;
+    const [row] = await db
+      .select({ model_id: studio_ai_models.model_id })
+      .from(studio_ai_models)
+      .where(eq(studio_ai_models.id, id));
     if (!row) fail(404, 'Modell nicht gefunden.');
     return row.model_id;
   };
 
   api.get('/ai/models', async (c) => {
-    const models = await sql`
-      select m.id, m.model_id, m.label, m.context_tokens, m.model_id = s.model as is_active
-      from studio_ai_models m, studio_ai_settings s
-      where s.id = 1
-      order by is_active desc, m.label
-    `;
+    const { id, model_id, label, context_tokens } = studio_ai_models;
+    const models = await db
+      .select({ id, model_id, label, context_tokens, is_active: isActive })
+      .from(studio_ai_models)
+      .innerJoin(studio_ai_settings, eq(studio_ai_settings.id, 1))
+      .orderBy(desc(isActive), asc(label));
     return c.json({
       models,
       // Der Schluessel selbst geht nie an den Browser.
       apiKeyConfigured: Boolean(env.OPENROUTER_API_KEY),
-      requestsToday: await requestsToday(sql),
+      requestsToday: await requestsToday(db),
       dailyLimit: DAILY_REQUEST_LIMIT,
     });
   });
@@ -98,11 +108,11 @@ export function registerAiModelRoutes(
     const found = (await freeModels()).find((m) => m.id === modelId);
     if (!found) fail(400, `„${modelId}“ steht bei OpenRouter nicht als kostenloses Textmodell.`);
     const email = c.get('admin').email;
-    const [row] = await sql<{ id: string }[]>`
-      insert into studio_ai_models (model_id, label, context_tokens, added_by_email)
-      values (${modelId}, ${found.name}, ${found.contextTokens}, ${email})
-      on conflict (model_id) do nothing returning id
-    `;
+    const [row] = await db
+      .insert(studio_ai_models)
+      .values({ model_id: modelId, label: found.name, context_tokens: found.contextTokens, added_by_email: email })
+      .onConflictDoNothing({ target: studio_ai_models.model_id })
+      .returning({ id: studio_ai_models.id });
     if (!row) fail(409, 'Das Modell steht schon auf der Liste.');
     if (body.activate === true) await setActive(modelId, email);
     return c.json({ id: row.id }, 201);
@@ -121,8 +131,11 @@ export function registerAiModelRoutes(
   api.delete('/ai/models/:id', async (c) => {
     const id = c.req.param('id');
     const modelId = await byId(id);
-    await sql`update studio_ai_settings set model = '' where id = 1 and model = ${modelId}`;
-    await sql`delete from studio_ai_models where id = ${id}`;
+    await db
+      .update(studio_ai_settings)
+      .set({ model: '' })
+      .where(and(eq(studio_ai_settings.id, 1), eq(studio_ai_settings.model, modelId)));
+    await db.delete(studio_ai_models).where(eq(studio_ai_models.id, id));
     return c.json({ ok: true });
   });
 }

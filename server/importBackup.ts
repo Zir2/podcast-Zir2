@@ -1,3 +1,5 @@
+import { eq, getTableColumns, isNotNull, sql } from 'drizzle-orm';
+import type { PgTable } from 'drizzle-orm/pg-core';
 import {
   BACKUP_FORMAT,
   BACKUP_TABLES,
@@ -6,7 +8,8 @@ import {
   type BackupRow,
   type BackupTable,
 } from '../shared/backupTables.ts';
-import type { Sql, Tx } from './db.ts';
+import type { Db, Tx } from './db.ts';
+import * as schema from './schema.ts';
 
 const CHUNK_SIZE = 500;
 
@@ -20,27 +23,16 @@ export interface ImportOptions {
 // Supabase als auch die neuen aus der eigenen API (gleiches Format).
 // Alles in einer Transaktion: Geht irgendetwas schief, bleibt die Datenbank
 // wie sie war.
-export async function importBackup(sql: Sql, input: unknown, { replace }: ImportOptions) {
+export async function importBackup(db: Db, input: unknown, { replace }: ImportOptions) {
   const tables = validateBackup(input);
   // Aeltere Backups ohne Studio-Tabellen: diese Tabellen bleiben, wie sie sind.
   const included = BACKUP_TABLES.filter((t) => Array.isArray(tables[t]));
-
-  const columnRows = await sql<{ table_name: string; column_name: string }[]>`
-    select table_name, column_name from information_schema.columns
-    where table_schema = current_schema() and table_name in ${sql(BACKUP_TABLES as unknown as string[])}
-  `;
-  const known = new Map<string, Set<string>>();
-  for (const { table_name, column_name } of columnRows) {
-    if (!known.has(table_name)) known.set(table_name, new Set());
-    known.get(table_name)!.add(column_name);
-  }
 
   // Spalten pruefen, bevor irgendetwas geschrieben wird: Eine Spalte, die es
   // im Schema nicht gibt, wuerde sonst still verloren gehen.
   const columnsByTable = new Map<BackupTable, string[]>();
   for (const table of included) {
-    const schemaColumns = known.get(table);
-    if (!schemaColumns) throw new Error(`Tabelle ${table} fehlt in der Datenbank. Erst migrieren.`);
+    const schemaColumns = new Set(Object.keys(getTableColumns(schema[table])));
     const columns = [...new Set(tables[table].flatMap((row) => Object.keys(row)))];
     const unknown = columns.filter((col) => !schemaColumns.has(col));
     if (unknown.length > 0) {
@@ -49,7 +41,7 @@ export async function importBackup(sql: Sql, input: unknown, { replace }: Import
     columnsByTable.set(table, columns);
   }
 
-  return sql.begin(async (tx) => {
+  return db.transaction(async (tx) => {
     const before = await countRows(tx);
     const filled = included.filter((t) => before[t] > 0);
     if (filled.length > 0 && !replace) {
@@ -61,35 +53,41 @@ export async function importBackup(sql: Sql, input: unknown, { replace }: Import
 
     // Passwoerter stehen nicht im Backup. Beim Ersetzen bleiben sie fuer alle
     // Admins erhalten, die es danach noch gibt.
-    const passwords = await tx<{ email: string; password_hash: string }[]>`
-      select email, password_hash from admin_users where password_hash is not null
-    `;
+    const { admin_users, admin_sessions, studio_api_tokens } = schema;
+    const passwords = await tx
+      .select({ email: admin_users.email, password_hash: admin_users.password_hash })
+      .from(admin_users)
+      .where(isNotNull(admin_users.password_hash));
 
     // studio_api_tokens haengt an admin_users und muss mit geleert werden.
-    await tx`truncate ${tx(['admin_sessions', 'studio_api_tokens', ...included])}`;
+    const emptied = [admin_sessions, studio_api_tokens, ...included.map((t) => schema[t])];
+    await tx.execute(sql`truncate ${sql.join(emptied.map((t) => sql`${t}`), sql`, `)}`);
     // Der Studio-Verlauf kommt aus der Datei; die Trigger sollen beim
     // Einfuegen keine zusaetzlichen Eintraege schreiben.
-    await tx`select set_config('app.skip_history', 'on', true)`;
+    await tx.execute(sql`select set_config('app.skip_history', 'on', true)`);
 
     for (const table of included) {
       const columns = columnsByTable.get(table)!;
       const rows = tables[table].map((row) => Object.fromEntries(columns.map((col) => [col, row[col] ?? null])));
       for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-        await tx`insert into ${tx(table)} ${tx(rows.slice(i, i + CHUNK_SIZE), columns)}`;
+        await tx.insert(schema[table] as PgTable).values(rows.slice(i, i + CHUNK_SIZE));
       }
     }
 
     for (const { email, password_hash } of passwords) {
-      await tx`update admin_users set password_hash = ${password_hash} where lower(email) = lower(${email})`;
+      await tx
+        .update(admin_users)
+        .set({ password_hash })
+        .where(eq(sql`lower(${admin_users.email})`, email.toLowerCase()));
     }
 
     // Laufende Nummern der Protokoll-Tabellen hinter die eingespielten IDs setzen
     for (const log of ['studio_topic_history', 'studio_guest_consent_log'] as const) {
       if (!included.includes(log)) continue;
-      await tx`
+      await tx.execute(sql`
         select setval(pg_get_serial_sequence(${log}, 'id'),
-                      coalesce((select max(id) from ${tx(log)}), 0) + 1, false)
-      `;
+                      coalesce((select max(id) from ${schema[log]}), 0) + 1, false)
+      `);
     }
 
     const after = await countRows(tx);
@@ -121,11 +119,8 @@ function validateBackup(input: unknown): Record<BackupTable, BackupRow[]> {
   return tables as Record<BackupTable, BackupRow[]>;
 }
 
-async function countRows(sql: Tx): Promise<Record<BackupTable, number>> {
+async function countRows(tx: Tx): Promise<Record<BackupTable, number>> {
   const counts = {} as Record<BackupTable, number>;
-  for (const table of BACKUP_TABLES) {
-    const [{ count }] = await sql<{ count: number }[]>`select count(*)::int as count from ${sql(table)}`;
-    counts[table] = count;
-  }
+  for (const table of BACKUP_TABLES) counts[table] = await tx.$count(schema[table]);
   return counts;
 }

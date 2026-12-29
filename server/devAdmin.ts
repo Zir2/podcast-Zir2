@@ -1,5 +1,5 @@
-import { hashPassword } from './auth.ts';
-import type { Sql } from './db.ts';
+import { hashPassword, setAdminPassword } from './auth.ts';
+import type { Db } from './db.ts';
 
 // Fester Admin fuer die lokale Entwicklung, damit man sich ohne Einrichtung
 // anmelden kann. Die Zugangsdaten stehen bewusst im (oeffentlichen) Repo -
@@ -12,7 +12,7 @@ export const DEV_ADMIN_PASSWORD = 'zukunft';
 
 const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', 'db']);
 
-export async function ensureDevAdmin(sql: Sql, databaseUrl: string): Promise<void> {
+export async function ensureDevAdmin(db: Db, databaseUrl: string): Promise<void> {
   if (process.env.DEV_ADMIN !== '1') return;
 
   const host = new URL(databaseUrl).hostname;
@@ -23,10 +23,6 @@ export async function ensureDevAdmin(sql: Sql, databaseUrl: string): Promise<voi
 
   // Bei jedem Start neu setzen, damit das Passwort immer stimmt - auch nach
   // einem Backup-Import, der den Eintrag entfernt hat.
-  await sql`
-    insert into admin_users (email, password_hash)
-    values (${DEV_ADMIN_EMAIL}, ${await hashPassword(DEV_ADMIN_PASSWORD)})
-    on conflict (lower(email)) do update set password_hash = excluded.password_hash
-  `;
+  await setAdminPassword(db, DEV_ADMIN_EMAIL, await hashPassword(DEV_ADMIN_PASSWORD));
   console.log(`Lokaler Admin-Login: ${DEV_ADMIN_EMAIL} / ${DEV_ADMIN_PASSWORD}`);
 }

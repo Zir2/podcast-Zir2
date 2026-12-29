@@ -127,7 +127,7 @@ export async function saveAppearance(id: string | null, a: Pick<StudioAppearance
 
 export const deleteAppearance = (id: string) => repo.remove('studio_appearances', { id });
 
-// --- Protokoll der Einwilligung (db/migrations/0006, schreibt ein Trigger) ----
+// --- Protokoll der Einwilligung (schreibt ein Trigger in db/migrations) ----
 
 export interface ConsentLogEntry {
   id: number;

@@ -1,5 +1,7 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
-import type { Sql } from './db.ts';
+import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import type { Db } from './db.ts';
+import { admin_sessions, admin_users } from './schema.ts';
 
 // ---------------------------------------------------------------------------
 // Passwoerter: scrypt aus node:crypto, keine Zusatz-Bibliothek.
@@ -72,31 +74,46 @@ function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
-export async function createSession(sql: Sql, adminId: string): Promise<string> {
+export async function createSession(db: Db, adminId: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await sql`delete from admin_sessions where expires_at < now()`;
-  await sql`
-    insert into admin_sessions (token_hash, admin_id, expires_at)
-    values (${hashToken(token)}, ${adminId}, now() + ${SESSION_MAX_AGE_SECONDS} * interval '1 second')
-  `;
+  await db.delete(admin_sessions).where(lt(admin_sessions.expires_at, sql`now()`));
+  await db.insert(admin_sessions).values({
+    token_hash: hashToken(token),
+    admin_id: adminId,
+    expires_at: sql`now() + ${SESSION_MAX_AGE_SECONDS} * interval '1 second'`,
+  });
   return token;
 }
 
-export async function getSessionAdmin(sql: Sql, token: string | undefined): Promise<AdminIdentity | null> {
+export async function getSessionAdmin(db: Db, token: string | undefined): Promise<AdminIdentity | null> {
   // Ein echtes Token ist 43 Zeichen lang; alles andere gar nicht erst nachschlagen.
   if (!token || token.length > 100) return null;
-  const [admin] = await sql<AdminIdentity[]>`
-    select a.id, a.email
-    from admin_sessions s
-    join admin_users a on a.id = s.admin_id
-    where s.token_hash = ${hashToken(token)} and s.expires_at > now()
-  `;
+  const [admin] = await db
+    .select({ id: admin_users.id, email: admin_users.email })
+    .from(admin_sessions)
+    .innerJoin(admin_users, eq(admin_users.id, admin_sessions.admin_id))
+    .where(and(eq(admin_sessions.token_hash, hashToken(token)), gt(admin_sessions.expires_at, sql`now()`)));
   return admin ?? null;
 }
 
-export async function deleteSession(sql: Sql, token: string | undefined): Promise<void> {
+export async function deleteSession(db: Db, token: string | undefined): Promise<void> {
   if (!token) return;
-  await sql`delete from admin_sessions where token_hash = ${hashToken(token)}`;
+  await db.delete(admin_sessions).where(eq(admin_sessions.token_hash, hashToken(token)));
+}
+
+// Setzt das Passwort eines Admins und legt ihn bei Bedarf an (true = neu).
+// Gross- und Kleinschreibung der Adresse spielt keine Rolle.
+export async function setAdminPassword(db: Db, email: string, passwordHash: string): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const updated = await tx
+      .update(admin_users)
+      .set({ password_hash: passwordHash })
+      .where(eq(sql`lower(${admin_users.email})`, email.toLowerCase()))
+      .returning({ id: admin_users.id });
+    if (updated.length > 0) return false;
+    await tx.insert(admin_users).values({ email, password_hash: passwordHash });
+    return true;
+  });
 }
 
 // ---------------------------------------------------------------------------

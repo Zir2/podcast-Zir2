@@ -10,7 +10,7 @@ import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../server/app.ts';
 import { hashPassword } from '../server/auth.ts';
-import { createDb, type Sql } from '../server/db.ts';
+import { closeDb, createDb, type Db } from '../server/db.ts';
 import { importBackup } from '../server/importBackup.ts';
 import { migrate } from '../server/migrate.ts';
 import { hashStudioToken } from '../server/api/studio.ts';
@@ -37,7 +37,9 @@ const testUrl = (() => {
   return u.toString();
 })();
 
-let sql: Sql;
+let database: Db;
+// Direkter Zugriff zum Vorbereiten und Nachpruefen der Testdaten
+let sql: Db['$client'];
 let app: ReturnType<typeof createApp>;
 const sent: { url: string; body: Record<string, unknown> }[] = [];
 let aiResponse: Record<string, unknown> = {};
@@ -76,8 +78,9 @@ const db = (as: string, body: Record<string, unknown>) => call('POST', '/api/adm
 
 describe.skipIf(!available)('Studio-API', () => {
   beforeAll(async () => {
-    sql = createDb(testUrl);
-    await migrate(sql, () => {});
+    database = createDb(testUrl);
+    sql = database.$client;
+    await migrate(database, () => {});
     const hash = await hashPassword('ein-sehr-langes-passwort');
     await sql`insert into admin_users (email, password_hash) values (${PATRICK}, ${hash}), (${TOBIAS}, ${hash})`;
     const fetchFn = (async (url: string | URL, init?: RequestInit) => {
@@ -92,7 +95,7 @@ describe.skipIf(!available)('Studio-API', () => {
       return new Response('{}', { status: 200 });
     }) as typeof fetch;
     app = createApp({
-      sql,
+      db: database,
       staticDir: null,
       runRssSync: async () => {
         throw new Error('nicht im Test');
@@ -117,7 +120,7 @@ describe.skipIf(!available)('Studio-API', () => {
   });
 
   afterAll(async () => {
-    await sql?.end({ timeout: 5 });
+    if (database) await closeDb(database);
     const admin = postgres(BASE_URL, { max: 1, onnotice: () => {} });
     await admin.unsafe(`drop database if exists ${TEST_DB} with (force)`);
     await admin.end();
@@ -428,7 +431,7 @@ describe.skipIf(!available)('Studio-API', () => {
     const historyBefore = tables.studio_topic_history.length;
     expect(historyBefore).toBeGreaterThan(2);
 
-    const counts = await importBackup(sql, backup, { replace: true });
+    const counts = await importBackup(database, backup, { replace: true });
     expect(counts.studio_topic_history).toBe(historyBefore);
     expect(counts.studio_topics).toBe(1);
     // Formulare (nicht im JSON-Backup) bleiben erhalten und haengen am selben Gast
@@ -449,7 +452,7 @@ describe.skipIf(!available)('Studio-API', () => {
     const old = { format: BACKUP_FORMAT, version: BACKUP_VERSION, created_at: new Date().toISOString(), source: 'alt', row_counts: {}, tables: {} as Record<string, unknown[]> };
     for (const t of BACKUP_TABLES) if (!t.startsWith('studio_')) old.tables[t] = [];
     old.tables.admin_users = [];
-    await importBackup(sql, old, { replace: true });
+    await importBackup(database, old, { replace: true });
     const [{ n }] = await sql<{ n: number }[]>`select count(*)::int as n from studio_topics`;
     expect(n).toBe(1);
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { migrationPart } from './migrationPart';
+import { migrationTemplate } from './migrationPart';
 import { buildOpenRouterBody, parseOpenRouterResponse } from '../shared/studioAiCore';
 import { localPromptText, parsePackageResult, renderTemplate, topicVars } from '../src/studio/ai';
 import { readFileSync } from 'fs';
@@ -38,9 +38,10 @@ describe('Vorlagen und Paket-Ergebnis', () => {
   });
 
   it('die Vorlage aus der Migration nutzt nur bekannte Platzhalter', () => {
-    const sql = migrationPart('20261214130000_studio_stufe2_ki_paket.sql');
+    const sql = migrationTemplate('paket');
     const used = new Set([...sql.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map(m => m[1]));
-    const known = Object.keys(topicVars({ episode_number: 1, title: 't', summary: null, notes: null, recording_date: null }, [], ''));
+    // person und partner ergaenzt createPackageRun je Mitglied
+    const known = [...Object.keys(topicVars({ episode_number: 1, title: 't', summary: null, notes: null, recording_date: null }, [], '')), 'person', 'partner'];
     for (const k of used) expect(known).toContain(k);
   });
 

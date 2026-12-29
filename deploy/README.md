@@ -89,7 +89,7 @@ Beim Start spielt der Server fehlende Migrationen aus `db/migrations/` ein.
 Im Log sollte stehen:
 
 ```
-Migration angewendet: 0001_initial_schema.sql
+2 Migration(en) angewendet.
 Server laeuft auf http://localhost:3000
 ```
 

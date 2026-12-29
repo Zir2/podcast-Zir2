@@ -14,7 +14,7 @@ export const BACKUP_TABLES = [
   'analytics_sessions',
   'analytics_page_views',
   'analytics_events',
-  // Studio (db/migrations/0002_studio.sql)
+  // Studio
   'studio_members',
   'studio_topics',
   'studio_approvals',

@@ -357,7 +357,7 @@ export async function createSocialRun(
   }
   const templates = await loadTemplates();
   const tpl = templates.find(t => t.key === 'social');
-  if (!tpl) throw new Error('Vorlage „social“ fehlt. Bitte die Migration für Stufe 5 ausführen.');
+  if (!tpl) throw new Error('Vorlage „social“ fehlt. Bitte die Datenbank-Migrationen ausführen.');
   const voice = templates.find(t => t.key === 'stimmprofil')?.user_prompt ?? '';
   const vars = {
     titel: topic.title.trim(),
