@@ -3,6 +3,38 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --seite: 7 9 17;
+    --karte: 11 16 34;
+    --schein: 0 179 255;
+    --schein-2: 0 179 255;
+    --akzent-200: 165 243 252;
+    --akzent-300: 103 232 249;
+    --akzent-400: 34 211 238;
+    --akzent-500: 6 182 212;
+    --akzent-600: 8 145 178;
+    --akzent-900: 22 78 99;
+  }
+
+  /* Variante zum Ausprobieren: Polar Night, Frost White, Aurora Green.
+     Einschalten mit ?farben=aurora, zurueck mit ?farben=standard (src/lib/farben.ts) */
+  :root[data-farben='aurora'] {
+    --seite: 11 20 38;
+    --karte: 18 31 56;
+    --schein: 61 245 166;
+    --schein-2: 255 107 74;
+    --akzent-200: 182 251 218;
+    --akzent-300: 130 249 197;
+    --akzent-400: 92 247 180;
+    --akzent-500: 61 245 166;
+    --akzent-600: 31 214 138;
+    --akzent-900: 10 74 48;
+  }
+
+  :root[data-farben='aurora'] body {
+    color: #eef2f6;
+  }
+
   body {
     @apply bg-page-bg text-slate-200 antialiased;
     font-family: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, 'Apple Color Emoji', 'Segoe UI Emoji';
@@ -93,6 +125,54 @@
   /* Beim Ueberscrollen kein Blau der oeffentlichen Seite zeigen */
   body:has(.studio) {
     background: #f4f6fb;
+  }
+}
+
+/* Signalfarbe der Aurora-Variante: Koralle (#ff6b4a) fuer wenige Stellen, die
+   auffallen sollen. Anklickbares bleibt gruen. Ohne die Variante wirkungslos. */
+.marke-nur-aurora {
+  display: none;
+}
+
+:root[data-farben='aurora'] {
+  .marke-nur-aurora {
+    display: inline-block;
+  }
+
+  /* Koralle immer nur als Umriss, nie als volle Flaeche */
+  .marke-neu {
+    background: transparent;
+    border: 1.5px solid #ff6b4a;
+    color: #ff6b4a;
+    font-weight: 600;
+    box-shadow: 0 0 18px rgb(255 107 74 / 0.35);
+  }
+
+  .marke-neu > span {
+    background: #ff6b4a;
+    box-shadow: none;
+  }
+
+  .marke-flaeche {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px #ff6b4a;
+  }
+
+  .marke-flaeche svg {
+    color: #ff6b4a;
+  }
+
+  .marke-rahmen {
+    border-color: rgb(255 107 74 / 0.6);
+    border-top: 3px solid #ff6b4a;
+  }
+
+  .marke-zeichen {
+    color: #ff6b4a;
+  }
+
+  .marke-ring {
+    --tw-ring-color: #ff6b4a;
   }
 }
 

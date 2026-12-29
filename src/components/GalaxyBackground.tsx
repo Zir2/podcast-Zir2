@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { themeRgb } from '../lib/farben';
 
 interface Star {
   x: number;
@@ -21,6 +22,10 @@ export default function GalaxyBackground() {
 
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
+
+    const page = themeRgb('--seite');
+    const accent = themeRgb('--akzent-400');
+    const light = themeRgb('--akzent-300');
 
     let width = canvas.offsetWidth;
     let height = canvas.offsetHeight;
@@ -58,7 +63,7 @@ export default function GalaxyBackground() {
 
           if (dist < 22500) {
             const influence = 1 - Math.sqrt(dist) / 150;
-            ctx.fillStyle = `rgba(103, 232, 249, ${opacity * (0.4 + influence * 0.6)})`;
+            ctx.fillStyle = `rgba(${light}, ${opacity * (0.4 + influence * 0.6)})`;
             ctx.fillRect(
               px - size * (1 + influence),
               py - size * (1 + influence),
@@ -66,7 +71,7 @@ export default function GalaxyBackground() {
               size * 2 * (1 + influence)
             );
           } else {
-            ctx.fillStyle = `rgba(34, 211, 238, ${opacity * 0.5})`;
+            ctx.fillStyle = `rgba(${accent}, ${opacity * 0.5})`;
             ctx.fillRect(px - size, py - size, size * 2, size * 2);
           }
         }
@@ -88,7 +93,7 @@ export default function GalaxyBackground() {
     };
 
     const animate = () => {
-      ctx.fillStyle = '#070911';
+      ctx.fillStyle = `rgb(${page})`;
       ctx.fillRect(0, 0, width, height);
 
       starsRef.current.forEach(star => {

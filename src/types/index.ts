@@ -6,6 +6,8 @@ export interface PodcastEpisode {
   durationMinutes: number;
   description: string;
   publishedDate: string;
+  /** ISO-Datum fuer Suchmaschinen; publishedDate ist fuer Menschen. */
+  publishedAt?: string;
   audioUrl: string;
   coverImage: string;
   episodeUrl?: string;
@@ -21,12 +23,12 @@ export interface PodcastHost {
   email?: string;
 }
 
-export interface Topic {
-  id: string;
+export interface StoryChapter {
+  time: string;
   title: string;
-  description: string;
-  icon: string;
-  tags: string[];
+  text: string;
+  question: string;
+  episodes: { number: number; title: string }[];
 }
 
 export interface PlatformLink {

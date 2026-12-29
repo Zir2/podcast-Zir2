@@ -54,7 +54,7 @@ export default function AdminTranscriptionsPage() {
 
   const handleSave = async () => {
     if (!selectedEpisode || !transcriptionText.trim()) {
-      toast('Bitte wähle eine Episode und gib einen Text ein.', 'error');
+      toast('Bitte wähle eine Folge und gib einen Text ein.', 'error');
       return;
     }
 

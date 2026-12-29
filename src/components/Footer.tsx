@@ -21,7 +21,7 @@ export default function Footer() {
           </div>
           <div className="flex items-center gap-5">
             <a
-              href="#"
+              href="mailto:info@zirmail.de"
               className="text-sm text-slate-400 hover:text-cyan-300 hover:underline underline-offset-4"
             >
               Kontakt

@@ -5,7 +5,7 @@ import { BACKUP_TABLES, BackupTable, createBackup, downloadBackup } from '../lib
 
 const TABLE_LABELS: Record<BackupTable, string> = {
   admin_users: 'Admins',
-  episodes: 'Episoden',
+  episodes: 'Folgen',
   episode_transcriptions: 'Transkripte',
   episode_links: 'Links',
   rss_sync_log: 'RSS-Sync-Protokoll',
@@ -67,7 +67,7 @@ export default function AdminBackupPage() {
           <div>
             <h2 className="mb-2 font-semibold">Enthalten</h2>
             <p className="text-studio-muted">
-              Episoden, Transkripte, Links, Admins, das RSS-Sync-Protokoll, alle Analytics-Daten und das Studio (Redaktionsplan, Pakete, Clips, Social Media, Gäste mit Einwilligungs-Protokoll).
+              Folgen, Transkripte, Links, Admins, das RSS-Sync-Protokoll, alle Analytics-Daten und das Studio (Redaktionsplan, Pakete, Clips, Social Media, Gäste mit Einwilligungs-Protokoll).
             </p>
           </div>
           <div>

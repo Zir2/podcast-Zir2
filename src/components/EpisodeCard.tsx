@@ -31,7 +31,7 @@ export default function EpisodeCard() {
         <div className="flex items-center gap-3">
           <img
             src={latestEpisode.coverImage}
-            alt={`Cover der Episode: ${latestEpisode.title}`}
+            alt={`Cover der Folge: ${latestEpisode.title}`}
             className="h-12 w-12 rounded-lg object-cover ring-1 ring-white/10"
           />
           <div className="min-w-0">
@@ -42,7 +42,7 @@ export default function EpisodeCard() {
               Folge {latestEpisode.episode} · {latestEpisode.durationMinutes} Min
             </div>
           </div>
-          <button className="ml-auto flex h-8 w-8 items-center justify-center rounded-full bg-cyan-500 text-slate-900 shadow-[0_0_0_1px_rgba(34,211,238,0.4)] hover:bg-cyan-400 transition-colors">
+          <button className="ml-auto flex h-8 w-8 items-center justify-center rounded-full bg-cyan-500 text-slate-900 shadow-[0_0_0_1px_rgb(var(--akzent-400)/0.4)] hover:bg-cyan-400 transition-colors">
             <Play className="h-4 w-4" />
           </button>
         </div>

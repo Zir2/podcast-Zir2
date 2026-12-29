@@ -1,5 +1,6 @@
 import { Helmet } from 'react-helmet-async';
 import { PodcastEpisode, EpisodeDetail } from '../types';
+import { FEED_URL, SITE_URL } from '../../shared/seo';
 
 interface StructuredDataProps {
   type: 'website' | 'podcast' | 'episode';
@@ -7,7 +8,7 @@ interface StructuredDataProps {
 }
 
 export default function StructuredData({ type, episode }: StructuredDataProps) {
-  const siteUrl = typeof window !== 'undefined' ? window.location.origin : '';
+  const siteUrl = SITE_URL;
 
   const websiteSchema = {
     "@context": "https://schema.org",
@@ -27,7 +28,7 @@ export default function StructuredData({ type, episode }: StructuredDataProps) {
     "@context": "https://schema.org",
     "@type": "PodcastSeries",
     "name": "Zukunft ist relativ",
-    "description": "Der Podcast über das neue KI-Zeitalter, Identität und die Pfade des Fortschritts. Tobias und Patrick erkunden KI & Kreativität, nachhaltige Tech-Wetten und die Zukunft des Körpers.",
+    "description": "Der Podcast über das neue KI-Zeitalter, Identität und die Pfade des Fortschritts. Tobias und Patrick streiten über Jobs, Schule, Überwachung, Liebe und ewiges Leben.",
     "url": siteUrl,
     "inLanguage": "de-DE",
     "genre": ["Technology", "Science", "Philosophy"],
@@ -44,17 +45,17 @@ export default function StructuredData({ type, episode }: StructuredDataProps) {
         "description": "Der strukturierte Rebell und Macher mit pragmatischem Weitblick"
       }
     ],
-    "webFeed": `${siteUrl}/feed.xml`
+    "webFeed": FEED_URL
   };
 
   const episodeSchema = episode ? {
     "@context": "https://schema.org",
     "@type": "PodcastEpisode",
-    "url": `${siteUrl}/episoden`,
+    "url": `${siteUrl}/episode/${episode.episode}`,
     "name": episode.title,
     "description": episode.description,
     "episodeNumber": episode.episode,
-    "datePublished": episode.publishedDate,
+    "datePublished": episode.publishedAt,
     "duration": `PT${episode.durationMinutes}M`,
     "associatedMedia": {
       "@type": "MediaObject",

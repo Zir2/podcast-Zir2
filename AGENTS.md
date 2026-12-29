@@ -97,11 +97,14 @@ und alle Schreibzugriffe bekommen 403.
 Coolify müssen übereinstimmen. Sonst findet der Proxy kein Backend und
 antwortet mit **502 Bad Gateway**. 3000 ist gewählt, weil Coolify das voreinstellt.
 
-### Neue Routen brauchen keine Server-Config
+### Neue Seiten auch in `server/pageMeta.ts` eintragen
 
-Der Server liefert für jede unbekannte URL außerhalb von `/api` und `/assets`
-die App aus, das Routing passiert im Browser. Folge: Seiten-URLs bekommen nie
-einen echten 404, auch nicht Unsinn. Unter `/api` und `/assets` dagegen schon.
+Der Server setzt für jede Seitenadresse Titel, Beschreibung und Vorschaubild in
+die `index.html` ein (Block `<!--seo-->`), weil Link-Vorschauen kein JavaScript
+ausführen. Was `pageMeta()` nicht kennt, bekommt Status 404. Neue Route in
+`src/App.tsx` → dort ergänzen. Texte für beide Seiten stehen in `shared/seo.ts`.
+Auf der Oberfläche heißt es durchgängig „Folge“, nicht „Episode“ (Code und
+Adressen wie `/episoden` bleiben).
 
 ### Cache-Header nicht vertauschen
 
@@ -169,8 +172,9 @@ muss 200 liefern), `/healthz` (muss `ok` liefern) und `/api/episodes`.
 - **Datenschutztext im Impressum** (`src/components/Impressum.tsx`) beschreibt
   das eigene Tracking und die Cookies. Wer Tracking, Cookies oder externe
   Dienste ändert, muss ihn mitpflegen. Von fremden Servern kommen derzeit nur
-  Cover und Audio der Episoden (Spotify for Creators, `anchor.fm` / CloudFront);
-  das steht im Text.
+  Audio der Folgen (Spotify for Creators, `anchor.fm` / CloudFront); das steht im
+  Text. Cover holt der Server, verkleinert sie und liefert sie selbst aus
+  (`/api/cover/:folge`, `server/covers.ts`, Zwischenspeicher im Arbeitsspeicher).
 - **Newsletter-Formular** (`src/components/Newsletter.tsx`, Brevo) ist auf
   keiner Seite eingebunden. Wer es wieder einbaut, lädt Skript und Styles von
   `sibforms.com` und muss Brevo in den Datenschutztext aufnehmen.

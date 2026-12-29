@@ -29,7 +29,11 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Das Server-Bundle enthaelt alle Abhaengigkeiten - kein node_modules noetig.
+# Das Server-Bundle enthaelt alle Abhaengigkeiten ausser sharp.
+# sharp (Cover verkleinern) bringt eine native Bibliothek mit und steckt deshalb
+# nicht im Bundle. Version wie in package.json.
+RUN npm install --omit=dev --no-audit --no-fund sharp@0.35.6
+
 COPY --from=build /app/dist-server ./
 COPY --from=build /app/dist ./dist
 COPY db/migrations ./db/migrations

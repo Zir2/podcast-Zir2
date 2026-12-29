@@ -3,6 +3,12 @@ import { bodyLimit } from 'hono/body-limit';
 import { compress } from 'hono/compress';
 import { HTTPException } from 'hono/http-exception';
 import { serveStatic } from '@hono/node-server/serve-static';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pageMeta, renderPage } from './pageMeta.ts';
+import { COVER_WIDTHS, createCoverCache } from './covers.ts';
+import { and, eq } from 'drizzle-orm';
+import { episodes } from './schema.ts';
 import { dbError, type Db } from './db.ts';
 import type { SyncResult } from './rssSync.ts';
 import { buildSitemap } from './sitemap.ts';
@@ -59,7 +65,8 @@ export function createApp({ db, runRssSync, staticDir, log = console.error, stud
 
   app.use('/api/*', async (c, next) => {
     await next();
-    c.header('Cache-Control', 'no-store');
+    // Cover setzen ihre Cache-Dauer selbst
+    if (!c.req.path.startsWith('/api/cover/')) c.header('Cache-Control', 'no-store');
   });
   app.use('/api/*', sameOriginWrites);
   // Transkripte koennen lang sein, alles andere ist klein.
@@ -71,6 +78,30 @@ export function createApp({ db, runRssSync, staticDir, log = console.error, stud
   app.use('/api/*', (c, next) => {
     if (c.req.path.startsWith('/api/admin/studio/files/')) return fileLimit(c, next);
     return (c.req.path.startsWith('/api/admin/') ? adminLimit : publicLimit)(c, next);
+  });
+
+  // Verkleinerte Folgen-Cover. Geladen wird nur, was in der Datenbank steht,
+  // nie eine Adresse aus der Anfrage.
+  const coverCache = createCoverCache();
+  app.get('/api/cover/:number', async (c) => {
+    const number = Number(c.req.param('number'));
+    const width = COVER_WIDTHS.find((w) => w === Number(c.req.query('w'))) ?? COVER_WIDTHS[0];
+    if (!Number.isInteger(number) || number < 0 || number > 1_000_000) return c.json({ error: 'Nicht gefunden.' }, 404);
+    const [episode] = await db
+      .select({ url: episodes.cover_image })
+      .from(episodes)
+      .where(and(eq(episodes.episode, number), eq(episodes.is_preview, false)))
+      .limit(1);
+    if (!episode?.url) return c.json({ error: 'Nicht gefunden.' }, 404);
+    try {
+      const cover = await coverCache(episode.url, width);
+      c.header('Cache-Control', 'public, max-age=86400');
+      return c.body(cover.body, 200, { 'Content-Type': cover.type });
+    } catch (error) {
+      log(`Cover ${number} nicht verkleinert: ${error instanceof Error ? error.message : String(error)}`);
+      // Lieber das grosse Original als gar kein Bild
+      return /^https?:/i.test(episode.url) ? c.redirect(episode.url, 302) : c.json({ error: 'Nicht gefunden.' }, 404);
+    }
   });
 
   app.route('/api', publicApi(db));
@@ -119,14 +150,37 @@ export function createApp({ db, runRssSync, staticDir, log = console.error, stud
 
     // index.html darf nie gecacht werden, sonst zeigt sie nach einem Deploy
     // auf Asset-Hashes, die es nicht mehr gibt.
+    const noCache = 'no-cache, must-revalidate';
     const noCacheForHtml = (path: string, c: Parameters<MiddlewareHandler>[0]) => {
-      if (path.endsWith('.html')) c.header('Cache-Control', 'no-cache, must-revalidate');
+      if (path.endsWith('.html')) c.header('Cache-Control', noCache);
     };
-    app.use('*', serveStatic({ root: staticDir, onFound: noCacheForHtml }));
 
-    // SPA-Fallback: Jede unbekannte URL bekommt die App, das Routing
-    // passiert im Browser (wie try_files ... /index.html).
-    app.get('*', serveStatic({ root: staticDir, path: 'index.html', onFound: noCacheForHtml }));
+    // Die App fuer eine Seitenadresse, mit Titel und Vorschau dieser Seite
+    let template: string | undefined;
+    const page = async (c: Parameters<MiddlewareHandler>[0]) => {
+      template ??= await readFile(join(staticDir, 'index.html'), 'utf8');
+      let html = template;
+      let status: 200 | 404 = 200;
+      try {
+        const meta = await pageMeta(db, c.req.path);
+        status = meta.status;
+        html = renderPage(template, meta);
+      } catch (error) {
+        // Ohne Datenbank lieber die allgemeine Fassung als gar keine Seite
+        log(`Seitenangaben fuer ${c.req.path} fehlen: ${String(dbError(error))}`);
+      }
+      c.header('Cache-Control', noCache);
+      return c.html(html, status);
+    };
+
+    // Adressen ohne Dateiendung sind Seiten, alles andere sind Dateien
+    app.get('*', async (c, next) => {
+      if (/\.[a-z0-9]+$/i.test(c.req.path)) return next();
+      return page(c);
+    });
+    app.use('*', serveStatic({ root: staticDir, onFound: noCacheForHtml }));
+    // Fehlende Datei: 404 (die App zeigt "Seite nicht gefunden")
+    app.get('*', page);
   }
 
   app.onError((error, c) => {

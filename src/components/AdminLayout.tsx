@@ -61,7 +61,7 @@ const GROUPS: Group[] = [
       { to: '/admin/transcriptions', label: 'Transkripte', icon: FileText },
       { to: '/admin/links', label: 'Links', icon: LinkIcon },
       { to: '/admin/analytics', label: 'Besucher', icon: BarChart3 },
-      { to: '/admin/sync-episodes', label: 'Episoden-Abgleich', icon: RefreshCw },
+      { to: '/admin/sync-episodes', label: 'Folgen-Abgleich', icon: RefreshCw },
       { to: '/admin/backup', label: 'Backup', icon: DatabaseBackup },
       { to: '/episoden', label: 'Webseite ansehen', icon: ExternalLink, external: true },
     ],

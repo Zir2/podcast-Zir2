@@ -8,6 +8,10 @@ import '@fontsource-variable/inter'
 import '@fontsource-variable/orbitron'
 import './index.css'
 import App from './App.tsx'
+import { applyColorVariant } from './lib/farben'
+
+// Vor dem ersten Zeichnen, damit auch der Sternenhimmel die Farben kennt
+applyColorVariant()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

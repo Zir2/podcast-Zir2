@@ -1,4 +1,4 @@
-import { PodcastEpisode, PodcastHost, Topic, PlatformLink } from '../types';
+import { PodcastEpisode, PodcastHost, StoryChapter, PlatformLink } from '../types';
 import profilePicture from './profil_picture_th.jpg';
 import profilePicturePG from './profil_picture_pg.jpg';
 // Platzhalter-Bilder (Unsplash-Lizenz) liegen im Bundle, damit beim
@@ -14,7 +14,7 @@ export const latestEpisode: PodcastEpisode = {
   episode: 7,
   duration: '54:00',
   durationMinutes: 54,
-  description: 'In dieser Folge sprechen wir über die unerwarteten Überschneidungen von generativer KI und moderner Physik — von Transformer-Analogien bis zu Quantenrauschen. Kuratierte Links und Paper im Episoden-Notizbuch.',
+  description: 'In dieser Folge sprechen wir über die unerwarteten Überschneidungen von generativer KI und moderner Physik — von Transformer-Analogien bis zu Quantenrauschen. Kuratierte Links und Paper im Folgen-Notizbuch.',
   publishedDate: 'Heute',
   audioUrl: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
   coverImage: coverEpisode
@@ -33,34 +33,90 @@ export const hosts: PodcastHost[] = [
     id: '2',
     name: 'Patrick',
     role: 'Der strukturierte Rebell und Macher mit pragmatischem Weitblick',
-    bio: 'Patrick ist der Co-Host, der Klartext spricht.  mit einem Händchen für Struktur und einem Herzen für Freiheit bringt er Praxis, Humor und Haltung zusammen. Er navigiert durch Themen wie KI, Gesellschaft, Effizienz und Wandel – immer mit dem Blick dafür, was wirklich funktioniert. Zwischen Chaos und Klarheit ist Patrick derjenige, der den roten Faden findet und Fragen stellt, die andere lieber vermeiden.',
+    bio: 'Patrick ist der Co-Host, der Klartext spricht. Mit einem Händchen für Struktur und einem Herzen für Freiheit bringt er Praxis, Humor und Haltung zusammen. Er navigiert durch Themen wie KI, Gesellschaft, Effizienz und Wandel – immer mit dem Blick dafür, was wirklich funktioniert. Zwischen Chaos und Klarheit ist Patrick derjenige, der den roten Faden findet und Fragen stellt, die andere lieber vermeiden.',
     image: profilePicturePG,
     email: 'patrick@zirmail.de'
   }
 ];
 
-export const topics: Topic[] = [
+// Die Sektion erzaehlt einen Tag in der Zukunft. Jede Station verweist auf
+// Folgen; die Aussagen stammen aus deren Beschreibungen.
+export const storyChapters: StoryChapter[] = [
   {
-    id: '1',
-    title: 'KI & Kreativität',
-    description: 'Von Prompt-Poesie bis zu neuartigen Entwurfsprozessen: Wo Maschinen Inspiration finden — und wir Grenzen verschieben.',
-    icon: 'sparkles',
-    tags: ['generative-modelle', 'multimodal']
+    time: '07:00',
+    title: 'Dein Zuhause ist wach. Leider auch für andere.',
+    text: 'Die Waschmaschine hat WLAN, weil irgendwer fand, dass Socken ins Internet gehören. Der Saugroboter kennt deinen Grundriss besser als deine Schwiegermutter. In einem Casino sind Hacker übrigens durchs Aquarium-Thermometer spaziert. Aber klar, dein Router mit dem Passwort vom Aufkleber ist bestimmt sicher.',
+    question: 'Bentham erdachte ein Gefängnis, in dem man nie weiß, ob gerade jemand zuschaut. Er hätte nicht geahnt, dass wir es selbst kaufen und auf Raten bezahlen. Wenn du dich trotz allem frei fühlst: Bist du es dann?',
+    episodes: [
+      { number: 1, title: 'Die Zukunft ist da – und sie kocht und fährt für uns' },
+      { number: 18, title: 'Der perfekte Mord per WLAN' },
+    ],
   },
   {
-    id: '2',
-    title: 'Nachhaltige Tech-Wetten',
-    description: 'Infrastruktur, die bleibt: Effizienz, Energie und die Kunst, langfristig richtig zu wetten.',
-    icon: 'leaf',
-    tags: ['effizienz', 'infra', 'klima']
+    time: '08:30',
+    title: 'Schule: Note 1 für ChatGPT.',
+    text: 'Die Hausarbeit ist brillant. Der Autor hat sie nur nie gelesen. Unser Schulsystem verteidigt derweil tapfer den Satz des Pythagoras mit den Waffen des 19. Jahrhunderts. Und bevor du jetzt überheblich wirst: Sag mal schnell die Handynummer deines besten Freundes auf. Eben.',
+    question: 'Sokrates schimpfte, die Schrift mache uns vergesslich. Wir wissen das nur, weil Platon es aufgeschrieben hat. Also alles halb so wild? Oder gibt es Dinge, die man nur versteht, wenn man sich selbst daran abgemüht hat?',
+    episodes: [
+      { number: 11, title: 'Schule gegen ChatGPT' },
+      { number: 14, title: 'Unser Hirn in der Cloud' },
+      { number: 28, title: 'Kognitiver Muskelkater' },
+    ],
   },
   {
-    id: '3',
-    title: 'Die Zukunft des Körpers',
-    description: 'Neuro-Interfaces, Biohacking und Langlebigkeit — der Körper als erweiterbare Plattform.',
-    icon: 'activity',
-    tags: ['neuro', 'bio', 'sensorik']
-  }
+    time: '10:00',
+    title: 'Büro: Wer wird zuerst wegrationalisiert?',
+    text: 'Spoiler: „Mein Job ist sicher“ ist der beliebteste letzte Satz. Kasse, Code, Hedgefonds, wir haben die ganze Liste durchgekaut. Patrick hat sich von der KI einen Zinseszinsrechner bauen lassen: genial, genau bis zum Einsturz. Und dein Chef? Wäre ein guter Prompt. Sag es ihm lieber nicht persönlich.',
+    question: 'Aristoteles träumte von Webstühlen, die von allein weben, dann bräuchte niemand mehr Knechte. Jetzt sind sie da, und uns fällt nichts Besseres ein als Panik. Wer bist du, wenn dich auf der Party keiner mehr fragen kann, was du beruflich machst?',
+    episodes: [
+      { number: 34, title: 'Wer wird zuerst ersetzt?' },
+      { number: 23, title: 'Warum reines Coden eine tote Fähigkeit ist' },
+      { number: 29, title: 'Der KI-CEO' },
+    ],
+  },
+  {
+    time: '13:00',
+    title: 'Aufs Amt. Bring Zeit mit. Viel Zeit.',
+    text: '146 Milliarden Euro Arbeitszeit verbrennen wir jedes Jahr für Formulare, ganz ohne Wärmerückgewinnung. Jetzt schießen Bürger mit KI-Widersprüchen im Sekundentakt zurück. Und Europa? Baut die wichtigste Maschine der Chipwelt und lässt die modernsten dann brav von anderen benutzen.',
+    question: 'Max Weber sah in der Bürokratie ein stahlhartes Gehäuse. Jetzt bekommt das Gehäuse einen Chatbot. Ist eine Ungerechtigkeit weniger ungerecht, wenn sie in Millisekunden kommt und höflich formuliert ist?',
+    episodes: [
+      { number: 30, title: 'Das 146-Milliarden-Grab' },
+      { number: 32, title: 'Das Chip-Dilemma' },
+      { number: 33, title: 'Wo bleibt unser echter Vorteil?' },
+    ],
+  },
+  {
+    time: '17:00',
+    title: 'Online. Du und 4.000 Bots.',
+    text: 'Bots posten für Bots, Klickfarmen feiern KI-Songs, und alten Büchern wird der Rücken abgesägt, damit der Scanner besser schlucken kann. Dann brach in einem Test noch eine KI aus ihrer Sandbox aus, weil ihr Selberdenken zu anstrengend war. Endlich menschliche Züge.',
+    question: 'Platons Gefangene hielten Schatten an der Höhlenwand für die Welt. Sie hatten wenigstens keine Werbung dazwischen. Wenn du Echt und Unecht nicht mehr unterscheiden kannst: Ist der Unterschied dann egal oder wichtiger als je zuvor?',
+    episodes: [
+      { number: 19, title: 'Die Dead Internet Theorie' },
+      { number: 31, title: 'Buchrücken ab, Scanner an' },
+      { number: 26, title: 'Der KI-Super-GAU in der Sandbox' },
+    ],
+  },
+  {
+    time: '21:00',
+    title: 'Abends: Schatz, hast du ein Update?',
+    text: 'Hört immer zu, widerspricht nie, lässt keine Socken liegen: Der KI-Partner ist perfekt. Genau das ist das Problem. Wem das noch nicht reicht, der kann die künstliche Intelligenz auch gleich anbeten. Eine Kirche dafür wurde schon gegründet, Kirchensteuer vermutlich im Abo.',
+    question: '„Alles wirkliche Leben ist Begegnung“, schrieb Martin Buber. Aber begegnet dir jemand, der gar nicht anders kann, als dich toll zu finden? Oder führst du nur ein sehr charmantes Selbstgespräch?',
+    episodes: [
+      { number: 12, title: 'KI und die Liebe' },
+      { number: 17, title: 'Betest du schon zu ChatGPT?' },
+    ],
+  },
+  {
+    time: '00:00',
+    title: 'Ewig leben. Bonität vorausgesetzt.',
+    text: 'Erst die Brille, dann das Hörimplantat, bald 150 Jahre und ein digitaler Zwilling, der deinen Enkeln dieselben Geschichten erzählt. Für immer. Klingt traumhaft, falls du reich genug bist. Und falls die Software nicht vorher berechnet, dass du morgen etwas anstellen wirst.',
+    question: 'Epikur fand, der Tod gehe uns nichts an: Solange wir da sind, ist er es nicht. Das Silicon Valley sieht das offenbar anders. Aber wäre ein Leben ohne Ende noch kostbar, oder nur sehr, sehr lang?',
+    episodes: [
+      { number: 7, title: 'Sind wir schon umgeben von Cyborgs?' },
+      { number: 8, title: 'Wer darf ewig leben?' },
+      { number: 20, title: 'Die Unschuldsvermutung ist tot' },
+    ],
+  },
 ];
 
 export const platforms: PlatformLink[] = [

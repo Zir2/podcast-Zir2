@@ -164,7 +164,7 @@ export function parseRSSFeed(xmlText: string): RSSItem[] {
       items.push({
         guid: guidMatch[1],
         title: titleMatch[1],
-        description: descriptionMatch ? stripHtmlTags(descriptionMatch[1]) : '',
+        description: descriptionMatch ? htmlToText(descriptionMatch[1]) : '',
         pubDate: pubDateMatch ? pubDateMatch[1] : new Date().toISOString(),
         enclosureUrl: enclosureMatch[1],
         duration: durationMatch ? durationMatch[1] : '00:00',
@@ -177,15 +177,24 @@ export function parseRSSFeed(xmlText: string): RSSItem[] {
   return items;
 }
 
-function stripHtmlTags(html: string): string {
+// Reiner Text, aber mit den Absaetzen und Aufzaehlungen aus den Shownotes.
+// Die Seite zeigt die Zeilenumbrueche mit "whitespace-pre-line" an.
+function htmlToText(html: string): string {
   return html
+    .replace(/\s+/g, ' ') // Umbrueche im Quelltext haben in HTML keine Bedeutung
+    .replace(/<li[^>]*>\s*(<p[^>]*>)?/g, '\n• ')
+    .replace(/(<\/p>)?\s*<\/li>/g, '')
+    .replace(/<br\s*\/?>/g, '\n')
+    .replace(/<\/(p|ul|ol|h[1-6]|div)>/g, '\n\n')
     .replace(/<[^>]*>/g, '')
     .replace(/&nbsp;/g, ' ')
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&') // zuletzt, sonst wird "&amp;lt;" doppelt aufgeloest
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 

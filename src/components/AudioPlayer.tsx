@@ -57,7 +57,7 @@ export default function AudioPlayer({ audioUrl, title, episode }: AudioPlayerPro
       <div className="flex items-center gap-4">
         <button
           onClick={handlePlayPause}
-          className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-cyan-500 text-slate-900 hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/60 focus:ring-offset-0 shadow-[0_0_0_1px_rgba(34,211,238,0.4),0_10px_30px_rgba(34,211,238,0.25)] transition"
+          className="group relative flex h-14 w-14 items-center justify-center rounded-full bg-cyan-500 text-slate-900 hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/60 focus:ring-offset-0 shadow-[0_0_0_1px_rgb(var(--akzent-400)/0.4),0_10px_30px_rgb(var(--akzent-400)/0.25)] transition"
           aria-label={isPlaying ? 'Pause' : 'Play'}
         >
           {isPlaying ? (
@@ -81,7 +81,7 @@ export default function AudioPlayer({ audioUrl, title, episode }: AudioPlayerPro
             className="mt-3 h-2 w-full rounded-full bg-white/10 cursor-pointer"
           >
             <div
-              className="h-2 rounded-full bg-cyan-400 shadow-[0_0_16px_rgba(34,211,238,0.45)]"
+              className="h-2 rounded-full bg-cyan-400 shadow-[0_0_16px_rgb(var(--akzent-400)/0.45)]"
               style={{ width: `${progressPercentage}%` }}
             ></div>
           </div>

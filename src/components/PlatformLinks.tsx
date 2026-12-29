@@ -1,42 +1,49 @@
-import { ArrowUpRight } from 'lucide-react';
 import { contentIcon } from '../lib/contentIcons';
 import { platforms } from '../data/content';
 import { trackPlatformClick } from '../lib/analytics';
+import TiltedCard, { TiltedCardLayer } from './TiltedCard';
 
+// Die Plattform-Karten der Startseite und der Folgenseiten. Bei zwei Spalten
+// fuellt die fuenfte Karte die ganze Zeile.
 export default function PlatformLinks() {
-  const getIcon = (iconName: string) => {
-    const Icon = contentIcon(iconName);
-    return Icon ? <Icon className="h-5 w-5 text-cyan-300" /> : null;
-  };
-
-  const handlePlatformClick = (platform: { name: string; url: string }) => {
-    trackPlatformClick(platform.name, platform.url);
-  };
-
   return (
-    <div className="space-y-4">
-      <h3 className="text-xl font-semibold text-white">Jetzt anhören</h3>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        {platforms.map((platform) => (
+    <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      {platforms.map((platform, index) => {
+        const Icon = contentIcon(platform.icon);
+        return (
           <a
             key={platform.id}
             href={platform.url}
             target="_blank"
             rel="noopener noreferrer"
-            onClick={() => handlePlatformClick(platform)}
-            className="group relative flex items-center gap-3 rounded-xl border border-cyan-400/25 bg-white/[0.02] px-4 py-3 hover:bg-white/[0.04] hover:border-cyan-400/60 transition-colors"
+            onClick={() => trackPlatformClick(platform.name, platform.url)}
+            className="block rounded-2xl last:col-span-2 md:last:col-span-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400"
           >
-            <div className="flex h-10 w-10 flex-none items-center justify-center rounded-lg bg-cyan-400/10 ring-1 ring-inset ring-cyan-400/30 group-hover:ring-cyan-300/60 transition">
-              {getIcon(platform.icon)}
-            </div>
-            <div className="min-w-0">
-              <div className="text-white/95 font-medium text-sm">{platform.name}</div>
-              <div className="text-xs text-slate-400">{platform.description}</div>
-            </div>
-            <ArrowUpRight className="ml-auto h-4 w-4 text-cyan-300 opacity-80 group-hover:opacity-100" />
+            <TiltedCard
+              containerHeight={164}
+              imageHeight={164}
+              imageWidth="100%"
+              radius={16}
+              rotateAmplitude={14}
+              scaleOnHover={1.06}
+              glare={0.6}
+              glareColor="#82f9c5"
+              showTooltip={false}
+              introDelay={index * 80}
+              className="cursor-pointer"
+            >
+              <div className="absolute inset-0 border border-cyan-400/25 bg-card-bg/80 rounded-[inherit]" />
+              <TiltedCardLayer depth={14} className="flex flex-col items-center justify-center gap-2 px-3 text-center">
+                <span className="flex h-12 w-12 items-center justify-center rounded-xl bg-cyan-400/10 ring-1 ring-inset ring-cyan-400/30">
+                  {Icon && <Icon className="h-6 w-6 text-cyan-300" />}
+                </span>
+                <span className="font-medium leading-tight text-white/95">{platform.name}</span>
+                <span className="text-xs text-slate-400">{platform.description}</span>
+              </TiltedCardLayer>
+            </TiltedCard>
           </a>
-        ))}
-      </div>
+        );
+      })}
     </div>
   );
 }

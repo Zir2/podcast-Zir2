@@ -9,8 +9,13 @@ export default {
   theme: {
     extend: {
       colors: {
-        'page-bg': '#070911',
-        'card-bg': '#0b1022',
+        // Farben der oeffentlichen Seite: Werte in src/index.css, damit man
+        // eine Farbvariante umschalten kann
+        'page-bg': 'rgb(var(--seite) / <alpha-value>)',
+        'card-bg': 'rgb(var(--karte) / <alpha-value>)',
+        cyan: Object.fromEntries(
+          [200, 300, 400, 500, 600, 900].map((n) => [n, `rgb(var(--akzent-${n}) / <alpha-value>)`])
+        ),
         // Nur unter /admin: Werte stehen in src/index.css unter .studio
         studio: {
           page: studio('page'),

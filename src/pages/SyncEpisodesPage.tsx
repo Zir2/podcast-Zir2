@@ -25,7 +25,7 @@ export default function SyncEpisodesPage() {
 
   return (
     <Page>
-      <PageHeader title="Episoden-Abgleich" description="Holt neue Folgen aus dem RSS-Feed auf die Webseite." />
+      <PageHeader title="Folgen-Abgleich" description="Holt neue Folgen aus dem RSS-Feed auf die Webseite." />
       <Section>
         <Button variant="primary" icon={RefreshCw} busy={loading} onClick={handleSync}>
           {loading ? 'Gleicht ab …' : 'Jetzt abgleichen'}

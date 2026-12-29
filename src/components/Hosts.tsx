@@ -1,5 +1,6 @@
 import { Mail } from 'lucide-react';
 import { hosts } from '../data/content';
+import SpotlightCard from './SpotlightCard';
 
 export default function Hosts() {
   return (
@@ -11,15 +12,30 @@ export default function Hosts() {
 
         <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 gap-6 md:gap-8 reveal-on-scroll">
           {hosts.map((host) => (
-            <div
+            <SpotlightCard
               key={host.id}
-              className="rounded-2xl border border-white/10 bg-white/[0.02] p-6 hover:border-cyan-400/40 transition"
+              spotlightColor="rgb(var(--akzent-400))"
+              intensity={0.18}
+              spotlightSize={320}
+              borderGlow={0.8}
+              style={
+                {
+                  padding: '1.5rem',
+                  borderRadius: '1rem',
+                  '--spotlight-card-surface': 'rgb(var(--karte) / 0.7)',
+                  '--spotlight-card-border': 'rgb(255 255 255 / 0.1)',
+                } as React.CSSProperties
+              }
             >
               <div className="flex items-center gap-5">
                 <img
                   src={host.image}
+                  loading="lazy"
+                  decoding="async"
+                  width={80}
+                  height={80}
                   alt={`Profilbild von ${host.name}, ${host.role}`}
-                  className="h-20 w-20 rounded-full object-cover ring-2 ring-cyan-400/30 flex-shrink-0"
+                  className="h-20 w-20 marke-ring rounded-full object-cover ring-2 ring-cyan-400/30 flex-shrink-0"
                 />
                 <div>
                   <div className="text-white/95 font-medium">{host.name}</div>
@@ -39,7 +55,7 @@ export default function Hosts() {
               <p className="mt-4 text-sm leading-relaxed text-slate-300">
                 {host.bio}
               </p>
-            </div>
+            </SpotlightCard>
           ))}
         </div>
       </div>

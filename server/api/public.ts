@@ -11,7 +11,7 @@ import {
 } from '../schema.ts';
 import { fail, readBody, requiredString, truncatedString, optionalInt, type AppEnv } from '../http.ts';
 
-// Oeffentliche Endpunkte: Episoden lesen, Tracking schreiben.
+// Oeffentliche Endpunkte: Folgen lesen, Tracking schreiben.
 // Entspricht dem, was frueher die RLS-Policies fuer "anon" erlaubt haben.
 export function publicApi(db: Db) {
   const api = new Hono<AppEnv>();
@@ -41,10 +41,10 @@ export function publicApi(db: Db) {
 
   api.get('/episodes/:number', async (c) => {
     const number = Number(c.req.param('number'));
-    if (!Number.isInteger(number) || number < 0 || number > 1_000_000) fail(404, 'Episode nicht gefunden.');
+    if (!Number.isInteger(number) || number < 0 || number > 1_000_000) fail(404, 'Folge nicht gefunden.');
 
     const [episode] = await db.select().from(episodes).where(and(eq(episodes.episode, number), published)).limit(1);
-    if (!episode) fail(404, 'Episode nicht gefunden.');
+    if (!episode) fail(404, 'Folge nicht gefunden.');
 
     const [[transcription], links] = await Promise.all([
       db.select().from(episode_transcriptions).where(eq(episode_transcriptions.episode_id, episode.id)),

@@ -2,7 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import type { Db } from './db.ts';
 import { episodes as episodesTable } from './schema.ts';
 
-export const SITE_URL = 'https://www.zukunft-ist-relativ.de';
+import { SITE_URL } from '../shared/seo.ts';
 
 // Ersetzt scripts/generate-sitemap.ts: Die Sitemap entsteht jetzt bei jedem
 // Abruf aus der Datenbank, statt beim Build eingebacken zu werden. Neue

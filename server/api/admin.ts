@@ -32,7 +32,7 @@ export function adminApi(db: Db, runRssSync: () => Promise<SyncResult>) {
   // --- Transkriptionen ------------------------------------------------------
 
   api.put('/episodes/:id/transcription', async (c) => {
-    const episodeId = uuid(c.req.param('id'), 'Episoden-ID');
+    const episodeId = uuid(c.req.param('id'), 'Folgen-ID');
     const text = requiredString(await readBody(c), 'transcription_text', { min: 0, max: 2_000_000 });
     try {
       await db
@@ -43,13 +43,13 @@ export function adminApi(db: Db, runRssSync: () => Promise<SyncResult>) {
           set: { transcription_text: text, updated_at: sql`now()` },
         });
     } catch (error) {
-      if (hasPgCode(error, '23503')) fail(404, 'Episode nicht gefunden.');
+      if (hasPgCode(error, '23503')) fail(404, 'Folge nicht gefunden.');
       throw error;
     }
     return c.json({ ok: true });
   });
 
-  // --- Episoden-Links -------------------------------------------------------
+  // --- Folgen-Links -------------------------------------------------------
 
   const linkFields = (body: Body, partial: boolean) => {
     const has = (key: string) => !partial || body[key] !== undefined;
@@ -63,7 +63,7 @@ export function adminApi(db: Db, runRssSync: () => Promise<SyncResult>) {
 
   api.post('/episode-links', async (c) => {
     const body = await readBody(c);
-    const link = { episode_id: uuid(body.episode_id, 'Episoden-ID'), ...linkFields(body, false) };
+    const link = { episode_id: uuid(body.episode_id, 'Folgen-ID'), ...linkFields(body, false) };
     try {
       const [created] = await db
         .insert(episode_links)
@@ -71,7 +71,7 @@ export function adminApi(db: Db, runRssSync: () => Promise<SyncResult>) {
         .returning();
       return c.json(created, 201);
     } catch (error) {
-      if (hasPgCode(error, '23503')) fail(404, 'Episode nicht gefunden.');
+      if (hasPgCode(error, '23503')) fail(404, 'Folge nicht gefunden.');
       throw error;
     }
   });

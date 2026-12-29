@@ -35,6 +35,7 @@ function toEpisode(episode: EpisodeRow): PodcastEpisode {
       month: 'long',
       day: 'numeric'
     }),
+    publishedAt: new Date(episode.published_date).toISOString(),
     audioUrl: episode.audio_url,
     coverImage: episode.cover_image,
     episodeUrl: episode.episode_url ?? undefined,

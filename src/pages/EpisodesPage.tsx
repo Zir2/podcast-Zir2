@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { Search, X, Loader as Loader2, ArrowLeft } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import EpisodeListCard from '../components/EpisodeListCard';
-import GalaxyBackground from '../components/GalaxyBackground';
+import HeroBackground from '../components/HeroBackground';
+import HeroTitle from '../components/HeroTitle';
 import SEO from '../components/SEO';
 import StructuredData from '../components/StructuredData';
 import { PodcastEpisode } from '../types';
 import { searchEpisodes } from '../lib/episodesService';
+import { EPISODES_META } from '../../shared/seo';
 import { useDebounce } from '../hooks/useDebounce';
 
 export default function EpisodesPage() {
@@ -27,7 +29,7 @@ export default function EpisodesPage() {
         setEpisodes(data);
       } catch (err) {
         console.error('Failed to fetch episodes:', err);
-        setError('Fehler beim Laden der Episoden. Bitte versuche es später erneut.');
+        setError('Fehler beim Laden der Folgen. Bitte versuche es später erneut.');
       } finally {
         setLoading(false);
       }
@@ -40,21 +42,12 @@ export default function EpisodesPage() {
     setSearchTerm('');
   };
 
-  const handlePlay = (episode: PodcastEpisode) => {
-    console.log('Playing episode:', episode);
-  };
-
   return (
     <>
-      <SEO
-        title="Alle Episoden — Zukunft ist relativ Podcast"
-        description="Entdecke alle Folgen von 'Zukunft ist relativ' – der Podcast über KI, Technologie und Zukunft. Durchsuche Episoden zu KI & Kreativität, nachhaltige Tech-Wetten und die Zukunft des Körpers."
-        keywords="Podcast Episoden, KI Podcast, alle Folgen, Zukunft ist relativ, Technologie Podcast Archiv"
-        ogType="website"
-      />
+      <SEO title={EPISODES_META.title} description={EPISODES_META.description} />
       <StructuredData type="website" />
-      <div className="min-h-screen bg-page-bg text-white">
-        <GalaxyBackground />
+      <div className="relative min-h-screen bg-page-bg text-white">
+        <HeroBackground className="absolute inset-x-0 top-0 h-[36rem]" />
 
       <div className="relative mx-auto w-full max-w-7xl px-6 md:px-8 pt-32 pb-20">
         {fromAdmin && (
@@ -67,9 +60,13 @@ export default function EpisodesPage() {
           </Link>
         )}
         <div className="mb-12 text-center">
-          <h1 className="text-4xl md:text-5xl font-bold mb-4 bg-gradient-to-r from-white via-cyan-200 to-cyan-400 bg-clip-text text-transparent">
-            Alle Episoden
-          </h1>
+          <HeroTitle
+            title="Alle Folgen des KI-Podcasts Zukunft ist relativ"
+            lines={['ALLE FOLGEN']}
+            narrowLines={['ALLE', 'FOLGEN']}
+            maxSize={64}
+            className="mb-4"
+          />
           <p className="text-lg text-slate-300 max-w-2xl mx-auto">
             Entdecke alle Folgen von "Zukunft ist relativ" – sortiert nach Veröffentlichungsdatum
           </p>
@@ -80,7 +77,7 @@ export default function EpisodesPage() {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400" />
             <input
               type="text"
-              placeholder="Episoden durchsuchen..."
+              placeholder="Folgen durchsuchen..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="w-full rounded-xl border border-white/10 bg-slate-900/60 backdrop-blur-sm pl-12 pr-12 py-4 text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-cyan-500/50 transition-all"
@@ -98,7 +95,7 @@ export default function EpisodesPage() {
 
           {searchTerm && (
             <p className="mt-3 text-sm text-slate-400">
-              {loading ? 'Suche...' : `${episodes.length} ${episodes.length === 1 ? 'Episode' : 'Episoden'} gefunden`}
+              {loading ? 'Suche...' : `${episodes.length} ${episodes.length === 1 ? 'Folge' : 'Folgen'} gefunden`}
             </p>
           )}
         </div>
@@ -106,7 +103,7 @@ export default function EpisodesPage() {
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20">
             <Loader2 className="h-12 w-12 text-cyan-400 animate-spin mb-4" />
-            <p className="text-slate-400">Episoden werden geladen...</p>
+            <p className="text-slate-400">Folgen werden geladen...</p>
           </div>
         ) : error ? (
           <div className="flex flex-col items-center justify-center py-20">
@@ -124,22 +121,18 @@ export default function EpisodesPage() {
           <div className="flex flex-col items-center justify-center py-20">
             <div className="text-center max-w-md">
               <Search className="h-16 w-16 text-slate-600 mx-auto mb-4" />
-              <h3 className="text-xl font-semibold text-white mb-2">Keine Episoden gefunden</h3>
+              <h3 className="text-xl font-semibold text-white mb-2">Keine Folgen gefunden</h3>
               <p className="text-slate-400">
                 {searchTerm
                   ? `Keine Ergebnisse für "${searchTerm}". Versuche es mit anderen Suchbegriffen.`
-                  : 'Es sind noch keine Episoden verfügbar.'}
+                  : 'Es sind noch keine Folgen verfügbar.'}
               </p>
             </div>
           </div>
         ) : (
           <div className="space-y-4">
             {episodes.map((episode) => (
-              <EpisodeListCard
-                key={episode.id}
-                episode={episode}
-                onPlay={handlePlay}
-              />
+              <EpisodeListCard key={episode.id} episode={episode} />
             ))}
           </div>
         )}

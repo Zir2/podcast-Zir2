@@ -4,6 +4,7 @@ import Navigation from './components/Navigation';
 import HomePage from './pages/HomePage';
 import EpisodesPage from './pages/EpisodesPage';
 import EpisodeDetailPage from './pages/EpisodeDetailPage';
+import NotFoundPage from './pages/NotFoundPage';
 import { LegacyStepRedirect } from './studio/LegacyStepRedirect';
 import ProtectedRoute from './components/ProtectedRoute';
 import CookieConsent from './components/CookieConsent';
@@ -45,6 +46,8 @@ function App() {
         <Route path="/episoden" element={<EpisodesPage />} />
         <Route path="/episode/:episodeNumber" element={<EpisodeDetailPage />} />
         <Route path="/login" element={<LoginPage />} />
+        {/* Neue Seiten auch in server/pageMeta.ts eintragen */}
+        <Route path="*" element={<NotFoundPage />} />
         {/* Einwilligungsformular zum Drucken: ohne Menü */}
         <Route
           path="/admin/studio/einwilligung/:guestId"

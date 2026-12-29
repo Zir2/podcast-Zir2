@@ -156,7 +156,7 @@ export default function Newsletter() {
                   {/* Submit Button */}
                   <div className="sib-form-block">
                     <button
-                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-slate-900 font-medium hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/60 transition shadow-[0_0_0_1px_rgba(34,211,238,0.4),0_10px_30px_rgba(34,211,238,0.25)]"
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-500 px-6 py-3 text-slate-900 font-medium hover:bg-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/60 transition shadow-[0_0_0_1px_rgb(var(--akzent-400)/0.4),0_10px_30px_rgb(var(--akzent-400)/0.25)]"
                       form="sib-form"
                       type="submit"
                     >
