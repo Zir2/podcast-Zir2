@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import RestoreBackup from '../components/RestoreBackup';
 import { DatabaseBackup, Loader2 } from 'lucide-react';
 import { Page, PageHeader, Notice, Button, Section } from '../studio/ui';
 import { BACKUP_TABLES, BackupTable, createBackup, downloadBackup } from '../lib/backupService';
@@ -61,7 +62,7 @@ export default function AdminBackupPage() {
 
   return (
     <Page>
-      <PageHeader title="Backup" description="Lädt alle Inhalte der Datenbank als JSON-Datei herunter." />
+      <PageHeader title="Backup" description="Alle Inhalte der Datenbank als JSON-Datei herunterladen oder wieder einspielen." />
       <Section>
         <div className="grid gap-6 text-sm md:grid-cols-2">
           <div>
@@ -73,7 +74,7 @@ export default function AdminBackupPage() {
           <div>
             <h2 className="mb-2 font-semibold">Nicht enthalten</h2>
             <ul className="space-y-1 text-studio-muted">
-              <li>Passwörter: Nach einer Wiederherstellung setzt man sie per <code>npm run admin:password</code> neu.</li>
+              <li>Passwörter: Beim Wiederherstellen bleiben die hier gesetzten erhalten. Wer noch keins hat, bekommt es per <code>node cli.mjs admin-password</code>.</li>
               <li>Datenbank-Struktur: liegt als Migrationen im Repository (<code>db/migrations</code>).</li>
               <li>Newsletter-Kontakte: liegen bei Brevo.</li>
               <li>Unterschriebene Einwilligungsformulare der Gäste: liegen in der Datenbank (Tabelle studio_files) und sind im Postgres-Backup von Coolify enthalten, nicht in dieser Datei.</li>
@@ -104,6 +105,7 @@ export default function AdminBackupPage() {
         {filename && <Notice kind="success">Backup erstellt: {filename}</Notice>}
         {error && <Notice kind="error">Backup fehlgeschlagen: {error}</Notice>}
       </Section>
+      <RestoreBackup labels={TABLE_LABELS} />
     </Page>
   );
 }

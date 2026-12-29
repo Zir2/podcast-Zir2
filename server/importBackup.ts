@@ -47,7 +47,7 @@ export async function importBackup(db: Db, input: unknown, { replace }: ImportOp
     if (filled.length > 0 && !replace) {
       throw new Error(
         `Die Datenbank enthaelt schon Daten (${filled.map((t) => `${t}: ${before[t]}`).join(', ')}). ` +
-          'Zum Ersetzen mit --replace aufrufen.'
+          'Zum Ersetzen „Vorhandene Daten ersetzen“ wählen (Befehlszeile: --replace).'
       );
     }
 

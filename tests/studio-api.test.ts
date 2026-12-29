@@ -448,6 +448,22 @@ describe.skipIf(!available)('Studio-API', () => {
     expect(n).toBe(historyBefore + 1);
   });
 
+  it('Wiederherstellen ueber die API: nur angemeldet, nie ohne den eigenen Admin', async () => {
+    const login = await call('POST', '/api/auth/login', { body: { email: PATRICK, password: 'ein-sehr-langes-passwort' } });
+    cookies[PATRICK] = (login.res.headers.get('set-cookie') ?? '').split(';')[0];
+    const tables: Record<string, unknown[]> = {};
+    for (const t of BACKUP_TABLES) tables[t] = (await call('GET', `/api/admin/backup/${t}`, { as: PATRICK })).json as unknown as unknown[];
+    const backup = { format: BACKUP_FORMAT, version: BACKUP_VERSION, created_at: new Date().toISOString(), source: 'test', row_counts: {}, tables };
+
+    expect((await call('POST', '/api/admin/import', { body: { backup, replace: true } })).status).toBe(401);
+    const foreign = { ...backup, tables: { ...tables, admin_users: [] } };
+    expect((await call('POST', '/api/admin/import', { as: PATRICK, body: { backup: foreign, replace: true } })).status).toBe(400);
+    expect((await call('POST', '/api/admin/import', { as: PATRICK, body: { backup, replace: false } })).status).toBe(400);
+    expect((await call('POST', '/api/admin/import', { as: PATRICK, body: { backup, replace: true } })).status).toBe(200);
+    // Danach ist die Sitzung beendet
+    expect((await call('GET', '/api/admin/studio/me', { as: PATRICK })).status).toBe(401);
+  });
+
   it('Altes Backup ohne Studio-Tabellen laesst das Studio stehen', async () => {
     const old = { format: BACKUP_FORMAT, version: BACKUP_VERSION, created_at: new Date().toISOString(), source: 'alt', row_counts: {}, tables: {} as Record<string, unknown[]> };
     for (const t of BACKUP_TABLES) if (!t.startsWith('studio_')) old.tables[t] = [];

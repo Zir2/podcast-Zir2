@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
 import { isBackupTable } from '../../shared/backupTables.ts';
+import { importBackup } from '../importBackup.ts';
 import { and, asc, count, countDistinct, desc, eq, gte, notLike, sql } from 'drizzle-orm';
 import type { PgColumn } from 'drizzle-orm/pg-core';
-import type { Db } from '../db.ts';
+import { dbError, type Db } from '../db.ts';
 import * as schema from '../schema.ts';
 import { SyncAlreadyRunningError, type SyncResult } from '../rssSync.ts';
 import {
@@ -182,6 +183,29 @@ export function adminApi(db: Db, runRssSync: () => Promise<SyncResult>) {
       from ${schema[table]} t
     `);
     return c.json(rows);
+  });
+
+  // Sicherung einspielen (nur mit Admin-Session, nie mit Studio-Schluessel).
+  // Alles oder nichts; danach sind alle Sitzungen beendet.
+  api.post('/import', async (c) => {
+    const body = await readBody(c);
+    const backup = body.backup as { tables?: { admin_users?: { email?: unknown }[] } } | undefined;
+    // Wer nicht in der Datei steht, koennte sich danach nicht mehr anmelden
+    const own = c.get('admin').email.toLowerCase();
+    const admins = backup?.tables?.admin_users;
+    if (Array.isArray(admins) && !admins.some((a) => String(a?.email).toLowerCase() === own)) {
+      fail(400, `Die Datei enthält deinen Admin (${own}) nicht. Danach könntest du dich nicht mehr anmelden.`);
+    }
+    try {
+      return c.json({ counts: await importBackup(db, backup, { replace: body.replace === true }) });
+    } catch (error) {
+      // Datenbankfehler enthalten SQL und Werte - die bleiben auf dem Server
+      const fromDatabase = dbError(error) !== error || (typeof error === 'object' && error !== null && 'code' in error);
+      if (fromDatabase || !(error instanceof Error)) {
+        fail(400, 'Die Datei passt nicht zur Datenbank. Es wurde nichts geändert.');
+      }
+      fail(400, error.message);
+    }
   });
 
   return api;

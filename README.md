@@ -251,22 +251,22 @@ Einwilligungen enthalten.
 **4. App deployen.** Im Log steht `2 Migration(en) angewendet.`, danach
 `Server laeuft auf …`. Die Tabellen sind jetzt da.
 
-**5. Daten einspielen** (vom eigenen Rechner, im Projektordner):
+**5. Admins anlegen**, im *Terminal* der App, für jede Person (Passwort mindestens
+12 Zeichen):
 
-1. Bei der Datenbank *Make it publicly available* einschalten und einen Port wählen.
-2. Importieren. Die URL ist die **öffentliche** aus Coolify:
+```bash
+node cli.mjs admin-password deine@mail.de
+```
 
-   ```bash
-   DATABASE_URL='postgres://BENUTZER:PASSWORT@SERVER:PORT/postgres' npm run db:import -- ~/Downloads/zir-backup-....json --replace
-   ```
+Verwende dieselbe Adresse wie im alten System, sie muss in der Sicherung stehen.
 
-3. *Make it publicly available* **sofort wieder ausschalten.**
+**6. Daten einspielen.** Auf dem Server anmelden, `/admin/backup` öffnen, unter
+*Wiederherstellen* die Datei wählen, *Vorhandene Daten ersetzen* anhaken und
+einspielen. Danach neu anmelden, das Passwort bleibt. Die Datenbank muss dafür
+nicht öffentlich erreichbar sein. Achtung bei einem späteren Import: Er
+überschreibt auch das, was inzwischen auf dem Server eingetragen wurde.
 
-Die URL nicht in `.env` oder ins Repo schreiben. Achtung bei einem späteren
-Import: `--replace` überschreibt auch das, was inzwischen auf dem Server
-eingetragen wurde.
-
-Ohne Sicherung stattdessen: erst Schritt 6, dann unter `/admin/sync-episodes` den
+Ohne Sicherung stattdessen: erst Schritt 5, dann unter `/admin/sync-episodes` den
 RSS-Abgleich starten und im *Terminal* der App:
 
 ```bash
@@ -275,13 +275,6 @@ node cli.mjs seed db/seed/studio_import_redaktionsplan.sql
 
 ```bash
 node cli.mjs seed db/seed/transkripte_fehlende_folgen.sql
-```
-
-**6. Admins anlegen**, im *Terminal* der App, für jede Person (Passwort mindestens
-12 Zeichen):
-
-```bash
-node cli.mjs admin-password deine@mail.de
 ```
 
 ```bash

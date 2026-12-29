@@ -75,7 +75,10 @@ export function createApp({ db, runRssSync, staticDir, log = console.error, stud
   const publicLimit = bodyLimit({ maxSize: 16 * 1024, onError: tooLarge });
   // Einwilligungsformulare bis 10 MB, als Base64 im JSON etwa ein Drittel mehr
   const fileLimit = bodyLimit({ maxSize: 15 * 1024 * 1024, onError: tooLarge });
+  // Die Wiederherstellung unter /admin/backup laedt die ganze Sicherung hoch
+  const backupLimit = bodyLimit({ maxSize: 100 * 1024 * 1024, onError: tooLarge });
   app.use('/api/*', (c, next) => {
+    if (c.req.path === '/api/admin/import') return backupLimit(c, next);
     if (c.req.path.startsWith('/api/admin/studio/files/')) return fileLimit(c, next);
     return (c.req.path.startsWith('/api/admin/') ? adminLimit : publicLimit)(c, next);
   });

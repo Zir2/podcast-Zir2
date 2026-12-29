@@ -96,27 +96,21 @@ Server laeuft auf http://localhost:3000
 Startet Postgres langsamer als die App, wartet der Server bis zu 60 Sekunden
 auf die Datenbank.
 
-### 7. Daten und Admin-Login
+### 7. Admin-Login und Daten
 
-**Daten einspielen.** Die Backup-Datei muss an die Datenbank, die nur intern
-erreichbar ist. Am einfachsten:
-
-1. Bei der Postgres-Ressource *Make it publicly available* einschalten,
-   einen Port wählen.
-2. Lokal im Repo:
-   ```bash
-   DATABASE_URL='postgres://…@<server>:<port>/postgres' \
-     npm run db:import -- ~/Downloads/zir-backup-....json --replace
-   ```
-3. *Make it publicly available* **sofort wieder ausschalten.**
-
-**Admin-Passwort setzen** — in Coolify bei der App → *Terminal*:
+**Admin anlegen** — in Coolify bei der App → *Terminal*, mit derselben Adresse
+wie im alten System:
 
 ```bash
 node cli.mjs admin-password deine@mail.de
 ```
 
 Das Passwort wird verdeckt abgefragt und nur als scrypt-Hash gespeichert.
+
+**Daten einspielen.** Anmelden, `/admin/backup` → *Wiederherstellen*, Datei
+wählen, *Vorhandene Daten ersetzen* anhaken. Danach neu anmelden. (Ohne
+Oberfläche geht es weiterhin mit `npm run db:import`, dann muss die Datenbank
+kurz öffentlich sein.)
 
 ---
 
@@ -161,7 +155,7 @@ weiter in Supabase — die Daten auf dem VPS sind also nur ein Stand von früher
 
 1. **Letztes Backup ziehen:** auf www.zukunft-ist-relativ.de unter
    `/admin/backup` (läuft noch gegen Supabase).
-2. **Einspielen** wie in Schritt 7, mit `--replace`. Admin-Passwörter auf dem
+2. **Einspielen** wie in Schritt 7, mit *Vorhandene Daten ersetzen*. Admin-Passwörter auf dem
    VPS bleiben dabei erhalten.
 3. **DNS umstellen** (TTL vorab auf 300 s senken):
 
