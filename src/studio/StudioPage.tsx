@@ -1,10 +1,12 @@
-import { Fragment, useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Download, Loader2, Plus, RotateCcw, Search, Sparkles, Trash2 } from 'lucide-react';
+import { PointerEvent, useEffect, useMemo, useState } from 'react';
+import { Download, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import TopicEditor from './TopicEditor';
+import ToastMessages from './steps/ToastMessages';
 import { ArchiveEpisode, loadArchive, matchesAllTerms, parseSearchTerms, searchArchive } from './archive';
 import { deleteTopic, download, loadStudio, setApproval, topicsToCsv, updateTopic } from './studioService';
 import { useCurrentMemberId } from './useCurrentMember';
+import { Page, PageHeader, Loading, Input, Button, Tabs, Badge, CountUp, EmptyState, MenuItem, MoreMenu, Slider, StatCard } from './ui';
 import {
   ApprovalColor,
   COLOR_LABELS,
@@ -16,19 +18,29 @@ import {
   summarizeApprovals,
   viewOf,
 } from './types';
+import { confirmDialog } from './ui/confirm';
 
-/** Geplante Folgen und Ideen stehen gemeinsam unter „Themenideen“ – ohne eigenen Planungs-Reiter. */
-type Tab = 'themen' | 'archiv' | 'abgelehnt';
+type Tab = 'geplant' | 'ideen' | 'archiv' | 'abgelehnt';
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'themen', label: 'Themenideen' },
+  { key: 'geplant', label: 'Geplant' },
+  { key: 'ideen', label: 'Ideen' },
   { key: 'archiv', label: 'Archiv' },
   { key: 'abgelehnt', label: 'Abgelehnt' },
 ];
 
+const EMPTY_TEXT: Record<Tab, string> = {
+  geplant: 'Noch keine Folge geplant. Eine Idee wird geplant, sobald sie eine Folgennummer hat.',
+  ideen: 'Keine offenen Ideen. Lege ein neues Thema an oder lass unter „Themen suchen“ welche vorschlagen.',
+  archiv: 'Noch keine erschienenen Folgen.',
+  abgelehnt: 'Keine abgelehnten Themen.',
+};
+
+/** Offene Themen mit Folgennummer sind geplant, ohne Nummer sind es Ideen. */
 function tabOf(t: StudioTopic): Tab {
   const v = viewOf(t);
-  return v === 'archiv' || v === 'abgelehnt' ? v : 'themen';
+  if (v === 'archiv' || v === 'abgelehnt') return v;
+  return t.episode_number !== null ? 'geplant' : 'ideen';
 }
 
 /** Folgen mit Nummer zuerst (aufsteigend), danach Ideen ohne Nummer, neueste oben. */
@@ -40,23 +52,21 @@ function compareThemen(a: StudioTopic, b: StudioTopic) {
 }
 
 const DOT: Record<ApprovalColor, string> = {
-  gruen: 'bg-emerald-500',
-  gelb: 'bg-amber-400',
-  rot: 'bg-rose-500',
+  gruen: 'bg-studio-ok',
+  gelb: 'bg-studio-wait',
+  rot: 'bg-studio-danger',
 };
-
-const SUMMARY_BADGE = {
-  freigegeben: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40',
-  klaeren: 'bg-amber-400/15 text-amber-200 border-amber-400/40',
-  offen: 'bg-slate-500/15 text-slate-300 border-slate-500/40',
-} as const;
-
-const SUMMARY_LABEL = { freigegeben: 'Freigegeben', klaeren: 'Klären', offen: 'Offen' } as const;
 
 function formatDate(d: string | null) {
   if (!d) return '–';
   const [y, m, day] = d.split('-');
   return `${day}.${m}.${y}`;
+}
+
+/** Innerhalb eines Jahres genügt „05.01.“, sonst mit Jahreszahl */
+function shortDate(d: string | null) {
+  const full = formatDate(d);
+  return d && d.startsWith(String(new Date().getFullYear())) ? full.slice(0, 6) : full.replace(/\.\d\d(\d\d)$/, '.$1');
 }
 
 export default function StudioPage() {
@@ -66,9 +76,19 @@ export default function StudioPage() {
   const [approvals, setApprovals] = useState<StudioApproval[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [view, setView] = useState<Tab>('themen');
+  const [view, setView] = useState<Tab>('geplant');
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
+  // Fläche unter der Maus: gleitet von Zeile zu Zeile
+  const [hover, setHover] = useState<{ box: { x: number; y: number; width: number; height: number } | null; moving: boolean }>({ box: null, moving: false });
+  const followRow = (e: PointerEvent) => {
+    const row = e.pointerType === 'mouse' && (e.target as HTMLElement).closest('li');
+    if (!row) return;
+    const box = { x: row.offsetLeft, y: row.offsetTop + 4, width: row.offsetWidth, height: row.offsetHeight - 8 };
+    setHover(h => (h.box?.y === box.y ? h : { box, moving: h.box !== null }));
+  };
+  const clearRow = () => setHover({ box: null, moving: false });
+  useEffect(clearRow, [view, query]);
   // Archiv mit Transkripten, erst beim ersten Suchen geladen
   const [archive, setArchive] = useState<ArchiveEpisode[] | null>(null);
   const searching = query.trim().length > 0;
@@ -113,7 +133,7 @@ export default function StudioPage() {
       .sort((a, b) =>
         searching
           ? rank(a) - rank(b) || (b.episode_number ?? -1) - (a.episode_number ?? -1)
-          : view === 'themen'
+          : view === 'geplant' || view === 'ideen'
             ? compareThemen(a, b)
             : (b.episode_number ?? -1) - (a.episode_number ?? -1) || a.title.localeCompare(b.title),
       );
@@ -125,14 +145,29 @@ export default function StudioPage() {
     return (archive ?? []).filter(e => transcriptHits.has(e.number) && !known.has(e.number));
   }, [archive, topics, transcriptHits]);
 
-  // Unter „Themenideen“: geplante Folgen (mit Nummer) und Ideen getrennt, beim Suchen eine Liste
-  const groups = useMemo(() => {
-    if (view !== 'themen' || query.trim()) return [{ title: '', items: visible }];
-    return [
-      { title: 'Geplante Folgen', items: visible.filter(t => t.episode_number !== null) },
-      { title: 'Ideen', items: visible.filter(t => t.episode_number === null) },
-    ].filter(g => g.items.length > 0);
-  }, [visible, view, query]);
+  const counts = useMemo(() => {
+    const c: Record<Tab, number> = { geplant: 0, ideen: 0, archiv: 0, abgelehnt: 0 };
+    for (const t of topics) c[tabOf(t)] += 1;
+    return c;
+  }, [topics]);
+
+  // Nächste Termine für die Karten oben
+  const nextDate = (field: 'recording_date' | 'publish_date') => {
+    const today = new Date().toLocaleDateString('sv-SE');
+    return topics
+      .filter(t => (t[field] ?? '') >= today && t.episode_number !== null && !['abgelehnt', 'veroeffentlicht'].includes(t.status))
+      .sort((a, b) => a[field]!.localeCompare(b[field]!))[0];
+  };
+  const dateCard = (tint: 'pink' | 'yellow', label: (nr: number | null) => string, field: 'recording_date' | 'publish_date') => {
+    const t = nextDate(field);
+    const days = t ? Math.round((Date.parse(t[field]!) - Date.parse(new Date().toLocaleDateString('sv-SE'))) / 86_400_000) : 0;
+    const when = days === 0 ? 'heute' : days === 1 ? 'morgen' : `in ${days} Tagen`;
+    return (
+      <StatCard tint={tint} label={label(t?.episode_number ?? null)} value={t ? formatDate(t[field]).slice(0, 6) : '–'}
+        hint={t ? when : 'kein Termin'}
+        onClick={t && (() => navigate(`/admin/studio/folge/${t.id}`))} />
+    );
+  };
 
   const toDraft = (t: StudioTopic): TopicDraft => ({
     episode_number: t.episode_number,
@@ -161,75 +196,72 @@ export default function StudioPage() {
     }
   };
 
-  const renderTopic = (t: StudioTopic) => {
+  const showDates = searching || view !== 'ideen';
+  const showApprovals = searching || view !== 'archiv';
+
+  const renderApprovals = (t: StudioTopic) => {
+    if (t.status === 'veroeffentlicht') return null;
+    if (t.status === 'abgelehnt') return <Badge tone="danger">Abgelehnt</Badge>;
     const summary = summarizeApprovals(t.id, members, approvals);
+    if (summary === 'freigegeben') return <Badge tone="ok">Freigegeben</Badge>;
+    if (!approvals.some(a => a.topic_id === t.id)) return <Badge tone="wait">Freigabe offen</Badge>;
     return (
-      <li key={t.id}>
-        <div className="flex h-full items-center gap-3 rounded-xl border border-white/10 bg-slate-900/60 px-4 py-3 transition-colors hover:border-cyan-400/60">
-          <Link to={`/admin/studio/folge/${t.id}`} className="flex min-w-0 flex-1 items-start gap-3">
-            <span className="text-slate-500 font-mono text-sm w-9 shrink-0 pt-0.5">
-              {t.episode_number !== null ? `#${t.episode_number}` : '–'}
+      <span className="flex gap-2.5">
+        {members.map(m => {
+          const a = approvals.find(x => x.topic_id === t.id && x.member_id === m.id);
+          const text = `${m.name}: ${a ? COLOR_LABELS[a.color] : 'noch offen'}`;
+          return (
+            <span key={m.id} title={text} className="flex items-center gap-1.5 text-xs text-studio-muted">
+              <span className={`h-2 w-2 rounded-full ${a ? DOT[a.color] : 'border border-studio-muted'}`} aria-hidden />
+              <span aria-hidden>{m.name.charAt(0)}</span>
+              <span className="sr-only">{text}</span>
             </span>
-            <div className="min-w-0 flex-1">
-              <p className="font-medium text-white leading-snug">{t.title}</p>
-              <p className="text-xs text-slate-400 mt-1">
-                {STATUS_LABELS[t.status]}
-                {t.recording_date && ` · Aufnahme ${formatDate(t.recording_date)}`}
-                {t.publish_date && ` · ${t.status === 'veroeffentlicht' ? 'erschienen' : 'Veröffentlichung'} ${formatDate(t.publish_date)}`}
-                {t.views_first_7_days !== null && ` · ${t.views_first_7_days} Abrufe`}
-                {t.source === 'ki' && ' · Vorschlag der KI'}
-              </p>
-              {searching && t.episode_number !== null && transcriptHits.get(t.episode_number) && (
-                <p className="mt-1.5 line-clamp-2 text-xs italic text-cyan-200/80" data-testid="transcript-hit">
-                  Im Transkript: {transcriptHits.get(t.episode_number)}
-                </p>
-              )}
-            </div>
-            {t.status !== 'veroeffentlicht' && (
-              <div className="flex flex-col items-end gap-1 shrink-0">
-                {t.status === 'abgelehnt' ? (
-                  <span className="rounded-full border px-2 py-0.5 text-[11px] bg-rose-500/15 text-rose-200 border-rose-500/40">Abgelehnt</span>
-                ) : (
-                  <span className={`rounded-full border px-2 py-0.5 text-[11px] ${SUMMARY_BADGE[summary]}`}>{SUMMARY_LABEL[summary]}</span>
-                )}
-                <span className="flex gap-1.5">
-                  {members.map(m => {
-                    const a = approvals.find(x => x.topic_id === t.id && x.member_id === m.id);
-                    return (
-                      <span key={m.id} title={`${m.name}: ${a ? COLOR_LABELS[a.color] : 'noch offen'}`}
-                        className="flex items-center gap-1 text-[11px] text-slate-400">
-                        <span className={`h-2.5 w-2.5 rounded-full ${a ? DOT[a.color] : 'bg-slate-600'}`} />
-                        {m.name.charAt(0)}
-                      </span>
-                    );
-                  })}
-                </span>
-              </div>
-            )}
-            <ChevronRight className="h-5 w-5 text-slate-600 shrink-0 self-center" />
-          </Link>
-          {t.status !== 'veroeffentlicht' && (
-            <button
-              type="button"
-              onClick={() => removeTopic(t)}
-              aria-label={`„${t.title}“ löschen`}
-              title="Löschen (kann später wieder vorgeschlagen werden)"
-              className="shrink-0 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-rose-500/10 hover:text-rose-300"
-            >
-              <Trash2 className="h-4 w-4" />
-            </button>
+          );
+        })}
+      </span>
+    );
+  };
+
+  const renderTopic = (t: StudioTopic) => {
+    const published = t.status === 'veroeffentlicht';
+    const hit = searching && t.episode_number !== null ? transcriptHits.get(t.episode_number) : undefined;
+    // Schmale Ansicht: Termine stehen als Zeile unter dem Titel statt in Spalten
+    const dates = [
+      !published && t.recording_date && `Aufnahme ${formatDate(t.recording_date)}`,
+      t.publish_date && `${published ? 'erschienen' : 'erscheint'} ${formatDate(t.publish_date)}`,
+    ].filter(Boolean).join(' · ');
+    // „Vorschlag“ ist der Normalfall und steht deshalb nicht in jeder Zeile
+    const extra = [
+      t.status !== 'vorschlag' && !published && t.status !== 'abgelehnt' && STATUS_LABELS[t.status],
+      published && searching && STATUS_LABELS[t.status],
+      t.source === 'ki' && 'Vorschlag der KI',
+      t.views_first_7_days !== null && `${t.views_first_7_days} Abrufe in 7 Tagen`,
+    ].filter(Boolean).join(' · ');
+    const menu: MenuItem[] = [];
+    if (t.status === 'abgelehnt') menu.push({ label: 'Wieder aufnehmen', icon: RotateCcw, onSelect: () => reactivate(t) });
+    if (!published) menu.push({ label: 'Löschen …', icon: Trash2, danger: true, onSelect: () => removeTopic(t) });
+
+    return (
+      <li key={t.id} className="relative flex items-center gap-1 border-b border-studio-line last:border-b-0">
+        <Link to={`/admin/studio/folge/${t.id}`}
+          className="group flex min-w-0 flex-1 items-start gap-4 rounded-surface px-3 py-4 outline-offset-[-2px] lg:items-center">
+          <span className="flex h-9 w-10 shrink-0 items-center justify-center rounded-control bg-studio-tint-blue text-sm font-semibold tabular-nums text-studio-tint-blue-ink">{t.episode_number ?? '–'}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-pretty text-[15px] font-medium leading-6">{t.title}</p>
+            {extra && <p className="mt-1 text-sm leading-5 text-studio-muted">{extra}</p>}
+            {dates && <p className="mt-1 text-sm leading-5 text-studio-muted lg:hidden">{dates}</p>}
+            {hit && <p className="mt-1 line-clamp-2 text-xs text-studio-muted" data-testid="transcript-hit">Im Transkript: {hit}</p>}
+            {!published && <div className="mt-3 lg:hidden">{renderApprovals(t)}</div>}
+          </div>
+          {showDates && (
+            <>
+              <span className="hidden w-[4.5rem] shrink-0 text-sm tabular-nums text-studio-muted lg:block">{published ? '' : shortDate(t.recording_date)}</span>
+              <span className="hidden w-[4.5rem] shrink-0 text-sm tabular-nums text-studio-muted lg:block">{shortDate(t.publish_date)}</span>
+            </>
           )}
-          {t.status === 'abgelehnt' && (
-            <button
-              type="button"
-              onClick={() => reactivate(t)}
-              title="Wieder in die Themenideen aufnehmen"
-              className="shrink-0 inline-flex items-center gap-1 rounded-lg border border-emerald-400/40 px-2.5 py-1.5 text-xs text-emerald-200 hover:bg-emerald-400/10"
-            >
-              <RotateCcw className="h-3.5 w-3.5" /> Wieder aufnehmen
-            </button>
-          )}
-        </div>
+          {showApprovals && <span className="hidden w-28 shrink-0 lg:block">{renderApprovals(t)}</span>}
+        </Link>
+        {menu.length > 0 ? <MoreMenu label={`Aktionen für „${t.title}“`} items={menu} /> : showApprovals && <span className="w-11 shrink-0 md:w-10" />}
       </li>
     );
   };
@@ -241,7 +273,7 @@ export default function StudioPage() {
     const warning = t.episode_number !== null
       ? `Folge #${t.episode_number} „${t.title}“ löschen? Vorbereitung, Transkript, Shownotes und Clips dieser Folge gehen dabei mit verloren.`
       : `Themenidee „${t.title}“ löschen? Sie kann später wieder vorgeschlagen werden.`;
-    if (!window.confirm(warning)) return;
+    if (!(await confirmDialog(warning))) return;
     setError(null);
     try {
       await deleteTopic(t.id);
@@ -258,93 +290,90 @@ export default function StudioPage() {
   };
 
   return (
-    <div className="min-h-screen bg-page-bg text-white">
-      <main className="w-full px-4 md:px-8 py-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-          <div>
-            <h1 className="text-3xl font-bold">Redaktionsplan</h1>
-            <p className="text-slate-400 mt-1">Thema anklicken, um die Folge Schritt für Schritt vorzubereiten.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => setCreating(c => !c)}
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 font-medium text-slate-900 hover:bg-cyan-400">
-              <Plus className="h-4 w-4" /> Neues Thema
-            </button>
-            <Link to="/admin/studio/themenfinder"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-cyan-400/50 px-4 py-2 text-cyan-200 hover:bg-cyan-400/10">
-              <Sparkles className="h-4 w-4" /> Themen suchen
-            </Link>
-            <button onClick={handleCsv} title="Redaktionsplan als Tabelle (CSV) herunterladen"
-              className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-slate-200 hover:bg-white/5">
-              <Download className="h-4 w-4" /> <span className="hidden sm:inline">CSV</span>
-            </button>
-          </div>
+    <Page>
+      <PageHeader
+        title="Redaktionsplan"
+        actions={<>
+          <Button variant="primary" icon={Plus} onClick={() => setCreating(c => !c)}>Neues Thema</Button>
+          <MoreMenu label="Weitere Aktionen" items={[{ label: 'Als Tabelle (CSV) laden', icon: Download, onSelect: handleCsv }]} />
+        </>}
+      />
+
+      <ToastMessages error={error} notice={null} />
+
+      {!loading && (
+        <div className="grid grid-cols-4 gap-2 lg:gap-4">
+          <StatCard tint="blue" label="Geplant" value={<CountUp value={counts.geplant} />} hint="Folgen mit Nummer" onClick={() => { setView('geplant'); setQuery(''); }} />
+          <StatCard tint="green" label="Ideen" value={<CountUp value={counts.ideen} />} hint="im Vorrat" onClick={() => { setView('ideen'); setQuery(''); }} />
+          {dateCard('pink', nr => (nr === null ? 'Aufnahme' : `Aufnahme #${nr}`), 'recording_date')}
+          {dateCard('yellow', nr => (nr === null ? 'Erscheint' : `Erscheint #${nr}`), 'publish_date')}
         </div>
+      )}
 
-        {error && <p className="mb-4 rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200">{error}</p>}
+      {creating && (
+        <TopicEditor
+          topic={null}
+          members={members}
+          approvals={approvals}
+          currentMemberId={currentMemberId}
+          onClose={() => setCreating(false)}
+          onSaved={t => navigate(`/admin/studio/folge/${t.id}?schritt=thema`)}
+          onDeleted={() => setCreating(false)}
+          onApprovalChanged={() => undefined}
+        />
+      )}
 
-        {creating && (
-          <div className="mb-6">
-            <TopicEditor
-              topic={null}
-              members={members}
-              approvals={approvals}
-              currentMemberId={currentMemberId}
-                            onClose={() => setCreating(false)}
-              onSaved={t => navigate(`/admin/studio/folge/${t.id}?schritt=thema`)}
-              onDeleted={() => setCreating(false)}
-              onApprovalChanged={() => undefined}
-            />
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          {TABS.map(v => (
-            <button key={v.key} onClick={() => { setView(v.key); setQuery(''); }}
-              className={`min-h-[40px] rounded-full px-4 text-sm ${view === v.key && !query ? 'bg-white text-slate-900' : 'bg-white/5 text-slate-300 hover:bg-white/10'}`}>
-              {v.label}
-            </button>
-          ))}
-          <label className="relative ml-auto w-full sm:w-64">
-            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-            <input value={query} onChange={e => setQuery(e.target.value)} placeholder="Alle Themen durchsuchen"
-              className="w-full min-h-[44px] rounded-lg bg-slate-800/80 border border-white/10 pl-9 pr-3 py-2 text-sm focus:outline-none focus:border-cyan-400" />
-          </label>
+      <div className="space-y-4 rounded-surface border border-studio-line bg-studio-panel p-3 md:p-5">
+      <div className="flex flex-col-reverse gap-3 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+        <div className="min-w-0">
+          <Tabs label="Themen filtern" active={searching ? null : view}
+            items={TABS.map(t => ({ ...t, count: loading ? undefined : counts[t.key] }))}
+            onChange={k => { setView(k); setQuery(''); }} />
         </div>
+        <label className="relative block lg:w-64">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-studio-muted" aria-hidden />
+          <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="Alle Themen durchsuchen" aria-label="Alle Themen durchsuchen" className="pl-9" />
+        </label>
+      </div>
 
-        {loading ? (
-          <div className="flex justify-center py-20"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>
-        ) : (
-          <ul className="grid gap-2 xl:grid-cols-2 min-[1900px]:grid-cols-3" data-testid="topic-list">
-            {visible.length === 0 && archiveOnly.length === 0 && <li className="col-span-full text-slate-400 py-8 text-center">Keine Einträge.</li>}
-            {groups.map(g => (
-              <Fragment key={g.title || 'alle'}>
-                {g.title && (
-                  <li className="col-span-full pt-4 first:pt-0">
-                    <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      {g.title} <span className="text-slate-600">({g.items.length})</span>
-                    </h2>
-                  </li>
-                )}
-                {g.items.map(renderTopic)}
-              </Fragment>
-            ))}
+      {loading ? <Loading /> : (
+        <div>
+          {visible.length > 0 && (
+            <div aria-hidden className="hidden items-center gap-1 text-sm font-medium text-studio-muted lg:flex">
+              <div className="flex flex-1 gap-4 px-3 pb-1 pt-2">
+                <span className="w-10">Nr.</span>
+                <span className="flex-1">Thema</span>
+                {showDates && <><span className="w-[4.5rem]">{view === 'archiv' && !searching ? '' : 'Aufnahme'}</span><span className="w-[4.5rem]">Erscheint</span></>}
+                {showApprovals && <span className="w-28">Freigabe</span>}
+              </div>
+              {showApprovals && <span className="w-10" />}
+            </div>
+          )}
+          <div className="relative" onPointerOver={followRow} onPointerLeave={clearRow}>
+          <Slider box={hover.box} moving={hover.moving} className="rounded-surface bg-studio-page" />
+          <ul key={searching ? 'suche' : view} className="studio-rise lg:border-t lg:border-studio-line" data-testid="topic-list">
+            {visible.length === 0 && archiveOnly.length === 0 && (
+              <li><EmptyState>{searching ? `Nichts gefunden zu „${query.trim()}“.` : EMPTY_TEXT[view]}</EmptyState></li>
+            )}
+            {visible.map(renderTopic)}
             {archiveOnly.map(e => (
-              <li key={`archiv-${e.number}`}>
+              <li key={`archiv-${e.number}`} className="border-b border-studio-line">
                 <a href={`/episode/${e.number}`} target="_blank" rel="noreferrer"
-                  className="flex h-full items-start gap-3 rounded-xl border border-white/10 bg-slate-900/40 px-4 py-3 hover:border-cyan-400/60">
-                  <span className="text-slate-500 font-mono text-sm w-9 shrink-0 pt-0.5">#{e.number}</span>
+                  className="flex items-start gap-3 rounded-control px-2 py-3 outline-offset-[-2px] transition-colors hover:bg-studio-page">
+                  <span className="flex h-9 w-10 shrink-0 items-center justify-center rounded-control bg-studio-field text-sm font-semibold tabular-nums text-studio-muted">{e.number}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="font-medium text-white leading-snug">{e.title}</p>
-                    <p className="text-xs text-slate-400 mt-1">Erschienene Folge (ohne Studio-Eintrag)</p>
-                    <p className="mt-1.5 line-clamp-2 text-xs italic text-cyan-200/80">Im Transkript: {transcriptHits.get(e.number)}</p>
+                    <p className="font-medium leading-snug">{e.title}</p>
+                    <p className="mt-0.5 text-xs text-studio-muted">Erschienene Folge (ohne Studio-Eintrag)</p>
+                    <p className="mt-1 line-clamp-2 text-xs text-studio-muted">Im Transkript: {transcriptHits.get(e.number)}</p>
                   </div>
                 </a>
               </li>
             ))}
           </ul>
-        )}
-      </main>
-    </div>
+          </div>
+        </div>
+      )}
+      </div>
+    </Page>
   );
 }

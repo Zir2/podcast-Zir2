@@ -41,8 +41,7 @@ Dann im Browser `http://localhost:5173/login` öffnen und mit dem lokalen Admin
    | `RESEND_API_KEY`, `STUDIO_MAIL_FROM` | E-Mail-Hinweise bei Gelb/Rot | nein |
    | `STUDIO_SITE_URL` | Link in den Mails | nein |
 
-   Bei OpenRouter zusätzlich ein Ausgabenlimit **am Schlüssel** setzen. Das
-   Monatslimit im Studio ist die zweite Sicherung.
+   Das Studio nutzt nur kostenlose Modelle, Guthaben ist nicht nötig.
 3. **Kein Volume nötig:** Die unterschriebenen Einwilligungsformulare liegen
    in der Datenbank (Tabelle `studio_files`), verknüpft mit Gast und Folge. Sie
    sind im Postgres-Backup von Coolify enthalten, nicht im JSON-Backup.
@@ -54,10 +53,9 @@ Dann im Browser `http://localhost:5173/login` öffnen und mit dem lokalen Admin
 
 ## KI-Modell
 
-Studio › Einstellungen: Modell-Kennung von openrouter.ai/models eintragen
-(z. B. `anthropic/claude-sonnet-4.5`, `google/gemini-2.5-pro`, `openai/gpt-5`).
-Welche Kennungen es gerade gibt, steht nur auf openrouter.ai; die Beispiele
-können veraltet sein. Websuche und Monatslimit stellt ihr dort auch ein.
+Studio › Einstellungen › KI: **Bei OpenRouter abrufen**, dann zwei oder drei
+kostenlose Modelle hinzufügen. Eines ist aktiv, die anderen springen bei
+Überlastung ein. Einzelheiten: [README.md](README.md#ki-einrichten).
 
 ## Studio-Connector (MCP)
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Check, Copy, ExternalLink, Facebook, Linkedin, Mail, MessageCircle, Send, Share2 } from 'lucide-react';
+import { buttonClass } from '../studio/ui/styles';
 
 /** Öffentliche Adresse der Webseite; geteilt wird immer die echte Folgenseite, nicht localhost. */
 const SITE_URL = 'https://www.zukunft-ist-relativ.de';
@@ -46,17 +47,17 @@ export default function EpisodeShare({ number, title }: Props) {
     { label: 'E-Mail', icon: Mail, href: `mailto:?subject=${e(text)}&body=${e(`${text}\n\n${url}`)}` },
   ];
 
-  const btn = 'inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2 text-sm text-slate-200 hover:border-cyan-400/60 hover:text-white';
+  const btn = buttonClass('secondary', '', 'sm');
 
   return (
-    <div className="mb-6 rounded-xl border border-cyan-400/20 bg-cyan-400/5 p-4" data-testid="episode-share">
-      <p className="mb-2 text-sm font-medium text-slate-300">Link zur Folge auf der Webseite</p>
+    <div className="rounded-surface border border-studio-line bg-studio-page p-4" data-testid="episode-share">
+      <p className="mb-2 text-sm font-medium text-studio-ink">Link zur Folge auf der Webseite</p>
       <div className="flex flex-col gap-2 sm:flex-row">
         <input readOnly value={url} onFocus={ev => ev.currentTarget.select()} aria-label="Link zur Folge"
-          className="min-w-0 flex-1 rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2 font-mono text-sm text-cyan-200" />
+          className="min-w-0 flex-1 rounded-control border border-studio-line bg-studio-panel px-3 py-2 font-mono text-sm text-studio-ink" />
         <div className="flex gap-2">
           <button type="button" onClick={copy} className={btn}>
-            {copied ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+            {copied ? <Check className="h-4 w-4 text-studio-ok" /> : <Copy className="h-4 w-4" />}
             {copied ? 'Kopiert' : 'Kopieren'}
           </button>
           <a href={url} target="_blank" rel="noreferrer" className={btn} title="Folgenseite öffnen">
@@ -66,7 +67,7 @@ export default function EpisodeShare({ number, title }: Props) {
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         {canShare && (
-          <button type="button" onClick={shareNative} className={`${btn} border-cyan-400/50 text-cyan-100`}>
+          <button type="button" onClick={shareNative} className={`${btn} text-studio-accent`}>
             <Share2 className="h-4 w-4" /> Teilen …
           </button>
         )}
@@ -77,7 +78,7 @@ export default function EpisodeShare({ number, title }: Props) {
         ))}
       </div>
       {canShare && (
-        <p className="mt-2 text-xs text-slate-500">„Teilen …“ öffnet das Teilen-Menü des Geräts, z. B. für Instagram, Signal oder Threads.</p>
+        <p className="mt-2 text-xs text-studio-muted">„Teilen …“ öffnet das Teilen-Menü des Geräts, z. B. für Instagram, Signal oder Threads.</p>
       )}
     </div>
   );

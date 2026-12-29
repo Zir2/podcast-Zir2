@@ -1,52 +1,20 @@
 import { createHash } from 'node:crypto';
 import { Hono, type MiddlewareHandler } from 'hono';
 import { getCookie } from 'hono/cookie';
-import { HTTPException } from 'hono/http-exception';
 import { SESSION_COOKIE, getSessionAdmin, type AdminIdentity } from '../auth.ts';
 import type { Sql, Tx } from '../db.ts';
 import { fail, hasPgCode, readBody, uuid, type AppEnv, type Body } from '../http.ts';
-import { buildOpenRouterBody, limitError, parseOpenRouterResponse } from '../../shared/studioAiCore.ts';
+import { buildOpenRouterBody, parseOpenRouterResponse } from '../../shared/studioAiCore.ts';
 import { buildMail, isNotifyEvent, recipients } from '../../shared/studioNotifyCore.ts';
 import {
   buildSocialWebhookPayload,
-  formatWebhookCopyText,
   parseSocialWebhookResponse,
-  WEBHOOK_PLATFORM_LABELS,
   type WebhookClipInput,
   type WebhookPostInput,
-  type WebhookSocialPlatform,
   type WebhookSocialStatus,
   type WebhookTopicInput,
 } from '../../shared/studioSocialWebhook.ts';
-import {
-  buildPostizDraft,
-  driveDownloadUrl,
-  matchIntegration,
-  parseCreatedPostId,
-  parseIntegrations,
-  parseUpload,
-  POSTIZ_IDENTIFIERS,
-  POSTIZ_NEEDS_MEDIA,
-  POSTIZ_TARGET,
-  type PostizIntegration,
-  type PostizMedia,
-} from '../../shared/studioPostiz.ts';
-import {
-  buildStellaAsset,
-  buildStellaCampaign,
-  buildStellaPost,
-  captionForClip,
-  matchStellaChannel,
-  postRef,
-  STELLA_TARGET,
-  stellaError,
-  stellaTodoUrl,
-  topicRef,
-  type StellaChannel,
-  type StudioClip,
-} from '../../shared/studioStella.ts';
-import { signSsoTicket, ssoSecretOk } from '../../shared/stellaSso.ts';
-import { parsePostizPosts, postizWindow, publishedPatch, stellaPublishedInfo, type PublishedInfo } from '../../shared/studioHandoffStatus.ts';
+import { countRequest, DAILY_REQUEST_LIMIT, fetchFreeModels, modelCandidates, registerAiModelRoutes, requestsToday } from './studioAiModels.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -58,8 +26,6 @@ import { parsePostizPosts, postizWindow, publishedPatch, stellaPublishedInfo, ty
 //   POST /ai/run        KI-Auftrag ueber OpenRouter ausfuehren
 //   POST /notify        E-Mail-Hinweis an das andere Mitglied (Resend)
 //   POST/GET/DELETE /files/:bucket/*   Einwilligungsformulare (Tabelle studio_files)
-//   GET  /handoff/config  Welche Übergabe-Ziele (Postiz, Stella) sind eingerichtet? Welche Kanäle?
-//   POST /handoff/send    Social-Media-Beiträge einer Folge an ein Ziel übergeben (target)
 //
 // Zugang: Admin-Session (Cookie) ODER ein Studio-Schluessel
 // (Authorization: Bearer ...), siehe db/migrations/0003_studio_api_tokens.sql.
@@ -105,10 +71,6 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/png']);
 const AI_TIMEOUT_MS = 150_000;
 const SOCIAL_WEBHOOK_TIMEOUT_MS = 30_000;
-const POSTIZ_TIMEOUT_MS = 60_000;
-const STELLA_TIMEOUT_MS = 30_000;
-const VIDEO_TIMEOUT_MS = 120_000;
-const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 
 export interface StudioOptions {
   fetchFn?: typeof fetch;
@@ -423,58 +385,66 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
       return failRun(400, 'OPENROUTER_API_KEY ist auf dem Server nicht gesetzt. Lokal in .env eintragen, in Coolify als Umgebungsvariable. Oder „kopieren und einfügen“ nutzen.');
     }
 
-    const [settings] = await sql<{ model: string; monthly_limit_usd: string; web_search: boolean }[]>`
-      select model, monthly_limit_usd::text, web_search from studio_ai_settings where id = 1
-    `;
-    if (!settings) return failRun(400, 'KI-Einstellungen fehlen.');
-    if (!settings.model?.trim()) return failRun(400, 'Kein Modell gewaehlt (Studio > Einstellungen).');
-    const [{ cost }] = await sql<{ cost: string }[]>`select studio_month_cost_usd()::text as cost`;
-    const limitMsg = limitError(Number(cost), Number(settings.monthly_limit_usd));
-    if (limitMsg) return failRun(429, limitMsg);
+    const candidates = await modelCandidates(sql);
+    if (candidates.length === 0) return failRun(400, 'Kein Modell aktiv (Studio > Einstellungen > KI).');
+    const limitMsg = `Tageslimit erreicht (${DAILY_REQUEST_LIMIT} KI-Aufrufe). Morgen wieder, oder „kopieren und einfügen“ nutzen.`;
+    if ((await requestsToday(sql)) >= DAILY_REQUEST_LIMIT) return failRun(429, limitMsg);
 
-    // Atomar von "offen" auf "laeuft", damit ein Doppelklick nicht zweimal bezahlt
+    // Atomar von "offen" auf "laeuft", damit ein Doppelklick nicht zweimal aufruft
     const started = await asUser(email, (tx) => tx`
-      update studio_runs set status = 'laeuft', model = ${settings.model}, web_search = ${settings.web_search}
+      update studio_runs set status = 'laeuft', model = ${candidates[0]}, web_search = false
       where id = ${runId} and status = 'offen' returning id
     `);
     if (started.length === 0) fail(409, 'Auftrag laeuft schon.');
 
     try {
-      const res = await fetchFn('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        signal: AbortSignal.timeout(AI_TIMEOUT_MS),
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': env.STUDIO_SITE_URL ?? 'https://www.zukunft-ist-relativ.de',
-          'X-Title': 'Zukunft ist relativ Studio',
-        },
-        body: JSON.stringify(
-          buildOpenRouterBody({
-            model: settings.model,
-            systemPrompt: run.system_prompt ?? '',
-            prompt: run.prompt,
-            webSearch: !!settings.web_search,
-          })
-        ),
-      });
-      const json = (await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }))) as Record<string, unknown>;
-      if (!res.ok && !json.error) json.error = { message: `HTTP ${res.status}` };
-      const result = parseOpenRouterResponse(json);
-      await asUser(email, (tx) => tx`
-        update studio_runs set
-          status = 'fertig', result = ${result.text}, citations = ${tx.json(result.citations as unknown as Parameters<typeof tx.json>[0])},
-          cost_usd = ${result.costUsd}, tokens_in = ${result.tokensIn}, tokens_out = ${result.tokensOut},
-          finished_at = now(), error = null
-        where id = ${runId}
-      `);
-      return c.json({ ok: true, cost_usd: result.costUsd });
+      // Preis unmittelbar vor dem Aufruf pruefen: Modelle werden ohne Vorwarnung kostenpflichtig.
+      const free = new Set((await fetchFreeModels(fetchFn, apiKey)).map((m) => m.id));
+      let problem = 'Kein Modell auf der Liste ist bei OpenRouter noch kostenlos. Bitte in den Einstellungen ein anderes wählen.';
+      for (const model of candidates.filter((m) => free.has(m))) {
+        if ((await requestsToday(sql)) >= DAILY_REQUEST_LIMIT) throw new Error(limitMsg);
+        await countRequest(sql);
+        const res = await fetchFn('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': env.STUDIO_SITE_URL ?? 'https://www.zukunft-ist-relativ.de',
+            'X-Title': 'Zukunft ist relativ Studio',
+          },
+          body: JSON.stringify(
+            // Websuche bleibt aus: Sie kostet auch bei kostenlosen Modellen.
+            buildOpenRouterBody({ model, systemPrompt: run.system_prompt ?? '', prompt: run.prompt, webSearch: false })
+          ),
+        });
+        // Ueberlastung liegt am Anbieter - dann das naechste Modell der Liste.
+        if (res.status === 429 || res.status >= 500) {
+          problem = `Alle Modelle sind gerade überlastet (zuletzt ${model}, HTTP ${res.status}). Später noch einmal versuchen.`;
+          continue;
+        }
+        const json = (await res.json().catch(() => ({ error: { message: `HTTP ${res.status}` } }))) as Record<string, unknown>;
+        if (!res.ok && !json.error) json.error = { message: `HTTP ${res.status}` };
+        const result = parseOpenRouterResponse(json);
+        await asUser(email, (tx) => tx`
+          update studio_runs set
+            status = 'fertig', model = ${model}, result = ${result.text},
+            citations = ${tx.json(result.citations as unknown as Parameters<typeof tx.json>[0])},
+            cost_usd = ${result.costUsd}, tokens_in = ${result.tokensIn}, tokens_out = ${result.tokensOut},
+            finished_at = now(), error = null
+          where id = ${runId}
+        `);
+        return c.json({ ok: true, cost_usd: result.costUsd });
+      }
+      throw new Error(problem);
     } catch (e) {
       const msg = e instanceof Error ? (e.name === 'TimeoutError' ? 'Zeitueberschreitung bei OpenRouter' : e.message) : 'Unbekannter Fehler';
       await setRun({ status: 'fehler', error: msg.slice(0, 2000), finished_at: new Date().toISOString() });
       return c.json({ error: msg }, 502);
     }
   });
+
+  registerAiModelRoutes(api, sql, env, fetchFn);
 
   // --- E-Mail-Hinweis (vorher Edge Function studio-notify) -------------------
 
@@ -520,7 +490,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     return c.json({ sent: to.length });
   });
 
-  // --- Offene Social-Media-Schnittstelle (n8n / Postiz auf Coolify) ----------
+  // --- Offene Social-Media-Schnittstelle (z. B. n8n auf Coolify) ----------
 
   api.get('/social/config', (c) => {
     return c.json({ configured: Boolean(env.STUDIO_SOCIAL_WEBHOOK_URL?.trim()) });
@@ -542,7 +512,7 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     if (!webhookUrl) {
       fail(
         400,
-        'STUDIO_SOCIAL_WEBHOOK_URL ist auf dem Server nicht gesetzt. Lokal in .env eintragen, in Coolify als Umgebungsvariable (z. B. n8n-Webhook oder Postiz-Adapter).'
+        'STUDIO_SOCIAL_WEBHOOK_URL ist auf dem Server nicht gesetzt. Lokal in .env eintragen, in Coolify als Umgebungsvariable (z. B. n8n-Webhook).'
       );
     }
     if (!/^https?:\/\//i.test(webhookUrl)) {
@@ -644,615 +614,6 @@ export function studioApi(sql: Sql, options: StudioOptions = {}) {
     });
 
     return c.json({ ok: true, sent: posts.length, updated });
-  });
-
-  // --- Übergabe an ein Veröffentlichungs-Werkzeug (heute: Postiz) -------------
-  // Das Studio funktioniert ohne Übergabe-Ziel vollständig; dann meldet
-  // /handoff/config "configured: false" und die Oberfläche blendet den Knopf aus.
-  // Ein späteres anderes Ziel (z. B. Stella) käme hier dazu; Oberfläche und
-  // Spalten (handoff_*) bleiben gleich. Siehe specs/studio-postiz/.
-
-  const postizConfig = () => {
-    const url = env.POSTIZ_URL?.trim().replace(/\/+$/, '') ?? '';
-    const key = env.POSTIZ_API_KEY?.trim() ?? '';
-    if (!url || !key || !/^https?:\/\//i.test(url)) return null;
-    const apiUrl = (env.POSTIZ_API_URL?.trim() || `${url}/api/public/v1`).replace(/\/+$/, '');
-    return { url, apiUrl, key };
-  };
-
-  type PostizCfg = NonNullable<ReturnType<typeof postizConfig>>;
-
-  async function postizCall(cfg: PostizCfg, path: string, init: RequestInit = {}): Promise<{ status: number; json: unknown }> {
-    const res = await fetchFn(`${cfg.apiUrl}${path}`, {
-      ...init,
-      signal: AbortSignal.timeout(POSTIZ_TIMEOUT_MS),
-      headers: { Authorization: cfg.key, ...(init.headers as Record<string, string> | undefined) },
-    });
-    const text = await res.text();
-    let json: unknown = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = text;
-    }
-    return { status: res.status, json };
-  }
-
-  const postizError = (json: unknown) => {
-    if (json && typeof json === 'object' && !Array.isArray(json)) {
-      const m = (json as Record<string, unknown>).message ?? (json as Record<string, unknown>).error;
-      if (typeof m === 'string') return m.slice(0, 200);
-      if (Array.isArray(m)) return m.filter((x) => typeof x === 'string').join('; ').slice(0, 200);
-    }
-    return typeof json === 'string' ? json.slice(0, 200) : '';
-  };
-
-  async function loadPostizIntegrations(cfg: PostizCfg): Promise<PostizIntegration[]> {
-    let r: { status: number; json: unknown };
-    try {
-      r = await postizCall(cfg, '/integrations');
-    } catch (e) {
-      fail(502, `Postiz nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`);
-    }
-    if (r.status === 401 || r.status === 403) fail(502, 'Postiz lehnt den Schlüssel ab (POSTIZ_API_KEY prüfen).');
-    if (r.status === 429) fail(429, 'Postiz-Grenze für Anfragen erreicht. Bitte in einer Stunde erneut versuchen.');
-    if (r.status < 200 || r.status >= 300) fail(502, `Postiz antwortete mit HTTP ${r.status}.`);
-    return parseIntegrations(r.json);
-  }
-
-  // Lädt ein Video von Google Drive, aber nur, wenn wirklich eine Videodatei kommt
-  // und sie nicht größer als die Grenze ist. Sonst: Hinweistext statt Datei.
-  async function loadDriveVideo(shareUrl: string): Promise<{ blob: Blob; type: string } | { note: string }> {
-    const direct = driveDownloadUrl(shareUrl);
-    if (!direct) return { note: 'Video-Link ist kein Google-Drive-Dateilink – Video bitte in Postiz anhängen.' };
-    let res: Response;
-    try {
-      res = await fetchFn(direct, { signal: AbortSignal.timeout(VIDEO_TIMEOUT_MS), redirect: 'follow' });
-    } catch {
-      return { note: 'Google Drive nicht erreichbar – Video bitte in Postiz anhängen.' };
-    }
-    const type = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-    if (!res.ok || !type.startsWith('video/')) {
-      await res.body?.cancel().catch(() => {});
-      return {
-        note: 'Google Drive gibt die Datei nicht direkt heraus (Freigabe „Jeder mit dem Link“? sehr große Datei?) – Video bitte in Postiz anhängen.',
-      };
-    }
-    const declared = Number(res.headers.get('content-length') ?? '0');
-    if (declared > MAX_VIDEO_BYTES) {
-      await res.body?.cancel().catch(() => {});
-      return { note: 'Video ist größer als 100 MB – bitte in Postiz anhängen.' };
-    }
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    const reader = res.body?.getReader();
-    if (!reader) return { note: 'Video konnte nicht gelesen werden – bitte in Postiz anhängen.' };
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      size += value.byteLength;
-      if (size > MAX_VIDEO_BYTES) {
-        await reader.cancel().catch(() => {});
-        return { note: 'Video ist größer als 100 MB – bitte in Postiz anhängen.' };
-      }
-      chunks.push(value);
-    }
-    return { blob: new Blob(chunks, { type }), type };
-  }
-
-  // --- Stella (eigener Dienst, stella/) ----------------------------------------
-  // An nur mit STELLA_URL + STELLA_API_KEY (Projektschlüssel aus Stella →
-  // Projekt-Einstellungen). STELLA_PROJECT_ID optional: ohne sie nimmt das Studio
-  // das eine Projekt, das ein Projektschlüssel sieht.
-  const stellaConfig = () => {
-    const url = env.STELLA_URL?.trim().replace(/\/+$/, '') ?? '';
-    const key = env.STELLA_API_KEY?.trim() ?? '';
-    if (!url || !key || !/^https?:\/\//i.test(url)) return null;
-    return { url, key, projectId: env.STELLA_PROJECT_ID?.trim() || null };
-  };
-
-  type StellaCfg = NonNullable<ReturnType<typeof stellaConfig>>;
-
-  async function stellaCall(cfg: StellaCfg, path: string, init: { method?: string; body?: unknown } = {}): Promise<{ status: number; json: unknown }> {
-    const res = await fetchFn(`${cfg.url}/api${path}`, {
-      method: init.method ?? 'GET',
-      signal: AbortSignal.timeout(STELLA_TIMEOUT_MS),
-      headers: {
-        Authorization: `Bearer ${cfg.key}`,
-        ...(init.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      },
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-    });
-    const text = await res.text();
-    let json: unknown = null;
-    try {
-      json = text ? JSON.parse(text) : null;
-    } catch {
-      json = text;
-    }
-    return { status: res.status, json };
-  }
-
-  // Wie stellaCall, aber Fehler werden zu einem Satz für die Oberfläche (502/429).
-  async function stellaOk<T>(cfg: StellaCfg, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
-    let r: { status: number; json: unknown };
-    try {
-      r = await stellaCall(cfg, path, init);
-    } catch (e) {
-      fail(502, `Stella nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`);
-    }
-    if (r.status === 401 || r.status === 403) fail(502, `Stella lehnt den Schlüssel ab (STELLA_API_KEY prüfen). ${stellaError(r.json)}`.trim());
-    if (r.status < 200 || r.status >= 300) fail(502, `Stella antwortete mit HTTP ${r.status}${stellaError(r.json) ? `: ${stellaError(r.json)}` : ''}.`);
-    return r.json as T;
-  }
-
-  // Satz aus fail() (steckt im Antwort-Body der HTTPException) oder aus einem normalen Fehler.
-  async function errorSentence(e: unknown, fallback: string): Promise<string> {
-    if (e instanceof HTTPException) {
-      const body = await e.getResponse().clone().json().catch(() => null) as { error?: unknown } | null;
-      if (typeof body?.error === 'string') return body.error;
-    }
-    return e instanceof Error && e.message ? e.message : fallback;
-  }
-
-  async function stellaProject(cfg: StellaCfg): Promise<{ id: string; name: string }> {
-    if (cfg.projectId) {
-      if (!/^[0-9a-f-]{36}$/i.test(cfg.projectId)) fail(502, 'STELLA_PROJECT_ID ist keine gültige ID.');
-      return (await stellaOk<{ project: { id: string; name: string } }>(cfg, `/projects/${cfg.projectId}`)).project;
-    }
-    const list = (await stellaOk<{ projects: { id: string; name: string }[] }>(cfg, '/projects')).projects;
-    if (list.length !== 1) {
-      fail(502, list.length === 0
-        ? 'Stella zeigt kein Projekt. Projektschlüssel in Stella anlegen (Projekt-Einstellungen).'
-        : 'Der Stella-Schlüssel sieht mehrere Projekte. STELLA_PROJECT_ID setzen oder einen Projektschlüssel verwenden.');
-    }
-    return list[0];
-  }
-
-  const loadStellaChannels = async (cfg: StellaCfg, pid: string) =>
-    (await stellaOk<{ channels: StellaChannel[] }>(cfg, `/projects/${pid}/channels`)).channels;
-
-  async function postizTargetInfo() {
-    const cfg = postizConfig();
-    if (!cfg) return null;
-    try {
-      const integrations = await loadPostizIntegrations(cfg);
-      const platforms = (Object.keys(POSTIZ_IDENTIFIERS) as WebhookSocialPlatform[]).map((platform) => {
-        const hit = matchIntegration(platform, integrations);
-        return { platform, connected: Boolean(hit), name: hit?.name ?? null };
-      });
-      return { configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: true, platforms };
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Postiz nicht erreichbar.';
-      return { configured: true, target: POSTIZ_TARGET, url: cfg.url, reachable: false, error: msg, platforms: [] };
-    }
-  }
-
-  async function stellaTargetInfo() {
-    const cfg = stellaConfig();
-    if (!cfg) return null;
-    try {
-      const project = await stellaProject(cfg);
-      const channels = await loadStellaChannels(cfg, project.id);
-      // Ohne passenden Stella-Kanal wird trotzdem übergeben (Plattform als Absicht).
-      const platforms = (Object.keys(POSTIZ_IDENTIFIERS) as WebhookSocialPlatform[]).map((platform) => {
-        const hit = matchStellaChannel(platform, channels);
-        return { platform, connected: Boolean(hit), name: hit?.name ?? null };
-      });
-      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: true, project, open_url: stellaTodoUrl(cfg.url, project.id), sso: ssoSecretOk(env.STELLA_SSO_SECRET), platforms };
-    } catch (e) {
-      return { configured: true, target: STELLA_TARGET, url: cfg.url, reachable: false, error: await errorSentence(e, 'Stella nicht erreichbar.'), platforms: [] };
-    }
-  }
-
-  // Einmal-Anmeldung in Stella: Schein für die angemeldete Person (60 s, einmal
-  // nutzbar). Nur mit Sitzung - ein Studio-Schlüssel (Connector) darf das nicht.
-  api.post('/stella/sso', async (c) => {
-    if (c.req.header('authorization')) fail(403, 'Nur im Browser mit Anmeldung möglich.');
-    const cfg = stellaConfig();
-    const secret = env.STELLA_SSO_SECRET;
-    if (!cfg || !ssoSecretOk(secret)) {
-      fail(400, 'Die Anmeldung in Stella ist noch nicht eingerichtet: STELLA_URL und STELLA_SSO_SECRET (mindestens 32 Zeichen, auf beiden Seiten gleich) setzen.');
-    }
-    const body = await readBody(c);
-    const ticket = signSsoTicket(secret, c.get('admin').email, typeof body.next === 'string' ? body.next : '/');
-    return c.json({ url: `${cfg.url}/api/auth/sso?t=${encodeURIComponent(ticket)}` });
-  });
-
-  // Liste der eingerichteten Ziele; leer = Studio läuft ohne Übergabe.
-  api.get('/handoff/config', async (c) => {
-    const targets = (await Promise.all([postizTargetInfo(), stellaTargetInfo()])).filter((t) => t !== null);
-    return c.json({ targets });
-  });
-
-  type StellaSendPost = WebhookPostInput & { handoff_target: string | null; handoff_ref: string | null };
-
-  // Übergabe an Stella: Kampagne je Folge, Beitrag je Studio-Beitrag, Medium je Clip
-  // mit Video-Link. Wiedergefunden wird alles über external_ref bzw. den
-  // Varianten-Schlüssel - nichts wird doppelt angelegt.
-  async function sendToStella(
-    cfg: StellaCfg,
-    topic: { id: string; title: string; episode_number: number | null; publish_date: string | null },
-    posts: StellaSendPost[],
-    clips: StudioClip[],
-    email: string,
-    resend: boolean,
-  ) {
-    const project = await stellaProject(cfg);
-    const base = `/projects/${project.id}`;
-    const channels = await loadStellaChannels(cfg, project.id);
-
-    const found = await stellaOk<{ campaigns: { id: string }[] }>(cfg, `${base}/campaigns?external_ref=${encodeURIComponent(topicRef(topic.id))}`);
-    const campaignId = found.campaigns[0]?.id
-      ?? (await stellaOk<{ campaign: { id: string } }>(cfg, `${base}/campaigns`, { method: 'POST', body: buildStellaCampaign(topic) })).campaign.id;
-
-    const clipById = new Map(clips.map((cl) => [cl.id, cl]));
-    const assetFor = new Map<string, { id: string | null; note: string | null }>();
-    async function ensureAsset(clipId: string | null): Promise<{ id: string | null; note: string | null }> {
-      const clip = clipId ? clipById.get(clipId) : undefined;
-      if (!clip || !clip.video_url?.trim()) return { id: null, note: null };
-      const cached = assetFor.get(clip.id);
-      if (cached) return cached;
-      const body = buildStellaAsset(clip, campaignId, captionForClip(clip.id, posts));
-      let out: { id: string | null; note: string | null };
-      try {
-        if (!('creative' in body)) {
-          // Ohne Clip-Zeiten keine Variante: über den Link wiederfinden.
-          const list = await stellaOk<{ assets: { id: string; url: string }[] }>(cfg, `${base}/assets?campaign_id=${campaignId}`);
-          const hit = list.assets.find((a) => a.url === body.url);
-          if (hit) {
-            out = { id: hit.id, note: null };
-            assetFor.set(clip.id, out);
-            return out;
-          }
-        }
-        const created = await stellaOk<{ asset: { id: string } }>(cfg, `${base}/assets`, { method: 'POST', body });
-        out = { id: created.asset.id, note: null };
-      } catch (e) {
-        out = { id: null, note: `Video-Link nicht in Stella übernommen (${await errorSentence(e, 'Fehler')}).` };
-      }
-      assetFor.set(clip.id, out);
-      return out;
-    }
-
-    type Result = { post_id: string; platform: string; result: 'angelegt' | 'uebersprungen' | 'fehler'; note: string | null };
-    const results: Result[] = [];
-    let stop: string | null = null;
-
-    for (const p of posts) {
-      const label = WEBHOOK_PLATFORM_LABELS[p.platform] ?? p.platform;
-      if (stop) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
-        continue;
-      }
-      if (p.handoff_ref && p.handoff_target === STELLA_TARGET && !resend) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: 'Schon an Stella übergeben.' });
-        continue;
-      }
-      const channel = matchStellaChannel(p.platform, channels);
-      const stellaPost = buildStellaPost({ post: p, campaignId, channel });
-      let postId: string;
-      try {
-        const existing = await stellaOk<{ posts: { id: string; status: string }[] }>(cfg, `${base}/posts?external_ref=${encodeURIComponent(postRef(p.id))}`);
-        if (existing.posts[0]) {
-          // external_ref ist beim Anlegen gesetzt und bleibt; beim Ändern nicht mitschicken.
-          // Was in Stella schon auf „Veröffentlicht“ steht, setzt das Studio nicht zurück.
-          const { external_ref: _ref, status, ...rest } = stellaPost;
-          void _ref;
-          const patch = existing.posts[0].status === 'published' ? rest : { ...rest, status };
-          postId = (await stellaOk<{ post: { id: string } }>(cfg, `${base}/posts/${existing.posts[0].id}`, { method: 'PATCH', body: patch })).post.id;
-        } else {
-          postId = (await stellaOk<{ post: { id: string } }>(cfg, `${base}/posts`, { method: 'POST', body: stellaPost })).post.id;
-        }
-      } catch (e) {
-        const msg = await errorSentence(e, 'Stella nicht erreichbar.');
-        if (/Schlüssel|nicht erreichbar/.test(msg)) stop = msg;
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: msg });
-        continue;
-      }
-
-      const notes: string[] = [];
-      if (!channel) notes.push(`In Stella gibt es noch keinen ${label}-Kanal – Plattform als Absicht eingetragen.`);
-      const asset = await ensureAsset(p.clip_id);
-      if (asset.note) notes.push(asset.note);
-      if (asset.id) {
-        const r = await stellaCall(cfg, `${base}/posts/${postId}/assets`, { method: 'POST', body: { asset_id: asset.id } }).catch(() => null);
-        // 409 = hängt schon dran (erneute Übergabe) - kein Fehler.
-        if (!r || (r.status >= 300 && r.status !== 409)) notes.push('Video konnte nicht an den Stella-Beitrag gehängt werden.');
-      }
-      const note = notes.length ? notes.join(' ') : null;
-      await asUser(email, async (tx) => {
-        await tx`
-          update studio_social_posts set
-            handoff_target = ${STELLA_TARGET},
-            handoff_ref = ${postId},
-            handoff_at = now(),
-            handoff_note = ${note},
-            updated_at = now()
-          where id = ${p.id}
-        `;
-      });
-      results.push({ post_id: p.id, platform: p.platform, result: 'angelegt', note });
-    }
-
-    return {
-      ok: true,
-      target: STELLA_TARGET,
-      open_url: stellaTodoUrl(cfg.url, project.id, topic.id),
-      created: results.filter((r) => r.result === 'angelegt').length,
-      stopped: stop,
-      results,
-    };
-  }
-
-  // Rückmeldung „gepostet“: fragt bei Postiz und Stella nach, welche übergebenen
-  // Beiträge einer Folge erschienen sind, und setzt sie im Studio auf
-  // „veröffentlicht“ (mit Link, wenn bekannt). Setzt nie zurück und
-  // überschreibt keinen von Hand eingetragenen Link.
-  api.post('/handoff/sync', async (c) => {
-    const body = await readBody(c);
-    const topicId = uuid(body.topic_id, 'Themen-ID');
-    const email = c.get('admin').email;
-    const posts = await sql<{ id: string; status: string; published_url: string | null; handoff_target: string; handoff_ref: string; handoff_at: string | null }[]>`
-      select id, status, published_url, handoff_target, handoff_ref, handoff_at
-      from studio_social_posts
-      where topic_id = ${topicId} and handoff_target is not null and coalesce(handoff_ref, '') <> ''
-        -- Schon fertige Beiträge (veröffentlicht mit Link) nicht erneut abfragen: schont die Postiz-Grenze.
-        and (status <> 'veroeffentlicht' or coalesce(published_url, '') = '')
-    `;
-    const infos = new Map<string, PublishedInfo>();
-    const problems: string[] = [];
-
-    const postizPosts = posts.filter((p) => p.handoff_target === POSTIZ_TARGET);
-    const pCfg = postizConfig();
-    if (postizPosts.length && pCfg) {
-      try {
-        const w = postizWindow(postizPosts.map((p) => p.handoff_at ?? ''));
-        const r = await postizCall(pCfg, `/posts?startDate=${encodeURIComponent(w.startDate)}&endDate=${encodeURIComponent(w.endDate)}`);
-        if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
-        const found = parsePostizPosts(r.json);
-        for (const p of postizPosts) {
-          const info = found.get(p.handoff_ref);
-          if (info) infos.set(p.id, info);
-        }
-      } catch (e) {
-        problems.push(`Postiz: ${e instanceof Error ? e.message : 'nicht erreichbar'}.`);
-      }
-    }
-
-    const stellaPosts = posts.filter((p) => p.handoff_target === STELLA_TARGET);
-    const sCfg = stellaConfig();
-    if (stellaPosts.length && sCfg) {
-      try {
-        const project = await stellaProject(sCfg);
-        for (const p of stellaPosts) {
-          const base = `/projects/${project.id}/posts/${encodeURIComponent(p.handoff_ref)}`;
-          const r = await stellaCall(sCfg, `${base}/publications`);
-          if (r.status === 404) continue; // in Stella gelöscht
-          if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
-          const pubs = ((r.json as { publications?: { published_at?: unknown; url?: unknown }[] } | null)?.publications) ?? [];
-          let status: string | null = null;
-          if (pubs.length === 0) {
-            const one = await stellaCall(sCfg, base);
-            status = ((one.json as { post?: { status?: string } } | null)?.post?.status) ?? null;
-          }
-          infos.set(p.id, stellaPublishedInfo(pubs, status));
-        }
-      } catch (e) {
-        problems.push(`Stella: ${await errorSentence(e, 'nicht erreichbar')}`);
-      }
-    }
-
-    const results: { post_id: string; target: string; published: boolean; url: string | null; error: string | null; updated: boolean }[] = [];
-    for (const p of posts) {
-      const info = infos.get(p.id);
-      if (!info) continue;
-      const patch = publishedPatch(p, info);
-      if (patch) {
-        await asUser(email, async (tx) => {
-          await tx`
-            update studio_social_posts set status = ${patch.status}, published_url = ${patch.published_url}, updated_at = now()
-            where id = ${p.id}
-          `;
-        });
-      } else if (info.error && p.status !== 'veroeffentlicht') {
-        await asUser(email, async (tx) => {
-          await tx`update studio_social_posts set handoff_note = ${`Postiz meldet: ${info.error}`}, updated_at = now() where id = ${p.id}`;
-        });
-      }
-      results.push({ post_id: p.id, target: p.handoff_target, published: info.published, url: info.url, error: info.error, updated: !!patch });
-    }
-    return c.json({ checked: posts.length, updated: results.filter((r) => r.updated).length, problems, results });
-  });
-
-  api.post('/handoff/send', async (c) => {
-    const body = await readBody(c);
-    const topicId = uuid(body.topic_id, 'Themen-ID');
-    let postIds: string[] | null = null;
-    if (body.post_ids !== undefined) {
-      if (!Array.isArray(body.post_ids) || body.post_ids.length === 0) fail(400, 'post_ids: nichtleere Liste erwartet.');
-      postIds = body.post_ids.map((id) => uuid(id, 'Beitrags-ID'));
-    }
-    const resend = body.resend === true;
-    const target = body.target === undefined ? POSTIZ_TARGET : body.target;
-    if (target !== POSTIZ_TARGET && target !== STELLA_TARGET) fail(400, 'Unbekanntes Übergabe-Ziel.');
-
-    const cfg = postizConfig();
-    const sCfg = stellaConfig();
-    if (target === POSTIZ_TARGET && !cfg) {
-      fail(400, 'Postiz ist noch nicht angebunden. POSTIZ_URL und POSTIZ_API_KEY auf dem Server setzen (lokal .env, sonst Coolify).');
-    }
-    if (target === STELLA_TARGET && !sCfg) {
-      fail(400, 'Stella ist noch nicht angebunden. STELLA_URL und STELLA_API_KEY auf dem Server setzen (lokal .env, sonst Coolify).');
-    }
-
-    const [topic] = await sql<{ id: string; title: string; episode_number: number | null; publish_date: string | null }[]>`
-      select id, title, episode_number, publish_date from studio_topics where id = ${topicId}
-    `;
-    if (!topic) fail(404, 'Thema nicht gefunden.');
-
-    const blockedGuests = await sql<{ id: string }[]>`
-      select id from studio_guests where topic_id = ${topicId} and consent_status <> 'erteilt' limit 1
-    `;
-    if (blockedGuests.length > 0) fail(409, 'Gesperrt: Einwilligung des Gasts fehlt oder wurde widerrufen.');
-
-    type HandoffPost = WebhookPostInput & { handoff_target: string | null; handoff_ref: string | null };
-    const posts = postIds
-      ? await sql<HandoffPost[]>`
-          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags, handoff_target, handoff_ref
-          from studio_social_posts
-          where topic_id = ${topicId} and id in ${sql(postIds)}
-          order by scheduled_date asc nulls last, platform asc
-        `
-      : await sql<HandoffPost[]>`
-          select id, clip_id, platform, status, scheduled_date, hook, body, hashtags, handoff_target, handoff_ref
-          from studio_social_posts
-          where topic_id = ${topicId} and status <> 'veroeffentlicht'
-          order by scheduled_date asc nulls last, platform asc
-        `;
-    if (posts.length === 0) fail(400, 'Keine offenen Beiträge zum Übergeben vorhanden.');
-
-    if (target === STELLA_TARGET) {
-      const clipRows = await sql<StudioClip[]>`
-        select id, video_url, start_ms, end_ms, headline, hook from studio_clips where topic_id = ${topicId}
-      `;
-      return c.json(await sendToStella(sCfg!, topic, posts, clipRows, c.get('admin').email, resend));
-    }
-    if (!cfg) fail(400, 'Postiz ist noch nicht angebunden.');
-
-    const integrations = await loadPostizIntegrations(cfg);
-    const clips = new Map(
-      (await sql<{ id: string; video_url: string | null }[]>`
-        select id, video_url from studio_clips where topic_id = ${topicId}
-      `).map((cl) => [cl.id, cl.video_url])
-    );
-    const email = c.get('admin').email;
-
-    type Result = { post_id: string; platform: string; result: 'angelegt' | 'uebersprungen' | 'fehler'; note: string | null };
-    const results: Result[] = [];
-    const media = new Map<string, { media: PostizMedia | null; note: string | null }>();
-    let stop: string | null = null;
-
-    async function mediaFor(clipId: string | null): Promise<{ media: PostizMedia | null; note: string | null }> {
-      const url = clipId ? clips.get(clipId)?.trim() : '';
-      if (!clipId || !url) return { media: null, note: null };
-      const cached = media.get(clipId);
-      if (cached) return cached;
-      let out: { media: PostizMedia | null; note: string | null };
-      const loaded = await loadDriveVideo(url);
-      if ('note' in loaded) {
-        out = { media: null, note: loaded.note };
-      } else {
-        const form = new FormData();
-        const ext = loaded.type === 'video/quicktime' ? 'mov' : 'mp4';
-        form.append('file', loaded.blob, `clip-${clipId}.${ext}`);
-        try {
-          const up = await postizCall(cfg!, '/upload', { method: 'POST', body: form });
-          if (up.status === 429) stop = 'Postiz-Grenze für Anfragen erreicht. Rest bitte in einer Stunde erneut senden.';
-          const parsed = up.status >= 200 && up.status < 300 ? parseUpload(up.json) : null;
-          out = parsed
-            ? { media: parsed, note: null }
-            : { media: null, note: `Video-Upload an Postiz fehlgeschlagen (HTTP ${up.status}) – bitte in Postiz anhängen.` };
-        } catch {
-          out = { media: null, note: 'Video-Upload an Postiz fehlgeschlagen – bitte in Postiz anhängen.' };
-        }
-      }
-      media.set(clipId, out);
-      return out;
-    }
-
-    for (const p of posts) {
-      const label = WEBHOOK_PLATFORM_LABELS[p.platform] ?? p.platform;
-      if (stop) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
-        continue;
-      }
-      if (p.handoff_ref && p.handoff_target === POSTIZ_TARGET && !resend) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: 'Schon an Postiz übergeben.' });
-        continue;
-      }
-      const integration = matchIntegration(p.platform, integrations);
-      if (!integration) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'uebersprungen', note: `${label} ist in Postiz nicht verbunden.` });
-        continue;
-      }
-
-      const m = await mediaFor(p.clip_id);
-      if (stop) {
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
-        continue;
-      }
-      const draft = buildPostizDraft({
-        integration,
-        content: formatWebhookCopyText(p),
-        title: p.hook?.trim() || topic.title,
-        scheduledDate: p.scheduled_date,
-        media: m.media,
-      });
-
-      let r: { status: number; json: unknown };
-      try {
-        r = await postizCall(cfg, '/posts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(draft),
-        });
-      } catch (e) {
-        results.push({
-          post_id: p.id,
-          platform: p.platform,
-          result: 'fehler',
-          note: `Postiz nicht erreichbar (${e instanceof Error ? e.message : 'unbekannter Fehler'}).`,
-        });
-        continue;
-      }
-      if (r.status === 401 || r.status === 403) {
-        stop = 'Postiz lehnt den Schlüssel ab (POSTIZ_API_KEY prüfen).';
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
-        continue;
-      }
-      if (r.status === 429) {
-        stop = 'Postiz-Grenze für Anfragen erreicht. Rest bitte in einer Stunde erneut senden.';
-        results.push({ post_id: p.id, platform: p.platform, result: 'fehler', note: stop });
-        continue;
-      }
-      if (r.status < 200 || r.status >= 300) {
-        const detail = postizError(r.json);
-        const hint = !m.media && POSTIZ_NEEDS_MEDIA.has(p.platform)
-          ? ` ${label} verlangt ein Video – Beitrag bitte in Postiz mit Video anlegen.`
-          : '';
-        results.push({
-          post_id: p.id,
-          platform: p.platform,
-          result: 'fehler',
-          note: `Postiz lehnte den Entwurf ab (HTTP ${r.status}${detail ? `: ${detail}` : ''}).${hint}`,
-        });
-        continue;
-      }
-
-      const ref = parseCreatedPostId(r.json) ?? '';
-      const note = m.note;
-      await asUser(email, async (tx) => {
-        await tx`
-          update studio_social_posts set
-            handoff_target = ${POSTIZ_TARGET},
-            handoff_ref = ${ref},
-            handoff_at = now(),
-            handoff_note = ${note},
-            updated_at = now()
-          where id = ${p.id}
-        `;
-      });
-      results.push({ post_id: p.id, platform: p.platform, result: 'angelegt', note });
-    }
-
-    return c.json({
-      ok: true,
-      target: POSTIZ_TARGET,
-      created: results.filter((r) => r.result === 'angelegt').length,
-      stopped: stop,
-      results,
-    });
   });
 
   // --- Dateien (vorher privater Supabase-Bucket) -----------------------------

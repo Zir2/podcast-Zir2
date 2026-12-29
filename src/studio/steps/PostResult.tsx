@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { updateSocialPost, type StudioSocialPost } from '../social';
 import { AutoSave } from '../AutoSave';
+import { compactFieldClass } from '../ui/styles';
+import { Notice } from '../ui';
 
 /** Abrufe und Link eines veröffentlichten Beitrags, von Hand eingetragen und automatisch gespeichert. */
 export default function PostResult({ post, onSaved }: {
@@ -12,14 +14,14 @@ export default function PostResult({ post, onSaved }: {
   const [url, setUrl] = useState(post.published_url ?? '');
 
   return (
-    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-emerald-500/5 border border-emerald-500/20 px-3 py-2" data-testid="post-result">
-      <label className="text-xs text-slate-300">Abrufe
+    <div data-testid="post-result"><Notice kind="success">
+      <label className="text-xs text-studio-ink">Abrufe
         <input inputMode="numeric" value={views} onChange={e => setViews(e.target.value)} placeholder="z. B. 350"
-          className="ml-2 w-24 rounded bg-slate-800 border border-white/10 px-2 py-1 text-sm text-white" />
+          className={`${compactFieldClass} ml-2 w-24`} />
       </label>
-      <label className="flex-1 min-w-[12rem] text-xs text-slate-300">Link zum Beitrag
+      <label className="flex-1 min-w-[12rem] text-xs text-studio-ink">Link zum Beitrag
         <input value={url} onChange={e => setUrl(e.target.value)} placeholder="https://…"
-          className="ml-2 w-full max-w-sm rounded bg-slate-800 border border-white/10 px-2 py-1 text-sm text-white" />
+          className={`${compactFieldClass} ml-2 w-full max-w-sm`} />
       </label>
       <AutoSave
         value={{ views: views.trim(), url: url.trim() }}
@@ -29,6 +31,6 @@ export default function PostResult({ post, onSaved }: {
           if (n !== null && (!Number.isInteger(n) || n < 0)) throw new Error('Abrufe bitte als ganze Zahl ab 0 eintragen.');
           onSaved(await updateSocialPost(post.id, { views: n, published_url: v.url }));
         }} />
-    </div>
+    </Notice></div>
   );
 }

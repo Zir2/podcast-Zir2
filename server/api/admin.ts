@@ -101,12 +101,15 @@ export function adminApi(sql: Sql, runRssSync: () => Promise<SyncResult>) {
 
   const since = (days: number) => sql`created_at >= now() - ${days} * interval '1 day'`;
 
+  // Fruehere Aufrufe des Admin-Bereichs stehen noch in der Tabelle
+  const publicPage = sql`page_path not like '/admin%'`;
+
   api.get('/analytics/stats', async (c) => {
     const days = intParam(c.req.query('days'), 7, 1, 3650);
     const [row] = await sql<{ sessions: number; page_views: number; events: number }[]>`
       select
-        (select count(*)::int from analytics_sessions where ${since(days)}) as sessions,
-        (select count(*)::int from analytics_page_views where ${since(days)}) as page_views,
+        (select count(distinct session_id)::int from analytics_page_views where ${since(days)} and ${publicPage}) as sessions,
+        (select count(*)::int from analytics_page_views where ${since(days)} and ${publicPage}) as page_views,
         (select count(*)::int from analytics_events where ${since(days)}) as events
     `;
     return c.json({
@@ -123,7 +126,7 @@ export function adminApi(sql: Sql, runRssSync: () => Promise<SyncResult>) {
     return c.json(
       await sql`
         select page_path, count(*)::int as view_count
-        from analytics_page_views where ${since(days)}
+        from analytics_page_views where ${since(days)} and ${publicPage}
         group by page_path order by view_count desc, page_path limit ${limit}
       `
     );

@@ -1,5 +1,0 @@
-{
-  // Typecheck fuer den Stella-Server (laeuft per Type Stripping bzw. esbuild-Bundle).
-  "extends": "../tsconfig.server.json",
-  "include": ["server", "shared"]
-}

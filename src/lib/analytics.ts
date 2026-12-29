@@ -12,7 +12,8 @@ export async function trackPageView(
   pagePath: string,
   pageTitle: string
 ): Promise<void> {
-  if (!hasConsent()) return;
+  // Die eigene Arbeit im Admin ist kein Besuch der Webseite
+  if (!hasConsent() || pagePath.startsWith('/admin')) return;
 
   const sessionId = getOrCreateSessionId();
   if (!sessionId) return;

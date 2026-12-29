@@ -43,11 +43,6 @@ export interface StudioSocialPost {
   /** Abrufe des Beitrags, von Hand eingetragen */
   views: number | null;
   published_url: string | null;
-  /** Übergabe an ein Veröffentlichungs-Werkzeug (z. B. 'postiz'); null = nie übergeben */
-  handoff_target?: string | null;
-  handoff_ref?: string | null;
-  handoff_at?: string | null;
-  handoff_note?: string | null;
   run_id: string | null;
   created_at: string;
   updated_at: string;
@@ -258,7 +253,7 @@ export async function loadSocialWebhookConfig(): Promise<{ configured: boolean }
   }
 }
 
-/** Sendet alle offenen/geplanten (oder gezielt ausgewählte) Beiträge an den n8n-/Postiz-Webhook. */
+/** Sendet alle offenen/geplanten (oder gezielt ausgewählte) Beiträge an den Webhook (z. B. n8n). */
 export async function publishSocialPosts(
   topicId: string,
   postIds?: string[],
@@ -269,65 +264,7 @@ export async function publishSocialPosts(
   });
 }
 
-/** Ein eingerichtetes Übergabe-Ziel auf dem Server (Postiz oder Stella). */
-export interface HandoffConfig {
-  configured: boolean;
-  target: string | null;
-  url: string | null;
-  reachable?: boolean;
-  error?: string;
-  /** nur Stella: das Projekt, in das übergeben wird */
-  project?: { id: string; name: string };
-  /** nur Stella: Arbeitsliste „Zu posten“ */
-  open_url?: string;
-  /** nur Stella: Einmal-Anmeldung eingerichtet (Menü öffnet dann /admin/stella) */
-  sso?: boolean;
-  platforms: { platform: SocialPlatform; connected: boolean; name: string | null }[];
-}
-
-export interface HandoffResult {
-  post_id: string;
-  platform: SocialPlatform;
-  result: 'angelegt' | 'uebersprungen' | 'fehler';
-  note: string | null;
-}
-
-export const HANDOFF_TARGET_LABELS: Record<string, string> = { postiz: 'Postiz', stella: 'Stella' };
-
-/** Eingerichtete Übergabe-Ziele. Leer: Studio läuft ohne Übergabe weiter (Knöpfe ausgeblendet). */
-export async function loadHandoffTargets(): Promise<HandoffConfig[]> {
-  try {
-    return (await api<{ targets: HandoffConfig[] }>('/admin/studio/handoff/config')).targets ?? [];
-  } catch {
-    return [];
-  }
-}
-
-/** Übergibt Beiträge an ein Ziel (Postiz: Entwurf; Stella: zum Posten von Hand). Schon übergebene nur mit resend. */
-export async function sendHandoff(
-  topicId: string,
-  target: string,
-  postIds?: string[],
-  resend = false,
-): Promise<{ created: number; stopped: string | null; results: HandoffResult[]; open_url?: string }> {
-  const body: Record<string, unknown> = { topic_id: topicId, target };
-  if (postIds && postIds.length > 0) body.post_ids = postIds;
-  if (resend) body.resend = true;
-  return api('/admin/studio/handoff/send', { method: 'POST', body });
-}
-
-export interface HandoffSyncResult {
-  checked: number;
-  updated: number;
-  problems: string[];
-}
-
-/** Rückmeldung „gepostet“ aus Postiz/Stella holen. Ohne übergebene, offene Beiträge fragt der Server niemanden. */
-export async function syncHandoffStatus(topicId: string): Promise<HandoffSyncResult> {
-  return api('/admin/studio/handoff/sync', { method: 'POST', body: { topic_id: topicId } });
-}
-
-/** Baut das offene Webhook-JSON (zir.social.publish.v1), z. B. zum Kopieren oder Testen in n8n / Postiz. */
+/** Baut das offene Webhook-JSON (zir.social.publish.v1), z. B. zum Kopieren oder Testen in n8n. */
 export function buildSocialExportPayload(
   topic: StudioTopic,
   posts: StudioSocialPost[],

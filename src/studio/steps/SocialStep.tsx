@@ -1,6 +1,7 @@
+import { errorText } from './errorText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, RefreshCw, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, Calendar, Check, Copy, ExternalLink, FolderOpen, Plus, Send, Trash2 } from 'lucide-react';
 import { AiSettings, loadPackage, loadRuns, StudioPackage, StudioRun } from '../ai';
 import { loadClips, PackageExtra, StudioClip } from '../post';
 import RunControls from '../RunControls';
@@ -15,19 +16,13 @@ import {
   deleteSocialPost,
   evaluateViews7d,
   formatPostForCopy,
-  HANDOFF_TARGET_LABELS,
-  HandoffConfig,
-  HandoffResult,
   isPostOverdue,
-  loadHandoffTargets,
-  syncHandoffStatus,
   loadSocialPosts,
   loadSocialWebhookConfig,
   PLATFORM_LABELS,
   publishSocialPosts,
   saveClipVideoPrompt,
   saveClipVideoUrl,
-  sendHandoff,
   SOCIAL_STATUS_LABELS,
   SocialPlatform,
   SocialStatus,
@@ -39,22 +34,23 @@ import {
 import { updateTopic } from '../studioService';
 import { fmtTime } from '../transcript';
 import type { StudioTopic, TopicDraft } from '../types';
-import Notice from './Notice';
-import GuideBox from '../../components/GuideBox';
-import { btn, card, errorText, input, label } from './ui';
+import ToastMessages from './ToastMessages';
+import { Notice, Tabs } from '../ui';
+import { confirmDialog } from '../ui/confirm';
+import { buttonClass, iconButtonClass, linkClass, fieldClass, labelClass, cardClass, sectionTitleClass } from '../ui/styles';
 
 type Pkg = (StudioPackage & Partial<PackageExtra>) | null;
 
 const STATUS_STYLE: Record<SocialStatus, string> = {
-  entwurf: 'border-white/10',
-  geplant: 'border-cyan-400/40 bg-cyan-400/5',
-  veroeffentlicht: 'border-emerald-500/40 bg-emerald-500/5',
+  entwurf: 'border-studio-line',
+  geplant: 'border-studio-accent/40 bg-studio-accent/10',
+  veroeffentlicht: 'border-studio-ok/40 bg-studio-ok/10',
 };
 
 const RATING_TEXT = {
-  pushen: { badge: 'bg-emerald-500/15 text-emerald-200 border-emerald-500/40', text: 'Über eurem Mittelwert – solches Thema pushen' },
-  halten: { badge: 'bg-slate-500/15 text-slate-200 border-slate-500/40', text: 'Im Normalbereich – Thema trägt stabil' },
-  pausieren: { badge: 'bg-amber-400/15 text-amber-200 border-amber-400/40', text: 'Unter eurem Mittelwert – Winkel schärfen oder pausieren' },
+  pushen: { badge: 'bg-studio-ok/10 text-studio-ok border-studio-ok/40', text: 'Über eurem Mittelwert – solches Thema pushen' },
+  halten: { badge: 'bg-studio-field text-studio-ink border-studio-line', text: 'Im Normalbereich – Thema trägt stabil' },
+  pausieren: { badge: 'bg-studio-wait/10 text-studio-wait border-studio-wait/40', text: 'Unter eurem Mittelwert – Winkel schärfen oder pausieren' },
 } as const;
 
 function toTopicDraft(t: StudioTopic): TopicDraft {
@@ -76,18 +72,17 @@ interface Props {
   topic: StudioTopic;
   archive: StudioTopic[];
   settings: AiSettings | null;
-  spent: number;
-  onSpentChanged: () => void;
   onChanged: () => void;
   onTopicUpdated: (topic: StudioTopic) => void;
   /** Fehlende oder widerrufene Gast-Einwilligung: sperrt die KI-Erstellung */
   consentReason?: string | null;
 }
 
-/** Schritt 5: 9:16-Video-Prompts, Social-Media-Beiträge/Kalender und 7-Tage-Abrufe. */
+/** Schritt 5: 9:16-Video-Prompts, Social-Media-Beiträge und 7-Tage-Abrufe. */
 export default function SocialStep({
-  topic, archive, settings, spent, onSpentChanged, onChanged, onTopicUpdated, consentReason,
+  topic, archive, settings, onChanged, onTopicUpdated, consentReason,
 }: Props) {
+  const [area, setArea] = useState<'videos' | 'beitraege' | 'erfolg'>('videos');
   const [clips, setClips] = useState<StudioClip[]>([]);
   const [pkg, setPkg] = useState<Pkg>(null);
   const [posts, setPosts] = useState<StudioSocialPost[]>([]);
@@ -95,10 +90,6 @@ export default function SocialStep({
   const [promptEdits, setPromptEdits] = useState<Record<string, string>>({});
   const [videoUrlEdits, setVideoUrlEdits] = useState<Record<string, string>>({});
   const [webhookConfigured, setWebhookConfigured] = useState(false);
-  const [handoffs, setHandoffs] = useState<HandoffConfig[]>([]);
-  const [handoffResults, setHandoffResults] = useState<Record<string, HandoffResult>>({});
-  // Nach dem Senden an Stella: direkt zur Arbeitsliste dieser Folge
-  const [stellaTodoUrl, setStellaTodoUrl] = useState<string | null>(null);
   const [postEdits, setPostEdits] = useState<Record<string, {
     platform: SocialPlatform;
     scheduled_date: string;
@@ -131,46 +122,24 @@ export default function SocialStep({
   };
 
   const reload = useCallback(async () => {
-    const [c, p, s, r, wh, ho] = await Promise.all([
+    const [c, p, s, r, wh] = await Promise.all([
       loadClips(topic.id),
       loadPackage(topic.id),
       loadSocialPosts(topic.id),
       loadRuns(topic.id),
       loadSocialWebhookConfig(),
-      loadHandoffTargets(),
     ]);
     setClips(c);
     setPkg(p as Pkg);
     setPosts(s);
     setRuns(r);
     setWebhookConfigured(wh.configured);
-    setHandoffs(ho);
     syncEdits(c, s);
   }, [topic.id]);
 
   useEffect(() => {
     reload().catch(e => setError(errorText(e)));
   }, [reload]);
-
-  // Rückmeldung „gepostet“ aus Postiz/Stella beim Öffnen still abholen. Der Server
-  // fragt nur, wenn es übergebene, noch offene Beiträge gibt.
-  useEffect(() => {
-    let cancelled = false;
-    syncHandoffStatus(topic.id)
-      .then(res => { if (!cancelled && res.updated > 0) return reload(); })
-      .catch(() => { /* still: Knopf „Gepostet-Status holen“ zeigt Fehler */ });
-    return () => { cancelled = true; };
-  }, [topic.id, reload]);
-
-  const handleSyncStatus = () => act(async () => {
-    const res = await syncHandoffStatus(topic.id);
-    await reload();
-    const parts = [res.checked === 0
-      ? 'Keine übergebenen, offenen Beiträge zum Abgleichen.'
-      : `${res.updated} von ${res.checked} übergebenen Beiträgen als veröffentlicht übernommen.`];
-    if (res.problems.length) parts.push(res.problems.join(' '));
-    setNotice(parts.join(' '));
-  });
 
   const approvedClips = useMemo(() => clips.filter(c => c.status === 'freigegeben'), [clips]);
   const sortedPosts = useMemo(() => sortCalendarPosts(posts), [posts]);
@@ -255,50 +224,40 @@ export default function SocialStep({
     const res = await publishSocialPosts(topic.id, postIds);
     await reload();
     setNotice(
-      `${res.sent} ${res.sent === 1 ? 'Beitrag' : 'Beiträge'} an den Webhook (n8n / Postiz) übergeben` +
+      `${res.sent} ${res.sent === 1 ? 'Beitrag' : 'Beiträge'} an den Webhook (n8n) übergeben` +
       (res.updated > 0 ? ` (${res.updated} Status/Links aktualisiert).` : '.'),
     );
-  });
-
-  const labelOf = (target: string) => HANDOFF_TARGET_LABELS[target] ?? target;
-  const handleHandoff = (target: string, postIds?: string[], resend = false) => act(async () => {
-    const res = await sendHandoff(topic.id, target, postIds, resend);
-    setHandoffResults(prev => ({ ...prev, ...Object.fromEntries(res.results.map(r => [r.post_id, r])) }));
-    if (target === 'stella' && res.open_url) setStellaTodoUrl(res.open_url);
-    await reload();
-    const skipped = res.results.filter(r => r.result === 'uebersprungen').length;
-    const failed = res.results.filter(r => r.result === 'fehler').length;
-    const noun = target === 'stella'
-      ? (res.created === 1 ? 'Beitrag' : 'Beiträge')
-      : (res.created === 1 ? 'Entwurf' : 'Entwürfe');
-    const parts = [`${res.created} ${noun} in ${labelOf(target)} angelegt`];
-    if (skipped) parts.push(`${skipped} übersprungen`);
-    if (failed) parts.push(`${failed} mit Fehler`);
-    setNotice(`${parts.join(', ')}. Details stehen an den Beiträgen.${res.stopped ? ` ${res.stopped}` : ''}`);
   });
 
   return (
     <div className="space-y-6">
       {consentReason && (
-        <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-100" data-testid="consent-block">
+        <Notice kind="error">
           Gesperrt: {consentReason} Im Schritt „Thema“ die Einwilligung eintragen.
-        </p>
+        </Notice>
       )}
-      <Notice error={error} notice={notice} />
+      <ToastMessages error={error} notice={notice} />
 
       {approvedClips.length === 0 && (
-        <p className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
+        <Notice kind="warning">
           Im Schritt „Veröffentlichen“ ist noch kein Clip auf „Nehmen“ gesetzt. Sobald mindestens ein Clip freigegeben ist,
           erstellt die KI daraus die 9:16-Video-Prompts und Social-Media-Beiträge.
-        </p>
+        </Notice>
       )}
 
       {/* 1. KI-Knopf & Video-Prompts pro freigegebenem Clip */}
-      <section className={card}>
+      <Tabs label="Bereiche von Social Media" active={area} onChange={setArea}
+        items={[
+          { key: 'videos', label: 'Videos', count: approvedClips.length },
+          { key: 'beitraege', label: 'Beiträge', count: posts.length },
+          { key: 'erfolg', label: 'Erfolg' },
+        ]} />
+
+      <section className={cardClass} hidden={area !== 'videos'}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold">Video-Prompts & Cloud-Videos für eure Clips (9:16)</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className={sectionTitleClass}>Video-Prompts & Cloud-Videos für eure Clips (9:16)</h2>
+            <p className="text-xs text-studio-muted mt-0.5">
               {promptsReady} von {approvedClips.length} freigegebenen Clips mit Video-Prompt · {videosLinked} mit Cloud-Video verknüpft
             </p>
           </div>
@@ -309,32 +268,26 @@ export default function SocialStep({
                 target="_blank"
                 rel="noopener noreferrer"
                 data-testid="cloud-folder-button"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1.5 text-xs font-medium text-cyan-200 hover:bg-cyan-400/20">
+                className={buttonClass('secondary', '', 'sm')}>
                 <FolderOpen className="h-3.5 w-3.5" /> Cloud-Ordner öffnen
               </a>
             ) : (
               <Link
                 to="/admin/studio/einstellungen"
-                className="inline-flex items-center gap-1.5 text-xs text-slate-400 hover:text-cyan-200 hover:underline">
+                className={linkClass}>
                 <FolderOpen className="h-3.5 w-3.5" /> Cloud-Ordner hinterlegen
               </Link>
             )}
-            <Link to="/admin/studio/kalender"
-              className="inline-flex items-center gap-1.5 text-sm text-cyan-300 hover:text-cyan-200 hover:underline">
-              <Calendar className="h-4 w-4" /> Social-Media-Kalender öffnen
-            </Link>
           </div>
         </div>
 
         <RunControls
           label="Video-Prompts & Beiträge mit KI erstellen"
           settings={settings}
-          spent={spent}
           disabled={approvedClips.length === 0 || !!consentReason}
           disabledHint={consentReason ? 'Gesperrt bis zur Einwilligung des Gasts.' : 'Erst im Schritt „Veröffentlichen“ mindestens einen Clip auf „Nehmen“ setzen.'}
           openLocalRun={openLocalRun}
           onError={setError}
-          onSpentChanged={onSpentChanged}
           create={mode => createSocialRun(topic, approvedClips, pkg?.description ?? null, mode)}
           apply={async done => {
             const res = await applySocialRun(topic, done, approvedClips, posts);
@@ -357,11 +310,11 @@ export default function SocialStep({
               const currentVideoUrl = videoUrlEdits[c.id] ?? '';
               const validVideoUrl = /^https?:\/\//i.test(currentVideoUrl.trim()) ? currentVideoUrl.trim() : null;
               return (
-                <li key={c.id} className="rounded-xl border border-white/10 bg-slate-950/40 p-3 space-y-2">
+                <li key={c.id} className="rounded-surface border border-studio-line bg-studio-page p-3 space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <p className="font-medium text-white text-sm">
+                    <p className="font-medium text-studio-ink text-sm">
                       Clip {idx + 1}: {c.headline ?? '(ohne Überschrift)'}
-                      <span className="ml-2 text-xs font-normal text-slate-400">
+                      <span className="ml-2 text-xs font-normal text-studio-muted">
                         {c.start_ms !== null ? fmtTime(c.start_ms) : '?'}–{c.end_ms !== null ? fmtTime(c.end_ms) : '?'}
                       </span>
                     </p>
@@ -369,21 +322,21 @@ export default function SocialStep({
                       <button
                         type="button"
                         onClick={() => copyText(`vp-${c.id}`, current.trim())}
-                        className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200">
-                        {copiedId === `vp-${c.id}` ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        className={linkClass}>
+                        {copiedId === `vp-${c.id}` ? <Check className="h-3.5 w-3.5 text-studio-ok" /> : <Copy className="h-3.5 w-3.5" />}
                         Prompt kopieren
                       </button>
                     )}
                   </div>
-                  {c.quote && <p className="text-xs text-slate-400">Kernsatz: „{c.quote}“</p>}
+                  {c.quote && <p className="text-xs text-studio-muted">Kernsatz: „{c.quote}“</p>}
                   <div>
-                    <label className={label} htmlFor={`vp-${c.id}`}>
+                    <label className={labelClass} htmlFor={`vp-${c.id}`}>
                       9:16-Bildaufbau, B-Roll & Untertitel-Fokus <span className="normal-case">(leeren, falls die KI ihn neu schreiben soll)</span>
                     </label>
                     <textarea
                       id={`vp-${c.id}`}
                       rows={3}
-                      className={input}
+                      className={fieldClass}
                       placeholder="Erste 3 Sekunden im Bild, B-Roll-/Schnitt-Idee, hervorgehobene Untertitel-Wörter, Überleitung zur Folge …"
                       value={current}
                       onChange={e => setPromptEdits(m => ({ ...m, [c.id]: e.target.value }))}
@@ -394,9 +347,9 @@ export default function SocialStep({
                       const saved = await saveClipVideoPrompt(c.id, v);
                       setClips(list => list.map(x => (x.id === saved.id ? saved : x)));
                     }} />
-                  <div className="pt-1 border-t border-white/5 space-y-1.5">
+                  <div className="pt-1 border-t border-studio-line space-y-1.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <label className={label} htmlFor={`vu-${c.id}`}>
+                      <label className={labelClass} htmlFor={`vu-${c.id}`}>
                         Fertiges Video in der Cloud <span className="normal-case">(Google Drive, OneDrive, Dropbox …)</span>
                       </label>
                       <div className="flex flex-wrap items-center gap-2">
@@ -405,7 +358,7 @@ export default function SocialStep({
                             href={cloudFolderUrl}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-cyan-200">
+                            className="inline-flex items-center gap-1 text-xs text-studio-muted hover:text-studio-accent">
                             <FolderOpen className="h-3.5 w-3.5" /> Ordner öffnen
                           </a>
                         )}
@@ -415,7 +368,7 @@ export default function SocialStep({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid={`clip-video-open-${c.id}`}
-                            className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:text-cyan-200">
+                            className={linkClass}>
                             <ExternalLink className="h-3.5 w-3.5" /> Video in Cloud öffnen
                           </a>
                         )}
@@ -424,7 +377,7 @@ export default function SocialStep({
                     <div className="flex flex-wrap gap-2">
                       <input
                         id={`vu-${c.id}`}
-                        className={`${input} flex-1 min-w-[14rem]`}
+                        className={`${fieldClass} flex-1 min-w-[14rem]`}
                         placeholder="https://drive.google.com/… oder https://1drv.ms/…"
                         value={currentVideoUrl}
                         onChange={e => setVideoUrlEdits(m => ({ ...m, [c.id]: e.target.value }))}
@@ -444,63 +397,16 @@ export default function SocialStep({
       </section>
 
       {/* 2. Social-Media-Beiträge der Folge */}
-      <section className={card}>
+      <section className={cardClass} hidden={area !== 'beitraege'}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold">Beiträge & Termine dieser Folge</h2>
-            <p className="text-xs text-slate-400 mt-0.5">
+            <h2 className={sectionTitleClass}>Beiträge & Termine dieser Folge</h2>
+            <p className="text-xs text-studio-muted mt-0.5">
               {scheduledCount} von {posts.length} Beiträgen geplant oder veröffentlicht
               {!topic.publish_date && ' · Tipp: Im Schritt „Thema“ ein Veröffentlichungsdatum eintragen, damit Termine automatisch gestaffelt werden'}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {sortedPosts.length > 0 && handoffs.map(h => {
-              const t = h.target ?? '';
-              const name = labelOf(t);
-              return (
-                <button
-                  key={t}
-                  type="button"
-                  disabled={busy || sendablePosts.length === 0 || !!consentReason || h.reachable === false}
-                  title={
-                    consentReason
-                      ? 'Gesperrt bis zur Einwilligung des Gasts.'
-                      : h.reachable === false
-                        ? `${name} ist gerade nicht erreichbar: ${h.error ?? ''}`
-                        : t === 'stella'
-                          ? 'Legt alle noch nicht übergebenen Beiträge mit Video-Links in Stella an. Gepostet wird dort von Hand.'
-                          : `Legt alle noch nicht übergebenen Beiträge als Entwurf in ${name} an. Eingeplant wird dort.`
-                  }
-                  onClick={() => handleHandoff(t)}
-                  data-testid={t === 'postiz' ? 'social-handoff-send' : `social-handoff-send-${t}`}
-                  className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
-                  <Send className="h-4 w-4" /> {t === 'stella' ? 'An Stella senden (von Hand posten)' : `An ${name} senden (als Entwurf)`}
-                </button>
-              );
-            })}
-            {handoffs.length > 0 && posts.some(p => p.handoff_target) && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleSyncStatus}
-                data-testid="social-handoff-sync"
-                title="Fragt bei Stella bzw. Postiz nach, welche Beiträge schon gepostet sind, und übernimmt Status und Link."
-                className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
-                <RefreshCw className="h-4 w-4" /> Gepostet-Status holen
-              </button>
-            )}
-            {(() => {
-              const st = handoffs.find(h => h.target === 'stella' && h.reachable !== false);
-              const href = stellaTodoUrl ?? (st?.open_url && posts.some(p => p.handoff_target === 'stella')
-                ? `${st.open_url}?ref=${encodeURIComponent(`zir-topic:${topic.id}`)}` : undefined);
-              return st && href ? (
-                <a href={href} target="_blank" rel="noreferrer" data-testid="social-stella-todo"
-                  title="Öffnet in Stella die Liste „Zu posten“: je Beitrag Text kopieren, Video öffnen, Plattform öffnen, Gepostet."
-                  className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
-                  <ExternalLink className="h-4 w-4" /> In Stella posten
-                </a>
-              ) : null;
-            })()}
             {sortedPosts.length > 0 && (
               <>
                 <button
@@ -511,16 +417,12 @@ export default function SocialStep({
                       ? 'Gesperrt bis zur Einwilligung des Gasts.'
                       : webhookConfigured
                         ? 'Sendet alle noch nicht veröffentlichten Beiträge samt Cloud-Video-Link an STUDIO_SOCIAL_WEBHOOK_URL'
-                        : 'STUDIO_SOCIAL_WEBHOOK_URL in .env / Coolify setzen, um direkt an n8n oder Postiz zu senden'
+                        : 'STUDIO_SOCIAL_WEBHOOK_URL in .env / Coolify setzen, um direkt an n8n zu senden'
                   }
                   onClick={() => handlePublishWebhook()}
                   data-testid="social-webhook-send"
-                  className={`${btn} ${
-                    webhookConfigured
-                      ? 'bg-cyan-500 text-slate-900 hover:bg-cyan-400'
-                      : 'border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10'
-                  }`}>
-                  <Send className="h-4 w-4" /> An Webhook senden (n8n / Postiz)
+                  className={buttonClass(webhookConfigured ? 'primary' : 'secondary')}>
+                  <Send className="h-4 w-4" /> An Webhook senden (n8n)
                 </button>
                 <button
                   type="button"
@@ -531,32 +433,27 @@ export default function SocialStep({
                     setNotice('Schnittstellen-JSON (zir.social.publish.v1) in die Zwischenablage kopiert.');
                   }}
                   data-testid="social-webhook-copy"
-                  className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
-                  {copiedId === 'webhook-json' ? <Check className="h-4 w-4 text-emerald-400" /> : <Copy className="h-4 w-4" />}
+                  className={buttonClass('secondary')}>
+                  {copiedId === 'webhook-json' ? <Check className="h-4 w-4 text-studio-ok" /> : <Copy className="h-4 w-4" />}
                   Schnittstellen-JSON
                 </button>
               </>
             )}
             {hasUnscheduled && (
               <button type="button" disabled={busy} onClick={handleAutoSchedule}
-                className={`${btn} border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10`}>
+                className={buttonClass('secondary')}>
                 <Calendar className="h-4 w-4" /> Termine ab Veröffentlichung staffeln
               </button>
             )}
             <button type="button" disabled={busy} onClick={handleAddPost}
-              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              className={buttonClass('secondary')}>
               <Plus className="h-4 w-4" /> Eigener Beitrag
             </button>
           </div>
         </div>
 
-        {/* „Kurz erklärt“ je angebundenem Ziel (Stella zuerst, dann Postiz) */}
-        {(['stella', 'postiz'] as const).filter(t => handoffs.some(h => h.target === t)).map(t => (
-          <GuideBox key={t} id={t} />
-        ))}
-
         {sortedPosts.length === 0 ? (
-          <p className="text-sm text-slate-400 py-4 text-center">
+          <p className="text-sm text-studio-muted py-4 text-center">
             Noch keine Beiträge vorhanden. Oben mit KI erstellen oder einen eigenen Beitrag anlegen.
           </p>
         ) : (
@@ -576,24 +473,24 @@ export default function SocialStep({
               const linkedVideoUrl = linkedClip?.video_url?.trim() || null;
 
               return (
-                <li key={p.id} className={`rounded-xl border p-4 space-y-3 ${STATUS_STYLE[p.status]}`}>
+                <li key={p.id} className={`rounded-surface border p-4 space-y-3 ${STATUS_STYLE[p.status]}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-medium text-white">
+                      <span className="rounded-full bg-studio-field px-2.5 py-0.5 text-xs font-medium text-studio-ink">
                         {PLATFORM_LABELS[edit.platform]}
                       </span>
-                      <span className="text-xs text-slate-400">{SOCIAL_STATUS_LABELS[p.status]}</span>
+                      <span className="text-xs text-studio-muted">{SOCIAL_STATUS_LABELS[p.status]}</span>
                       {linkedVideoUrl && (
                         <a
                           href={linkedVideoUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2 py-0.5 text-[11px] text-cyan-200 hover:bg-cyan-400/20">
+                          className={buttonClass('secondary', '', 'sm')}>
                           <ExternalLink className="h-3 w-3" /> Clip-Video
                         </a>
                       )}
                       {overdue && (
-                        <span className="rounded-full border border-amber-400/50 bg-amber-400/15 px-2 py-0.5 text-[11px] text-amber-200">
+                        <span className="rounded-full border border-studio-wait/40 bg-studio-wait/10 px-2 py-0.5 text-xs text-studio-wait">
                           Überfällig
                         </span>
                       )}
@@ -617,10 +514,10 @@ export default function SocialStep({
                             });
                             setPosts(list => list.map(x => (x.id === saved.id ? saved : x)));
                           })}
-                          className={`rounded-lg px-2.5 py-1 text-xs transition-colors ${
+                          className={`rounded-control px-2.5 py-1 text-xs transition-colors ${
                             p.status === st
-                              ? 'bg-cyan-500 text-slate-900 font-medium'
-                              : 'border border-white/15 text-slate-300 hover:bg-white/5'
+                              ? 'bg-studio-accent text-studio-on-accent font-medium'
+                              : 'border border-studio-line text-studio-ink hover:bg-studio-field'
                           }`}>
                           {SOCIAL_STATUS_LABELS[st]}
                         </button>
@@ -630,39 +527,30 @@ export default function SocialStep({
                           type="button"
                           disabled={busy}
                           onClick={() => handlePublishWebhook([p.id])}
-                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 px-2.5 py-1 text-xs text-cyan-200 hover:bg-cyan-400/10">
+                          className={buttonClass('secondary', '', 'sm')}>
                           <Send className="h-3.5 w-3.5" /> Senden
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => copyText(`post-${p.id}`, formatPostForCopy(edit))}
-                        className="inline-flex items-center gap-1 rounded-lg border border-white/15 px-2.5 py-1 text-xs text-cyan-200 hover:bg-white/5">
-                        {copiedId === `post-${p.id}` ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        className={buttonClass('secondary', '', 'sm')}>
+                        {copiedId === `post-${p.id}` ? <Check className="h-3.5 w-3.5 text-studio-ok" /> : <Copy className="h-3.5 w-3.5" />}
                         Kopieren
                       </button>
                       <button
                         type="button"
                         aria-label="Beitrag löschen"
                         disabled={busy}
-                        onClick={() => window.confirm('Beitrag wirklich löschen?') && act(async () => {
+                        onClick={async () => (await confirmDialog('Beitrag wirklich löschen?')) && act(async () => {
                           await deleteSocialPost(p.id);
                           setPosts(list => list.filter(x => x.id !== p.id));
                         })}
-                        className="text-slate-500 hover:text-rose-300 px-1">
+                        className={iconButtonClass(true)}>
                         <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
                   </div>
-                  {(p.handoff_at || handoffResults[p.id]) && (
-                    <HandoffInfo
-                      post={p}
-                      result={handoffResults[p.id] ?? null}
-                      canResend={handoffs.some(h => h.target === p.handoff_target && h.reachable !== false) && !consentReason && !busy}
-                      onResend={() => p.handoff_target && handleHandoff(p.handoff_target, [p.id], true)}
-                    />
-                  )}
-
                   {p.status === 'veroeffentlicht' && (
                     <PostResult post={p} onError={setError}
                       onSaved={saved => setPosts(list => list.map(x => (x.id === saved.id ? saved : x)))} />
@@ -670,30 +558,30 @@ export default function SocialStep({
 
                   <div className="grid gap-3 sm:grid-cols-3">
                     <div>
-                      <label className={label} htmlFor={`sp-plat-${p.id}`}>Kanal</label>
+                      <label className={labelClass} htmlFor={`sp-plat-${p.id}`}>Kanal</label>
                       <select
                         id={`sp-plat-${p.id}`}
-                        className={input}
+                        className={fieldClass}
                         value={edit.platform}
                         onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, platform: e.target.value as SocialPlatform } }))}>
                         {Object.entries(PLATFORM_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                       </select>
                     </div>
                     <div>
-                      <label className={label} htmlFor={`sp-date-${p.id}`}>Geplant am</label>
+                      <label className={labelClass} htmlFor={`sp-date-${p.id}`}>Geplant am</label>
                       <input
                         id={`sp-date-${p.id}`}
                         type="date"
-                        className={input}
+                        className={fieldClass}
                         value={edit.scheduled_date}
                         onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, scheduled_date: e.target.value } }))}
                       />
                     </div>
                     <div>
-                      <label className={label} htmlFor={`sp-clip-${p.id}`}>Zugehöriger Clip</label>
+                      <label className={labelClass} htmlFor={`sp-clip-${p.id}`}>Zugehöriger Clip</label>
                       <select
                         id={`sp-clip-${p.id}`}
-                        className={input}
+                        className={fieldClass}
                         value={edit.clip_id}
                         onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, clip_id: e.target.value } }))}>
                         <option value="">Kein fester Clip</option>
@@ -705,38 +593,38 @@ export default function SocialStep({
                   </div>
 
                   <div>
-                    <label className={label} htmlFor={`sp-hook-${p.id}`}>
+                    <label className={labelClass} htmlFor={`sp-hook-${p.id}`}>
                       {isShorts ? 'Shorts-Titel' : 'Aufhänger / Erste Zeile'}
                       {isShorts && (
-                        <span className={`ml-2 normal-case ${edit.hook.length > 60 ? 'text-amber-200' : 'text-slate-500'}`}>
+                        <span className={`ml-2 normal-case ${edit.hook.length > 60 ? 'text-studio-wait' : 'text-studio-muted'}`}>
                           ({edit.hook.length}/60 Zeichen)
                         </span>
                       )}
                     </label>
                     <input
                       id={`sp-hook-${p.id}`}
-                      className={input}
+                      className={fieldClass}
                       value={edit.hook}
                       onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, hook: e.target.value } }))}
                     />
                   </div>
 
                   <div>
-                    <label className={label} htmlFor={`sp-body-${p.id}`}>Beitragstext</label>
+                    <label className={labelClass} htmlFor={`sp-body-${p.id}`}>Beitragstext</label>
                     <textarea
                       id={`sp-body-${p.id}`}
                       rows={4}
-                      className={input}
+                      className={fieldClass}
                       value={edit.body}
                       onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, body: e.target.value } }))}
                     />
                   </div>
 
                   <div>
-                    <label className={label} htmlFor={`sp-tags-${p.id}`}>Hashtags</label>
+                    <label className={labelClass} htmlFor={`sp-tags-${p.id}`}>Hashtags</label>
                     <input
                       id={`sp-tags-${p.id}`}
-                      className={input}
+                      className={fieldClass}
                       placeholder="#KI #Gesellschaft"
                       value={edit.hashtags}
                       onChange={e => setPostEdits(m => ({ ...m, [p.id]: { ...edit, hashtags: e.target.value } }))}
@@ -768,29 +656,29 @@ export default function SocialStep({
       </section>
 
       {/* 3. Erfolg nach 7 Tagen (Spotify for Creators) */}
-      <section className={card} data-testid="views-7d-card">
+      <section className={cardClass} hidden={area !== 'erfolg'} data-testid="views-7d-card">
         <div>
-          <h2 className="text-lg font-semibold">Erfolg nach 7 Tagen (Spotify for Creators)</h2>
-          <p className="text-xs text-slate-400 mt-0.5">
+          <h2 className={sectionTitleClass}>Erfolg nach 7 Tagen (Spotify for Creators)</h2>
+          <p className="text-xs text-studio-muted mt-0.5">
             Maßstab ohne Bot-Verzerrung: eine Woche nach Veröffentlichung die Abrufe der ersten 7 Tage eintragen.
             Der Themenfinder lernt direkt aus dieser Zahl.
           </p>
         </div>
 
         {eval7d.dueReminder && (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-sm text-amber-100">
-            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-300" />
+          <Notice kind="warning">
+            <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-studio-wait" />
             <span>Die Veröffentlichung liegt mindestens 7 Tage zurück – jetzt die 7-Tage-Abrufe aus Spotify for Creators nachtragen.</span>
-          </div>
+          </Notice>
         )}
 
         <div className="flex flex-wrap items-end gap-3">
           <div className="w-48">
-            <label className={label} htmlFor="s-views7d">Abrufe erste 7 Tage</label>
+            <label className={labelClass} htmlFor="s-views7d">Abrufe erste 7 Tage</label>
             <input
               id="s-views7d"
               inputMode="numeric"
-              className={input}
+              className={fieldClass}
               placeholder="z. B. 21"
               value={viewsInput}
               onChange={e => setViewsInput(e.target.value)}
@@ -802,15 +690,15 @@ export default function SocialStep({
 
           {topic.status !== 'veroeffentlicht' && (
             <button type="button" disabled={busy} onClick={markTopicPublished}
-              className={`${btn} border border-emerald-400/40 text-emerald-200 hover:bg-emerald-400/10`}>
+              className={buttonClass('secondary')}>
               <Check className="h-4 w-4" /> Folge auf „Veröffentlicht“ setzen
             </button>
           )}
         </div>
 
         {eval7d.median !== null && (
-          <div className="flex flex-wrap items-center gap-2 text-sm text-slate-300">
-            <span>Mittelwert (Median) eurer bisherigen Folgen: <strong className="text-white">{eval7d.median} Abrufe</strong></span>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-studio-ink">
+            <span>Mittelwert (Median) eurer bisherigen Folgen: <strong className="text-studio-ink">{eval7d.median} Abrufe</strong></span>
             {eval7d.rating && (
               <span className={`rounded-full border px-2.5 py-0.5 text-xs ${RATING_TEXT[eval7d.rating].badge}`}>
                 {RATING_TEXT[eval7d.rating].text}
@@ -819,43 +707,6 @@ export default function SocialStep({
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-const fmtDateTime = (iso: string) =>
-  new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-/** Zeigt, ob und wohin ein Beitrag übergeben wurde, plus Hinweise (z. B. Video fehlt). */
-function HandoffInfo({
-  post,
-  result,
-  canResend,
-  onResend,
-}: {
-  post: StudioSocialPost;
-  result: HandoffResult | null;
-  canResend: boolean;
-  onResend: () => void;
-}) {
-  const target = post.handoff_target ? HANDOFF_TARGET_LABELS[post.handoff_target] ?? post.handoff_target : null;
-  const failed = result && result.result !== 'angelegt';
-  const note = result ? result.note : post.handoff_note;
-  return (
-    <div
-      data-testid="social-handoff-info"
-      className={`flex flex-wrap items-center gap-2 rounded-lg px-3 py-1.5 text-xs ${
-        failed ? 'border border-amber-400/40 bg-amber-400/10 text-amber-100' : 'border border-emerald-400/30 bg-emerald-400/10 text-emerald-100'
-      }`}>
-      {post.handoff_at && target && (
-        <span>{post.handoff_target === 'stella' ? `An ${target}` : `Als Entwurf an ${target}`} übergeben am {fmtDateTime(post.handoff_at)}.</span>
-      )}
-      {note && <span className="text-amber-200">{note}</span>}
-      {post.handoff_at && canResend && (
-        <button type="button" onClick={onResend} className="underline underline-offset-2 hover:text-white">
-          Erneut senden
-        </button>
-      )}
     </div>
   );
 }

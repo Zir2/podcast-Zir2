@@ -1,3 +1,4 @@
+import { errorText } from './errorText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ArrowRight, ClipboardPaste, Database, Download, Globe, Plus, Save, Upload, X } from 'lucide-react';
 import type { StudioTopic } from '../types';
@@ -7,8 +8,10 @@ import {
   StoredSegment, toSrt, transcriptFileBase, transcriptForWebsite, type Segment,
 } from '../transcript';
 import { download } from '../studioService';
-import { btn, card, errorText, input } from './ui';
-import Notice from './Notice';
+import ToastMessages from './ToastMessages';
+import { confirmDialog } from '../ui/confirm';
+import { Notice, Tabs } from '../ui';
+import { buttonClass, iconButtonClass, fieldClass, compactFieldClass, cardClass, sectionTitleClass } from '../ui/styles';
 
 const PAGE = 80;
 interface TrackRow { speaker: string; file: File | null }
@@ -55,6 +58,8 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
     return () => { active = false; };
   }, [archive, topic.episode_number]);
 
+  const [source, setSource] = useState<'folge' | 'einfuegen' | 'datei' | null>(null);
+
   const allSpeakers = useMemo(
     () => [...new Set([...speakers, ...segments.map(s => s.speaker).filter((s): s is string => !!s)])],
     [speakers, segments],
@@ -70,8 +75,8 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
     try { await fn(); } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
 
-  const confirmReplace = () =>
-    !segments.length || window.confirm('Der bisher im Studio gespeicherte Text dieser Folge wird ersetzt. Weiter?');
+  const confirmReplace = async () =>
+    !segments.length || confirmDialog('Der bisher im Studio gespeicherte Text dieser Folge wird ersetzt. Weiter?', 'Ersetzen');
 
   const readTracks = () => act(async () => {
     const chosen = tracks.filter(t => t.file);
@@ -92,7 +97,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
 
   const save = () => act(async () => {
     if (!preview) return;
-    if (!confirmReplace()) return;
+    if (!(await confirmReplace())) return;
     await replaceSegments(topic.id, preview, preview.some(s => s.speaker) ? 'einzelspur' : 'srt');
     setPreview(null);
     setTracks(t => t.map(r => ({ ...r, file: null })));
@@ -104,7 +109,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
   const savePasted = () => act(async () => {
     const parsed = parseTranscriptText(pastedText, { speakers: allSpeakers, durationMinutes: topic.duration_minutes });
     if (parsed.length === 0) throw new Error('Bitte zuerst einen Transkript-Text einfügen.');
-    if (!confirmReplace()) return;
+    if (!(await confirmReplace())) return;
     const isSrt = parseSrt(pastedText).length > 0;
     await replaceSegments(topic.id, parsed, isSrt ? 'srt' : 'hand');
     setPastedText('');
@@ -118,7 +123,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
     if (!Number.isFinite(epNum) || epNum <= 0) throw new Error('Bitte eine vorhandene Folge auswählen.');
     const loaded = await loadExistingEpisodeTranscript(epNum);
     if (!loaded) throw new Error(`Für Folge #${epNum} wurde kein vorhandenes Transkript gefunden.`);
-    if (!confirmReplace()) return;
+    if (!(await confirmReplace())) return;
     const duration = (epNum === topic.episode_number ? topic.duration_minutes : null) ?? loaded.durationMinutes ?? topic.duration_minutes;
     const parsed = parseTranscriptText(loaded.text, { speakers: allSpeakers, durationMinutes: duration });
     if (parsed.length === 0) throw new Error(`Das Transkript von Folge #${epNum} ist leer.`);
@@ -128,31 +133,40 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
     setNotice(`Transkript von Folge #${epNum} geladen (${parsed.length} Abschnitte). Du kannst jetzt direkt mit „4. Veröffentlichen“ weitermachen.`);
   });
 
+  // Ohne eigene Wahl: die vorhandene Folge, wenn es eine gibt, sonst Einfügen
+  const activeSource = source ?? (availableEpisodes.length > 0 ? 'folge' : 'einfuegen');
   const duration = segments.length ? segments[segments.length - 1].end_ms : 0;
   const present = allSpeakers.filter(s => segments.some(x => x.speaker === s));
 
   return (
     <div className="space-y-6">
-      <Notice error={error} notice={notice} />
+      <ToastMessages error={error} notice={notice} />
 
       {segments.length > 0 && onNextStep && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">
+        <Notice kind="success"><div className="flex flex-wrap items-center justify-between gap-3">
           <span>Transkript ist bereit ({segments.length} Abschnitte · {fmtTime(duration)}).</span>
-          <button onClick={onNextStep} className={`${btn} bg-emerald-500 text-slate-900 hover:bg-emerald-400`}>
+          <button onClick={onNextStep} className={buttonClass('primary')}>
             Weiter zu 4. Veröffentlichen <ArrowRight className="h-4 w-4" />
           </button>
-        </div>
+        </div></Notice>
       )}
 
+      <Tabs label="Woher kommt der Text?" active={activeSource} onChange={setSource}
+        items={[
+          ...(availableEpisodes.length > 0 ? [{ key: 'folge' as const, label: 'Vorhandene Folge' }] : []),
+          { key: 'einfuegen' as const, label: 'Einfügen' },
+          { key: 'datei' as const, label: 'Datei hochladen' },
+        ]} />
+
       {availableEpisodes.length > 0 && (
-        <section className={card}>
+        <section className={cardClass} hidden={activeSource !== 'folge'}>
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 className="text-lg font-semibold">Transkript aus vorhandener Folge laden</h2>
+            <h2 className={sectionTitleClass}>Transkript aus vorhandener Folge laden</h2>
             {topic.episode_number !== null && availableEpisodes.some(e => e.episode === topic.episode_number) && (
-              <span className="text-xs text-cyan-300">Passendes Transkript zu Folge #{topic.episode_number} verfügbar</span>
+              <span className="text-xs text-studio-accent">Passendes Transkript zu Folge #{topic.episode_number} verfügbar</span>
             )}
           </div>
-          <p className="text-sm text-slate-400">
+          <p className="text-sm text-studio-muted">
             Für bereits erschienene Folgen liegt das Transkript schon vor — mit einem Klick ins Studio holen, um Shownotes, Clips und Social Media nachzubereiten.
           </p>
           <div className="flex flex-wrap items-center gap-2">
@@ -160,7 +174,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
               aria-label="Vorhandene Folge mit Transkript auswählen"
               value={selectedExistingEp}
               onChange={e => setSelectedExistingEp(e.target.value)}
-              className={`${input} max-w-xl`}
+              className={`${fieldClass} max-w-xl`}
             >
               {availableEpisodes.map(ep => (
                 <option key={ep.episode} value={String(ep.episode)}>
@@ -172,7 +186,7 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
               onClick={loadFromExisting}
               disabled={busy || !selectedExistingEp}
               data-testid="load-existing-transcript"
-              className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}
+              className={buttonClass('primary')}
             >
               <Database className="h-4 w-4" /> Transkript laden & übernehmen
             </button>
@@ -180,14 +194,14 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
         </section>
       )}
 
-      <section className={card}>
+      <section className={cardClass} hidden={activeSource !== 'einfuegen'}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Transkript direkt einfügen</h2>
+          <h2 className={sectionTitleClass}>Transkript direkt einfügen</h2>
           {pastedPreviewCount > 0 && (
-            <span className="text-xs text-cyan-300">{pastedPreviewCount} Abschnitte erkannt</span>
+            <span className="text-xs text-studio-accent">{pastedPreviewCount} Abschnitte erkannt</span>
           )}
         </div>
-        <p className="text-sm text-slate-400">
+        <p className="text-sm text-studio-muted">
           Egal ob normaler Fließtext, Text mit <code>Patrick:</code> / <code>Tobias:</code>, Zeilen mit Zeitmarken (<code>[12:34]</code>) oder kompletter SRT-Inhalt: einfach hier reinkopieren und übernehmen.
         </p>
         <textarea
@@ -197,116 +211,116 @@ export default function RecordingStep({ topic, speakers, archive = [], onChanged
           aria-label="Transkript-Text einfügen"
           data-testid="paste-transcript-input"
           placeholder={'Transkript hier einfügen ...\n(Fließtext, „Patrick: ...“, „[00:15] Text“ oder SRT mit Zeitcodes)'}
-          className={`${input} font-mono text-sm`}
+          className={`${fieldClass} font-mono text-sm`}
         />
         <div className="flex flex-wrap gap-2">
           <button
             onClick={savePasted}
             disabled={busy || !pastedText.trim()}
             data-testid="save-pasted-transcript"
-            className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}
+            className={buttonClass('primary')}
           >
             <ClipboardPaste className="h-4 w-4" /> Eingefügtes Transkript übernehmen
           </button>
           {pastedText && (
-            <button onClick={() => setPastedText('')} disabled={busy} className={`${btn} text-slate-300 hover:text-white`}>
+            <button onClick={() => setPastedText('')} disabled={busy} className={buttonClass('quiet')}>
               Leeren
             </button>
           )}
         </div>
       </section>
 
-      <section className={card}>
+      <section className={cardClass} hidden={activeSource !== 'datei'}>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">Einzelspuren oder Datei hochladen</h2>
-          <p className="text-sm text-slate-400" data-testid="segment-count">
+          <h2 className={sectionTitleClass}>Einzelspuren oder Datei hochladen</h2>
+          <p className="text-sm text-studio-muted" data-testid="segment-count">
             {segments.length ? `${segments.length} Abschnitte · ${fmtTime(duration)} · Sprecher: ${present.join(', ') || 'noch keine'}` : 'Noch kein Text'}
           </p>
         </div>
-        <ol className="list-decimal pl-5 text-sm text-slate-400 space-y-0.5">
+        <ol className="list-decimal pl-5 text-sm text-studio-muted space-y-0.5">
           <li>Einzelspuren auf dem PC auf <code>Transkribieren.cmd</code> ziehen (Ordner <code>tools/transkription</code>). Daneben entstehen .srt-Dateien.</li>
           <li>Hier pro Sprecher die passende .srt- oder .txt-Datei wählen. Für eine Gesamtdatei ohne Sprecher den Namen leer lassen.</li>
         </ol>
         <div className="space-y-2">
           {tracks.map((t, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2">
-              <input className={`${input} max-w-[11rem]`} placeholder="Name (leer = unbekannt)" aria-label="Sprecher" value={t.speaker}
+              <input className={`${fieldClass} max-w-[11rem]`} placeholder="Name (leer = unbekannt)" aria-label="Sprecher" value={t.speaker}
                 onChange={e => setTracks(l => l.map((x, j) => (j === i ? { ...x, speaker: e.target.value } : x)))} />
               <input type="file" accept=".srt,.vtt,.txt,text/plain" data-testid={`track-file-${i}`} aria-label={`Datei für ${t.speaker || 'Spur'}`}
                 onChange={e => { const f = e.target.files?.[0] ?? null; setTracks(l => l.map((x, j) => (j === i ? { ...x, file: f } : x))); }}
-                className="text-sm text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-700 file:px-3 file:py-1.5 file:text-white" />
+                className="text-sm text-studio-ink file:mr-3 file:rounded-control file:border-0 file:bg-studio-field file:px-3 file:py-1.5 file:text-studio-ink" />
               {tracks.length > 1 && (
-                <button aria-label="Spur entfernen" onClick={() => setTracks(l => l.filter((_, j) => j !== i))} className="text-slate-500 hover:text-rose-300"><X className="h-4 w-4" /></button>
+                <button aria-label="Spur entfernen" onClick={() => setTracks(l => l.filter((_, j) => j !== i))} className={iconButtonClass(true)}><X className="h-4 w-4" /></button>
               )}
             </div>
           ))}
           <div className="flex flex-wrap gap-2">
-            <button onClick={readTracks} disabled={busy} className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+            <button onClick={readTracks} disabled={busy} className={buttonClass('primary')}>
               <Upload className="h-4 w-4" /> Einlesen
             </button>
-            <button onClick={() => setTracks(l => [...l, { speaker: 'Gast', file: null }])} className={`${btn} text-slate-300 hover:text-white`}>
+            <button onClick={() => setTracks(l => [...l, { speaker: 'Gast', file: null }])} className={buttonClass('quiet')}>
               <Plus className="h-4 w-4" /> Weitere Person
             </button>
           </div>
         </div>
         {preview && (
-          <div className="rounded-xl border border-cyan-400/40 p-3 space-y-2">
+          <div className="rounded-surface border border-studio-accent/40 p-3 space-y-2">
             <p className="text-sm">Vorschau: {preview.length} Abschnitte, {fmtTime(preview[preview.length - 1].end_ms)}.</p>
-            <ul className="text-xs text-slate-300 space-y-0.5">
+            <ul className="text-xs text-studio-ink space-y-0.5">
               {preview.slice(0, 6).map((s, i) => <li key={i}>[{fmtTime(s.start_ms)}] {s.speaker ?? '–'}: {s.text}</li>)}
             </ul>
             <div className="flex gap-2">
-              <button onClick={save} disabled={busy} className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Übernehmen</button>
-              <button onClick={() => setPreview(null)} className={`${btn} text-slate-300`}>Verwerfen</button>
+              <button onClick={save} disabled={busy} className={buttonClass('primary')}><Save className="h-4 w-4" /> Übernehmen</button>
+              <button onClick={() => setPreview(null)} className={buttonClass('quiet')}>Verwerfen</button>
             </div>
           </div>
         )}
       </section>
 
       {segments.length > 0 && (
-        <section className={card}>
+        <section className={cardClass}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-lg font-semibold">Text prüfen</h2>
+            <h2 className={sectionTitleClass}>Text prüfen</h2>
             <div className="flex flex-wrap gap-2">
             <button
               onClick={() => download(`${transcriptFileBase(topic.episode_number, topic.title)}.srt`, '\uFEFF' + toSrt(segments), 'application/x-subrip;charset=utf-8')}
               title="Mit Zeitangaben, z. B. für Untertitel"
-              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              className={buttonClass('secondary')}>
               <Download className="h-4 w-4" /> SRT herunterladen
             </button>
             <button
               onClick={() => download(`${transcriptFileBase(topic.episode_number, topic.title)}.txt`, '\uFEFF' + transcriptForWebsite(segments).replace(/\n/g, '\r\n'), 'text/plain;charset=utf-8')}
               title="Reiner Text ohne Zeitangaben"
-              className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+              className={buttonClass('secondary')}>
               <Download className="h-4 w-4" /> TXT herunterladen
             </button>
             {topic.episode_number !== null && (
               <button disabled={busy}
-                onClick={() => window.confirm(`Diesen Text als Transkript von Folge #${topic.episode_number} auf der Webseite zeigen? Ein vorhandenes wird ersetzt.`)
+                onClick={async () => (await confirmDialog(`Diesen Text als Transkript von Folge #${topic.episode_number} auf der Webseite zeigen? Ein vorhandenes wird ersetzt.`, 'Übernehmen'))
                   && act(async () => { await publishTranscript(topic.episode_number as number, segments); setNotice('Auf der Webseite übernommen.'); })}
-                className={`${btn} border border-white/15 text-slate-200 hover:bg-white/5`}>
+                className={buttonClass('secondary')}>
                 <Globe className="h-4 w-4" /> Auf die Webseite übernehmen
               </button>
             )}
             </div>
           </div>
-          <p className="text-xs text-slate-400">Stimmt ein Sprecher nicht, links in der Zeile ändern. Wird sofort gespeichert.</p>
-          <ul className="max-h-[28rem] overflow-auto divide-y divide-white/5 rounded-xl border border-white/10" data-testid="segment-list">
+          <p className="text-xs text-studio-muted">Stimmt ein Sprecher nicht, links in der Zeile ändern. Wird sofort gespeichert.</p>
+          <ul className="max-h-[28rem] overflow-auto divide-y divide-studio-line rounded-surface border border-studio-line" data-testid="segment-list">
             {segments.slice(0, shown).map(s => (
               <li key={s.id} className="flex gap-3 px-3 py-1.5 text-sm">
-                <span className="text-slate-500 font-mono text-xs pt-1 w-14 shrink-0">{fmtTime(s.start_ms)}</span>
+                <span className="text-studio-muted font-mono text-xs pt-1 w-14 shrink-0">{fmtTime(s.start_ms)}</span>
                 <select value={s.speaker ?? ''} disabled={busy} aria-label="Sprecher dieser Zeile"
                   onChange={e => act(async () => { const u = await setSegmentSpeaker(s.id, e.target.value || null); setSegments(l => l.map(x => (x.id === u.id ? u : x))); onChanged(); })}
-                  className="rounded bg-slate-800 border border-white/10 px-1 text-xs text-white h-6 shrink-0">
+                  className={`${compactFieldClass} shrink-0`}>
                   <option value="">–</option>
                   {allSpeakers.map(n => <option key={n} value={n}>{n}</option>)}
                 </select>
-                <span className="text-slate-200">{s.text}</span>
+                <span className="text-studio-ink">{s.text}</span>
               </li>
             ))}
           </ul>
           {shown < segments.length && (
-            <button onClick={() => setShown(n => n + PAGE * 3)} className="text-sm text-cyan-300 hover:underline">Weitere anzeigen ({segments.length - shown})</button>
+            <button onClick={() => setShown(n => n + PAGE * 3)} className="text-sm text-studio-accent hover:underline">Weitere anzeigen ({segments.length - shown})</button>
           )}
         </section>
       )}

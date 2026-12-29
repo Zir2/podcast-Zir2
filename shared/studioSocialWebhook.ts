@@ -1,5 +1,5 @@
 // Offene Schnittstelle fuer die gebuendelte Social-Media-Veroeffentlichung
-// (z. B. n8n-Webhook oder Postiz-Adapter auf Coolify).
+// (z. B. n8n auf Coolify).
 //
 // Läuft ohne Build in Node (Type Stripping): nur Typ-Syntax, Imports mit .ts.
 
@@ -125,7 +125,7 @@ export function buildSocialWebhookPayload(args: {
 }
 
 /**
- * Wertet die optionale JSON-Antwort des Webhooks (n8n / Postiz-Bruecke) aus.
+ * Wertet die optionale JSON-Antwort des Webhooks (z. B. n8n) aus.
  * Erlaubt Rueckmeldungen wie:
  *   { "results": [{ "post_id": "<uuid>", "status": "geplant", "published_url": "https://..." }] }
  * Einfache Bestaetigungen ohne results (z. B. { "ok": true }) sind ebenfalls gueltig.

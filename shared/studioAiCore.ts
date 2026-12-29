@@ -71,13 +71,3 @@ export function parseOpenRouterResponse(json: unknown): AiResult {
     citations,
   };
 }
-
-/** Gibt einen Fehlertext zurück, wenn das Monatslimit erreicht ist, sonst null. */
-export function limitError(monthCostUsd: number, limitUsd: number): string | null {
-  if (limitUsd <= 0) return 'Das Monatslimit steht auf 0. KI-Aufträge über den Server sind ausgeschaltet.';
-  if (monthCostUsd >= limitUsd) {
-    return `Monatslimit erreicht: ${monthCostUsd.toFixed(2)} von ${limitUsd.toFixed(2)} USD verbraucht. ` +
-      'Limit in den Studio-Einstellungen erhöhen oder den lokalen Modus nutzen.';
-  }
-  return null;
-}

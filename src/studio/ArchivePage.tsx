@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ExternalLink, Lightbulb, Link as LinkIcon, Loader2, Search } from 'lucide-react';
+import { ExternalLink, Lightbulb, Link as LinkIcon, Search } from 'lucide-react';
 import { useDebounce } from '../hooks/useDebounce';
 import {
   ArchiveEpisode,
@@ -13,6 +13,8 @@ import {
 } from './archive';
 import { createTopic, loadStudio } from './studioService';
 import type { StudioTopic } from './types';
+import { buttonClass, linkClass, fieldClass } from './ui/styles';
+import { Page, PageHeader, Loading, Notice } from './ui';
 
 function buildFollowUpNotes(episodeNumber: number, episodeTitle: string, links: ArchiveLink[]): string {
   const header = `Anknüpfung an Folge #${episodeNumber} („${episodeTitle}“) — prüfen, was sich seitdem verändert hat.`;
@@ -86,38 +88,47 @@ export default function ArchivePage() {
   };
 
   return (
-    <div className="min-h-screen bg-page-bg text-white">
-      <main className="w-full px-4 md:px-8 py-8 space-y-6">
-        <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
-          <ArrowLeft className="h-4 w-4" /> Alle Themen
-        </Link>
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold">In alten Folgen & Links suchen</h1>
-          <p className="text-slate-400 mt-1 text-sm">
-            Durchsucht Titel, Beschreibung, Transkript und angehängte Links aller {episodes.length} Folgen
+    <Page>
+        <PageHeader title="Archiv" description={<>
+          Durchsucht Titel, Beschreibung, Transkript und angehängte Links aller {episodes.length} Folgen
             ({withTranscript} mit Transkript, {totalEpisodeLinks} gespeicherte Folgen-Links).
             Mehrere Wörter müssen alle vorkommen; "in Anführungszeichen" sucht die genaue Wortfolge.
-          </p>
-        </div>
+        </>} />
         <label className="relative block">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-slate-500" />
+          <Search className="absolute left-3 top-3 h-4 w-4 text-studio-muted" />
           <input autoFocus value={query} onChange={e => setQuery(e.target.value)} placeholder='z. B. Robotaxi, Domainname oder "Made in Germany"'
-            className="w-full rounded-lg bg-slate-800/80 border border-white/10 pl-9 pr-3 py-2.5 text-white focus:outline-none focus:border-cyan-400" />
+            className={`${fieldClass} pl-9`} />
         </label>
-        {error && <p className="rounded-lg bg-rose-500/15 border border-rose-500/40 px-3 py-2 text-rose-200 text-sm">{error}</p>}
+        {error && <Notice kind="error">{error}</Notice>}
         {createdIdea && (
-          <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/40 px-3 py-2 text-emerald-100 text-sm flex flex-wrap items-center justify-between gap-2">
+          <Notice kind="success"><div className="flex flex-wrap items-center justify-between gap-3">
             <span>Neue Themenidee angelegt: <strong>{createdIdea.title}</strong> (inkl. damaliger Links in den Notizen).</span>
-            <Link to={`/admin/studio/folge/${createdIdea.id}`} className="text-cyan-300 hover:underline font-medium">
+            <Link to={`/admin/studio/folge/${createdIdea.id}`} className="text-studio-accent hover:underline font-medium">
               Direkt öffnen
             </Link>
-          </div>
+          </div></Notice>
+        )}
+        {!loading && !q.trim() && episodes.length > 0 && (
+          <section className="rounded-surface border border-studio-line bg-studio-panel p-3 md:p-5">
+            <h2 className="px-2 text-base font-semibold">Die neuesten Folgen</h2>
+            <ul className="mt-2 divide-y divide-studio-line">
+              {[...episodes].sort((a, b) => b.number - a.number).slice(0, 10).map(e => (
+                <li key={e.id}>
+                  <a href={`/episode/${e.number}`} target="_blank" rel="noopener noreferrer" className="flex min-h-[44px] items-center gap-3 rounded-control px-2 py-2 text-sm hover:bg-studio-field">
+                    <span className="w-9 shrink-0 tabular-nums text-studio-muted">#{e.number}</span>
+                    <span className="min-w-0 flex-1">{e.title.replace(/^#\d+\s*/, '')}</span>
+                    <span className="hidden shrink-0 tabular-nums text-studio-muted sm:block">{e.date.split('-').reverse().join('.')}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         {loading ? (
-          <div className="flex justify-center py-16"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>
+          <Loading />
         ) : q.trim() ? (
           <div className="space-y-4">
-            <p className="text-sm text-slate-400">
+            <p className="text-sm text-studio-muted">
               {hits.length === 0 && unpublishedLinkHits.length === 0
                 ? 'Keine Treffer.'
                 : `${hits.length} ${hits.length === 1 ? 'Folge' : 'Folgen'}${unpublishedLinkHits.length ? ` + ${unpublishedLinkHits.length} geplante Links` : ''} gefunden`}
@@ -130,29 +141,29 @@ export default function ArchivePage() {
                 ...epLinks.filter(l => !matchedUrls.has(l.url)),
               ];
               return (
-                <article key={h.episode.id} className="rounded-xl border border-white/10 bg-slate-900/60 p-4 space-y-3">
+                <article key={h.episode.id} className="rounded-surface border border-studio-line bg-studio-panel p-4 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <a href={`/episode/${h.episode.number}`} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-cyan-300">
-                      <span className="text-slate-500 mr-2">#{h.episode.number}</span>{h.episode.title}
+                    <a href={`/episode/${h.episode.number}`} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-studio-accent">
+                      <span className="text-studio-muted mr-2">#{h.episode.number}</span>{h.episode.title}
                     </a>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-slate-400">{h.count}× · {h.episode.date.split('-').reverse().join('.')}</span>
+                      <span className="text-xs text-studio-muted">{h.count}× · {h.episode.date.split('-').reverse().join('.')}</span>
                       <button
                         type="button"
                         disabled={creatingFor === h.episode.id}
                         onClick={() => handleCreateFollowUp(h.episode)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1 text-xs text-cyan-200 hover:bg-cyan-400/20 disabled:opacity-50">
+                        className={buttonClass('secondary', '', 'sm')}>
                         <Lightbulb className="h-3.5 w-3.5" /> Neue Idee daraus
                       </button>
                     </div>
                   </div>
                   <ul className="space-y-1">
-                    {h.snippets.map((s, i) => <li key={i} className="text-sm text-slate-300">{s}</li>)}
+                    {h.snippets.map((s, i) => <li key={i} className="text-sm text-studio-ink">{s}</li>)}
                   </ul>
                   {orderedLinks.length > 0 && (
-                    <div className="rounded-lg border border-white/10 bg-slate-950/50 p-3 space-y-1.5" data-testid={`episode-links-${h.episode.number}`}>
-                      <p className="text-xs uppercase tracking-wide text-slate-400 flex items-center gap-1.5">
-                        <LinkIcon className="h-3.5 w-3.5 text-cyan-400" />
+                    <div className="rounded-control border border-studio-line bg-studio-page p-3 space-y-1.5" data-testid={`episode-links-${h.episode.number}`}>
+                      <p className="text-xs font-medium text-studio-muted flex items-center gap-1.5">
+                        <LinkIcon className="h-3.5 w-3.5 text-studio-accent" />
                         Angehängte Links dieser Folge ({orderedLinks.length})
                       </p>
                       <ul className="space-y-1">
@@ -164,16 +175,16 @@ export default function ArchivePage() {
                                 href={l.url}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className={`inline-flex items-center gap-1 hover:underline ${directHit ? 'text-cyan-300 font-medium' : 'text-slate-200'}`}>
+                                className={`inline-flex items-center gap-1 hover:underline ${directHit ? 'text-studio-accent font-medium' : 'text-studio-ink'}`}>
                                 <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                                 {l.title}
                               </a>
                               {directHit && (
-                                <span className="rounded-full bg-cyan-400/15 border border-cyan-400/40 px-2 py-0.2 text-[11px] text-cyan-200">
+                                <span className="rounded-full bg-studio-accent/10 border border-studio-accent/40 px-2 py-0.2 text-xs text-studio-accent">
                                   Treffer im Link
                                 </span>
                               )}
-                              {l.description && <span className="text-xs text-slate-400">— {l.description}</span>}
+                              {l.description && <span className="text-xs text-studio-muted">— {l.description}</span>}
                             </li>
                           );
                         })}
@@ -185,25 +196,25 @@ export default function ArchivePage() {
             })}
 
             {unpublishedLinkHits.length > 0 && (
-              <section className="rounded-xl border border-white/10 bg-slate-900/60 p-4 space-y-2">
-                <p className="text-xs uppercase tracking-wide text-slate-400">
+              <section className="rounded-surface border border-studio-line bg-studio-panel p-4 space-y-2">
+                <p className="text-xs font-medium text-studio-muted">
                   Treffer in Links aus geplanten Themen & Ideen
                 </p>
                 <ul className="space-y-1.5">
                   {unpublishedLinkHits.map(l => (
                     <li key={`${l.topicId ?? 't'}-${l.url}`} className="text-sm flex flex-wrap items-baseline justify-between gap-2">
                       <div>
-                        <a href={l.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-cyan-300 hover:underline font-medium">
+                        <a href={l.url} target="_blank" rel="noopener noreferrer" className={linkClass}>
                           <ExternalLink className="h-3.5 w-3.5" /> {l.title}
                         </a>
-                        {l.description && <span className="ml-2 text-xs text-slate-400">— {l.description}</span>}
+                        {l.description && <span className="ml-2 text-xs text-studio-muted">— {l.description}</span>}
                       </div>
                       {l.topicId ? (
-                        <Link to={`/admin/studio/folge/${l.topicId}`} className="text-xs text-slate-400 hover:text-white">
+                        <Link to={`/admin/studio/folge/${l.topicId}`} className="text-xs text-studio-muted hover:text-studio-ink">
                           {l.episodeNumber !== null ? `#${l.episodeNumber} ` : ''}{l.contextTitle}
                         </Link>
                       ) : (
-                        <span className="text-xs text-slate-400">{l.contextTitle}</span>
+                        <span className="text-xs text-studio-muted">{l.contextTitle}</span>
                       )}
                     </li>
                   ))}
@@ -212,7 +223,6 @@ export default function ArchivePage() {
             )}
           </div>
         ) : null}
-      </main>
-    </div>
+      </Page>
   );
 }

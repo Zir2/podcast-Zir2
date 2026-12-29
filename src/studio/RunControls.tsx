@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Bot, Check, ClipboardCopy, Loader2, Save, Sparkles } from 'lucide-react';
-import { AiSettings, completeLocalRun, executeOnServer, localPromptText, reloadRun, StudioRun } from './ai';
+import { AiSettings, completeLocalRun, discardLocalRun, executeOnServer, localPromptText, reloadRun, StudioRun } from './ai';
+import { buttonClass, linkClass, fieldClass } from './ui/styles';
 
-const btn = 'inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium disabled:opacity-50';
 
 interface Props {
   /** Beschriftung des Hauptknopfs, z. B. „Leitfaden mit KI erstellen“ */
   label: string;
   settings: AiSettings | null;
-  spent: number;
   disabled?: boolean;
   /** Warum der Knopf gesperrt ist (wird angezeigt) */
   disabledHint?: string;
@@ -17,7 +16,6 @@ interface Props {
   create: (mode: 'server' | 'lokal') => Promise<StudioRun>;
   apply: (done: StudioRun) => Promise<void>;
   onError: (msg: string | null) => void;
-  onSpentChanged?: () => void;
 }
 
 function errorText(e: unknown) {
@@ -25,7 +23,7 @@ function errorText(e: unknown) {
 }
 
 /**
- * Ein Knopf für jede KI-Funktion. Mit eingerichtetem Server (Modell gewählt, Limit nicht erreicht)
+ * Ein Knopf für jede KI-Funktion. Mit eingerichtetem Server (ein Modell ist aktiv)
  * arbeitet er dort; sonst über Kopieren und Einfügen in Claude, ChatGPT, Gemini o. ä..
  */
 export default function RunControls(p: Props) {
@@ -33,10 +31,10 @@ export default function RunControls(p: Props) {
   const [localRun, setLocalRun] = useState<StudioRun | null>(p.openLocalRun ?? null);
   const [pasted, setPasted] = useState('');
   const [copied, setCopied] = useState(false);
+  const [show, setShow] = useState(false);
   useEffect(() => { if (p.openLocalRun) setLocalRun(p.openLocalRun); }, [p.openLocalRun]);
 
-  const limitReached = p.settings ? p.spent >= Number(p.settings.monthly_limit_usd) : false;
-  const serverReady = !!p.settings?.model && !limitReached;
+  const serverReady = !!p.settings?.model;
 
   const go = async (fn: () => Promise<void>) => {
     setBusy(true); p.onError(null);
@@ -52,46 +50,56 @@ export default function RunControls(p: Props) {
     if (!fresh?.result?.trim()) throw new Error('Noch keine Antwort vom Claude-Connector da.');
     setPasted(fresh.result);
   });
-  const viaServer = () => go(async () => { await p.apply(await executeOnServer(await p.create('server'))); p.onSpentChanged?.(); });
-  const viaChat = () => go(async () => { const r = await p.create('lokal'); setLocalRun(r); setPasted(''); await copy(r); });
+  const viaServer = () => go(async () => { await p.apply(await executeOnServer(await p.create('server'))); });
+  const viaChat = () => go(async () => { const r = await p.create('lokal'); setLocalRun(r); setPasted(''); setShow(true); await copy(r); });
 
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-3">
         <button disabled={busy || p.disabled} onClick={serverReady ? viaServer : viaChat}
-          className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}>
+          className={buttonClass('primary')}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} {p.label}
         </button>
         {serverReady && !localRun && (
-          <button disabled={busy || p.disabled} onClick={viaChat} className="text-xs text-slate-400 hover:text-white underline-offset-2 hover:underline">
-            oder ohne Server: kopieren und einfügen
+          <button disabled={busy || p.disabled} onClick={viaChat} className={linkClass}>
+            Auftrag anzeigen und selbst ausführen
           </button>
         )}
-        {p.disabled && p.disabledHint && <span className="text-xs text-slate-400">{p.disabledHint}</span>}
+        {p.disabled && p.disabledHint && <span className="text-xs text-studio-muted">{p.disabledHint}</span>}
       </div>
-      {limitReached && <p className="text-xs text-amber-200">Monatslimit für die KI erreicht. Kopieren und Einfügen geht weiterhin.</p>}
       {localRun && (
-        <div className="rounded-xl border border-cyan-400/40 bg-cyan-400/5 p-3 space-y-2">
-          <p className="text-sm text-slate-200">
-            {copied ? <Check className="inline h-4 w-4 text-emerald-400 mr-1" /> : null}
+        <div className="rounded-surface border border-studio-accent/40 bg-studio-accent/10 p-3 space-y-2">
+          <p className="text-sm text-studio-ink">
+            {copied ? <Check className="inline h-4 w-4 text-studio-ok mr-1" /> : null}
             Der Auftrag ist in der Zwischenablage. So geht es weiter:
           </p>
-          <ol className="list-decimal pl-5 text-sm text-slate-300 space-y-0.5">
+          <ol className="list-decimal pl-5 text-sm text-studio-ink space-y-0.5">
             <li>Claude, ChatGPT oder Gemini öffnen und den Auftrag einfügen (Strg+V).</li>
             <li>Die komplette Antwort kopieren.</li>
             <li>Hier einfügen und „Übernehmen“ klicken.</li>
           </ol>
-          <textarea rows={4} value={pasted} onChange={e => setPasted(e.target.value)} placeholder="Antwort aus dem Chat hier einfügen"
-            className="w-full rounded-lg bg-slate-800/80 border border-white/10 px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-400" />
+          <button type="button" aria-expanded={show} onClick={() => setShow(v => !v)} className={linkClass}>
+            {show ? 'Auftrag ausblenden' : 'Auftrag anzeigen'}
+          </button>
+          {show && (
+            <textarea readOnly rows={12} value={localPromptText(localRun.system_prompt, localRun.prompt)} aria-label="Auftrag an die KI"
+              onFocus={e => e.target.select()} className={`${fieldClass} font-mono text-xs`} />
+          )}
+          <textarea rows={4} value={pasted} onChange={e => setPasted(e.target.value)} placeholder="Antwort aus dem Chat hier einfügen" aria-label="Antwort aus dem Chat"
+            className={fieldClass} />
           <div className="flex flex-wrap items-center gap-3">
             <button disabled={busy || !pasted.trim()}
               onClick={() => go(async () => { await p.apply(await completeLocalRun(localRun, pasted)); setLocalRun(null); setPasted(''); })}
-              className={`${btn} bg-cyan-500 text-slate-900 hover:bg-cyan-400`}><Save className="h-4 w-4" /> Übernehmen</button>
-            <button onClick={() => copy(localRun)} className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:underline">
+              className={buttonClass('primary')}><Save className="h-4 w-4" /> Übernehmen</button>
+            <button onClick={() => copy(localRun)} className={linkClass}>
               <ClipboardCopy className="h-3 w-3" /> Auftrag nochmal kopieren
             </button>
-            <button onClick={() => fetchFromConnector(localRun)} disabled={busy} className="inline-flex items-center gap-1 text-xs text-cyan-300 hover:underline">
+            <button onClick={() => fetchFromConnector(localRun)} disabled={busy} className={linkClass}>
               <Bot className="h-3 w-3" /> Antwort vom Connector holen
+            </button>
+            <button type="button" disabled={busy} onClick={() => go(async () => { await discardLocalRun(localRun); setLocalRun(null); setPasted(''); })}
+              className={linkClass}>
+              Verwerfen
             </button>
           </div>
         </div>

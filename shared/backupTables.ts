@@ -20,6 +20,8 @@ export const BACKUP_TABLES = [
   'studio_approvals',
   'studio_topic_history',
   'studio_ai_settings',
+  'studio_ai_models',
+  'studio_ai_usage',
   'studio_prompt_templates',
   'studio_runs',
   'studio_packages',

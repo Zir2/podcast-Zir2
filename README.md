@@ -43,37 +43,146 @@ Browser ──► Coolify-Proxy (TLS) ──► Container :3000 ──► Postgr
                                      └─ alles andere  Vite-Bundle (dist/)
 ```
 
-## Lokal starten
+## Server zum Laufen bringen
 
-Voraussetzung: Node 24, Docker.
+Stand mit Studio und neuem Admin-Bereich: Branch **`vps-deploy-studio`**, bis er
+in `vps-deploy` gemergt ist.
+
+### A. Auf dem eigenen Rechner
+
+Du brauchst **Node 24** und **Docker** (Docker Desktop muss laufen).
+
+**1. Holen und installieren**
 
 ```bash
-cp .env.example .env     # passt so für die lokale Datenbank
+git clone https://github.com/herbtobias/podcast-website.git
+```
+
+```bash
+cd podcast-website
+```
+
+```bash
+git switch vps-deploy-studio
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
 npm ci
-npm run db:up            # Postgres im Docker-Container (Port 54329)
-npm run db:import -- ~/Downloads/zir-backup-....json    # Daten einspielen
-npm run dev              # http://localhost:5173
 ```
 
-**Lokaler Admin-Login:** `admin@zir.test` / `zukunft` — unter `/login`, ohne
-weitere Einrichtung. Das Konto legt der Server beim Start an, sowohl bei
-`npm run dev` als auch bei `docker compose up`. Es funktioniert nur mit einer
-lokalen Datenbank (Details in `server/devAdmin.ts`) und existiert auf dem
-Server nie.
+Die `.env` passt ohne Änderung zur lokalen Datenbank. Hast du schon eine eigene,
+überspring das `cp`.
 
-`npm run dev` startet die API (Port 3001) und Vite (Port 5173) zusammen; Vite
-leitet `/api` an die API weiter. Das Datenbankschema legt die API beim Start
-selbst an.
-
-Ohne Backup-Datei bleibt die Seite leer, bis man unter `/admin/sync-episodes`
-einmal den RSS-Sync anstößt. Das Backup kommt von `/admin/backup` auf der
-laufenden Seite.
-
-Produktionsnah testen, genau so wie Coolify baut:
+**2. Datenbank starten** (Postgres in Docker, Port 54329)
 
 ```bash
-docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor)
+npm run db:up
 ```
+
+**3. Server starten**
+
+```bash
+npm run dev
+```
+
+Seite: http://localhost:5173, Anmeldung unter http://localhost:5173/login mit
+`admin@zir.test` / `zukunft`. Die Tabellen legt der Server beim Start selbst an,
+den lokalen Admin auch. Beenden mit `Ctrl+C`; die Datenbank läuft weiter
+(`docker compose stop db` hält sie an, die Daten bleiben).
+
+**4. Daten füllen** (nur beim ersten Mal, in einem zweiten Terminal)
+
+Mit einer Sicherung von `/admin/backup`:
+
+```bash
+npm run db:import -- ~/Downloads/zir-backup-....json
+```
+
+Sind schon Daten da, braucht der Import `--replace` und **ersetzt sie dann**.
+
+Ohne Sicherung: unter `/admin/sync-episodes` einmal den RSS-Abgleich starten,
+danach bei Bedarf den bisherigen Redaktionsplan einspielen:
+
+```bash
+npm run db:seed -- db/seed/studio_import_redaktionsplan.sql
+```
+
+**Produktionsnah testen** (derselbe Container wie auf dem Server):
+
+```bash
+docker compose up --build
+```
+
+Läuft dann auf http://localhost:8080. Ist der Port belegt:
+
+```bash
+WEB_PORT=8081 docker compose up --build
+```
+
+### B. Auf dem Server (Coolify)
+
+Coolify baut aus GitHub. Was nicht committet **und** gepusht ist, kommt dort
+nicht an.
+
+1. **Datenbank:** *New Resource* → PostgreSQL 17. Die **interne** Verbindungs-URL
+   kopieren, unter *Backups* einen täglichen Plan einschalten.
+2. **App:** *New Resource* → Public Repository →
+   `https://github.com/herbtobias/podcast-website`, Branch `vps-deploy-studio`
+   (nach dem Merge `vps-deploy`), Build Pack **Dockerfile**, *Ports Exposes* `3000`.
+3. **Variable:** `DATABASE_URL` = interne URL aus Schritt 1, **ohne** Haken
+   „Build Variable“. Mehr ist nicht Pflicht; die Studio-Variablen stehen
+   [unten](#umgebungsvariablen). `DEV_ADMIN` auf dem Server **nie** setzen.
+4. **Domain** (vorerst die Testdomain) eintragen, Healthcheck `/healthz` auf
+   Port `3000`.
+5. **Deploy.** Im Log steht am Ende `Server laeuft auf http://localhost:3000`.
+6. **Admin anlegen**, bei der App unter *Terminal* (Passwort mindestens 12 Zeichen),
+   danach den Anzeigenamen im Studio setzen:
+
+   ```bash
+   node cli.mjs admin-password deine@mail.de
+   ```
+
+   ```bash
+   node cli.mjs studio-member deine@mail.de Vorname
+   ```
+
+7. **Daten einspielen:** siehe [deploy/README.md](deploy/README.md#7-daten-und-admin-login).
+8. **Prüfen:** `/healthz` antwortet `ok`, `/api/episodes` liefert die Folgen,
+   `/login` funktioniert.
+
+Alles Optionale (KI-Schlüssel, E-Mail, Connector) steht in der
+[Checkliste zur Inbetriebnahme](deploy/inbetriebnahme.md).
+
+### KI einrichten
+
+Ohne Einrichtung kopieren die KI-Knöpfe einen Auftrag, den du in Claude, ChatGPT
+oder Gemini einfügst. Soll der Server selbst antworten:
+
+1. Schlüssel unter https://openrouter.ai/keys erzeugen. Guthaben ist nicht nötig.
+2. Als `OPENROUTER_API_KEY` eintragen: lokal in `.env`, dann `npm run dev` neu
+   starten; in Coolify als Umgebungsvariable der App, dann neu deployen.
+3. Im Studio unter *Einstellungen → KI* auf **Bei OpenRouter abrufen**, ein Modell
+   **hinzufügen**. Das erste ist gleich aktiv.
+
+Angeboten und aufgerufen werden nur kostenlose Textmodelle; der Preis wird vor
+jedem Aufruf geprüft. Ist das aktive Modell überlastet, springen die anderen der
+Liste ein, deshalb lohnen zwei oder drei. Höchstens 45 Aufrufe am Tag. Eine
+Websuche gibt es nicht. Kostenlose Anbieter dürfen Eingaben oft speichern oder
+zum Training nutzen, und Transkripte und Gastnamen gehen mit.
+
+### Wenn es nicht läuft
+
+| Meldung oder Symptom | Ursache |
+|---|---|
+| `Cannot connect to the Docker daemon` | Docker Desktop ist nicht gestartet |
+| `ECONNREFUSED` beim Start | Datenbank läuft nicht: `npm run db:up` |
+| `EADDRINUSE` | Port 3001 oder 5173 belegt, meist läuft `npm run dev` schon |
+| 502 Bad Gateway in Coolify | *Ports Exposes* ist nicht `3000` |
+| Seite ist leer | noch keine Daten, siehe Schritt 4 |
 
 ## Scripts
 
@@ -91,9 +200,6 @@ docker compose up --build   # http://localhost:8080 (belegt? WEB_PORT=8081 davor
 | `npm run db:seed -- <datei.sql>` | Datei aus `db/seed/` einspielen (Redaktionsplan, fehlende Transkripte) |
 | `npm run studio:token -- <email> <name>` | Schlüssel für den Studio-Connector (`tools/mcp-studio`) |
 | `npm run studio:member -- <email> <Name>` | Anzeigenamen im Studio setzen |
-| `npm run dev:stella` | Stella lokal (UI 5174, API 3002, Datenbank `stella`), siehe [stella/README.md](stella/README.md) |
-| `npm run build:stella` | Stella bauen (Typecheck, Bundle, Server) |
-| `npm run stella:owner -- <email>` / `stella:token -- <name> [projekt-id]` | Stella-Besitzer anlegen / Stella-Schlüssel ausstellen |
 
 ### Umgebungsvariablen
 
@@ -108,12 +214,9 @@ Der Server liest sie zur Laufzeit; keine davon landet im Browser-Bundle.
 | `SERVE_STATIC` | an | `0` = nur API, kein Frontend (so läuft die API unter `npm run dev`) |
 | `STATIC_DIR` | `dist` | Ordner mit dem Vite-Bundle |
 | `MIGRATIONS_DIR` | `db/migrations` | Ordner mit den SQL-Migrationen |
-| `OPENROUTER_API_KEY` | — | Studio: KI-Knöpfe über OpenRouter (Modell wählt man im Studio) |
+| `OPENROUTER_API_KEY` | — | Studio: KI-Knöpfe über OpenRouter, nur kostenlose Modelle (siehe [KI einrichten](#ki-einrichten)) |
 | `RESEND_API_KEY`, `STUDIO_MAIL_FROM`, `STUDIO_SITE_URL` | — | Studio: E-Mail-Hinweise |
 | `STUDIO_SOCIAL_WEBHOOK_URL`, `STUDIO_SOCIAL_WEBHOOK_SECRET` | — | Studio: Beiträge gebündelt an n8n o. ä. senden |
-| `POSTIZ_URL`, `POSTIZ_API_KEY` (`POSTIZ_API_URL`) | — | Studio: Beiträge als Entwurf an Postiz, Rückmeldung „gepostet“ ([deploy/postiz.md](deploy/postiz.md)) |
-| `STELLA_URL`, `STELLA_API_KEY` (`STELLA_PROJECT_ID`) | — | Studio: Beiträge an Stella, Rückmeldung „gepostet“ ([deploy/stella.md](deploy/stella.md)) |
-| `STELLA_SSO_SECRET` | — | Einmal-Anmeldung in Stella über den Admin (gleicher Wert bei Stella) |
 
 In Coolify ist nur `DATABASE_URL` Pflicht; die Studio-Variablen sind optional.
 
@@ -128,9 +231,7 @@ In Coolify ist nur `DATABASE_URL` Pflicht; die Studio-Variablen sind optional.
 | `/episode/:episodeNumber` | Episodenseite mit Player, Transkript, Links, Schema.org-Daten |
 | `/login` | Admin-Login (E-Mail + Passwort) |
 | `/admin` | Admin-Bereich (geschützt), startet im Redaktionsplan |
-| `/admin/studio/…` | Studio: Redaktionsplan, Folgen-Fahrplan (`folge/:id`), Themen suchen, Kalender, Archiv, Bericht, Gastauftritte, Einstellungen |
-| `/admin/stella` | Weiterleitung nach Stella mit Einmal-Anmeldung |
-| `/admin/anleitung/:id` | Anleitungen für Stella und Postiz |
+| `/admin/studio/…` | Studio: Redaktionsplan, Folgen-Fahrplan (`folge/:id`), Themen suchen, Archiv, Bericht, Gastauftritte, Einstellungen |
 | `/admin/transcriptions` | Transkripte pflegen |
 | `/admin/links` | weiterführende Links pro Episode pflegen |
 | `/admin/sync-episodes` | RSS-Sync manuell anstoßen |
@@ -178,17 +279,13 @@ Anchor-RSS-Feed
 | `schema_migrations` | welche Migrationen schon gelaufen sind |
 | `studio_*` | Studio: Themen, Freigaben, Vorbereitung, Fakten, Clips, Beiträge, Gäste, KI-Protokoll, Einstellungen, Dateien |
 
-**Stella** ist ein eigener Dienst in `stella/` mit eigener Datenbank `stella`
-und eigenen Migrationen (`stella/db/migrations/`); Überblick in
-[stella/README.md](stella/README.md).
-
 Die Migrationen liegen in `db/migrations/`. `supabase/` ist das alte Backend
 und wird nur noch als Referenz aufgehoben, bis `main` umgestellt ist.
 
 ### Admin-Zugang
 
 Login mit E-Mail und Passwort. Konten gibt es nur für Admins. Lokal ist
-`admin@zir.test` / `zukunft` schon eingerichtet (siehe [Lokal starten](#lokal-starten)).
+`admin@zir.test` / `zukunft` schon eingerichtet (siehe [Server zum Laufen bringen](#server-zum-laufen-bringen)).
 
 #### Passwort setzen oder ändern
 
@@ -243,6 +340,4 @@ Bitte keine Passwörter weitergeben, sondern einladen:
 - [AGENTS.md](AGENTS.md) — Regeln, Fallstricke, bekannte Baustellen
 - [deploy/inbetriebnahme.md](deploy/inbetriebnahme.md) — **Checkliste: alles, was bis zum vollständigen Betrieb eingetragen werden muss**
 - [deploy/README.md](deploy/README.md) — Deployment auf Coolify und Umzug von Bolt
-- [deploy/stella.md](deploy/stella.md), [deploy/postiz.md](deploy/postiz.md) — Stella und Postiz einrichten
-- [stella/README.md](stella/README.md), [stella/mcp/README.md](stella/mcp/README.md) — Stella und ihr Claude-Connector
 - [tools/mcp-studio/README.md](tools/mcp-studio/README.md) — Studio-Connector

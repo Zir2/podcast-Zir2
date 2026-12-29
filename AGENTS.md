@@ -44,12 +44,11 @@ Deployment: [deploy/README.md](deploy/README.md).
    Der Container hat kein Volume; alles, was einen Deploy ueberleben muss,
    gehoert in die Datenbank. `studio_files` ist bewusst nicht in `BACKUP_TABLES`
    (Groesse, unterschriebene Formulare) - gesichert wird sie mit dem Postgres-Backup.
-10. **Stella (`stella/`) ist ein eigener Dienst** mit eigener Datenbank, eigenen
-   Migrationen (`stella/db/migrations/`) und eigenem Container (`stella/Dockerfile`,
-   Anleitung `deploy/stella.md`). Die Webseite spricht Stella nur ueber HTTP an
-   (`STELLA_URL` + Schluessel), nie ueber deren Datenbank. Stella-Tabellen gehoeren
-   nicht in `BACKUP_TABLES`. Der Connector `stella/mcp` hat eigene `node_modules`/`dist`/`.env`
-   (nicht committen). Tests: `tests/stella-*.test.ts`.
+
+10. **Seiten unter `/admin` nur aus `src/studio/ui/` bauen.** Farben über die
+    `studio-*`-Variablen, Rückmeldungen über `toast()`, Rückfragen über
+    `confirmDialog()` statt `window.confirm`. Werte und Bausteine:
+    [src/studio/ui/DESIGN.md](src/studio/ui/DESIGN.md).
 
 ## Fallstricke
 

@@ -9,7 +9,7 @@ export const STEPS: { key: StepKey; label: string; hint: string }[] = [
   { key: 'vorbereitung', label: 'Vorbereitung', hint: 'Persönlicher Spickzettel und Fakten' },
   { key: 'aufnahme', label: 'Aufnahme', hint: 'Text der Aufnahme mit Sprechern' },
   { key: 'veroeffentlichen', label: 'Veröffentlichen', hint: 'Shownotes, Kapitel, Clips' },
-  { key: 'social', label: 'Social Media', hint: 'Video-Prompts, Kalender, 7-Tage-Abrufe' },
+  { key: 'social', label: 'Social Media', hint: 'Video-Prompts, Beiträge, 7-Tage-Abrufe' },
 ];
 
 export interface StepFacts {

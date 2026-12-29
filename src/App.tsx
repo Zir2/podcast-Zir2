@@ -20,11 +20,8 @@ const AdminAnalyticsPage = lazy(() => import('./pages/AdminAnalyticsPage'));
 const AdminBackupPage = lazy(() => import('./pages/AdminBackupPage'));
 const StudioPage = lazy(() => import('./studio/StudioPage'));
 const SettingsPage = lazy(() => import('./studio/SettingsPage'));
-const StellaLoginPage = lazy(() => import('./studio/StellaLoginPage'));
-const GuidePage = lazy(() => import('./pages/GuidePage'));
 const ArchivePage = lazy(() => import('./studio/ArchivePage'));
 const TopicFinderPage = lazy(() => import('./studio/TopicFinderPage'));
-const SocialCalendarPage = lazy(() => import('./studio/SocialCalendarPage'));
 const EpisodePage = lazy(() => import('./studio/EpisodePage'));
 const ReportPage = lazy(() => import('./studio/ReportPage'));
 const AppearancesPage = lazy(() => import('./studio/AppearancesPage'));
@@ -73,13 +70,10 @@ function App() {
           <Route path="studio" element={<StudioPage />} />
           <Route path="studio/folge/:topicId" element={<EpisodePage />} />
           <Route path="studio/themenfinder" element={<TopicFinderPage />} />
-          <Route path="studio/kalender" element={<SocialCalendarPage />} />
           <Route path="studio/archiv" element={<ArchivePage />} />
           <Route path="studio/bericht" element={<ReportPage />} />
           <Route path="studio/gastauftritte" element={<AppearancesPage />} />
           <Route path="studio/einstellungen" element={<SettingsPage />} />
-          <Route path="stella" element={<StellaLoginPage />} />
-          <Route path="anleitung/:id" element={<GuidePage />} />
           <Route path="transcriptions" element={<AdminTranscriptionsPage />} />
           <Route path="links" element={<AdminLinksPage />} />
           <Route path="analytics" element={<AdminAnalyticsPage />} />

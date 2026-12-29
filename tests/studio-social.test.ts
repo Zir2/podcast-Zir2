@@ -7,6 +7,7 @@ import {
   isPostOverdue,
   normalizePlatform,
   parseSocialResult,
+  PLATFORM_LABELS,
   sortCalendarPosts,
   type StudioSocialPost,
 } from '../src/studio/social';
@@ -157,7 +158,7 @@ describe('Aktive Kanäle', () => {
   });
 });
 
-describe('Cloud-Video-Links & offene Webhook-Schnittstelle (n8n / Postiz)', () => {
+describe('Cloud-Video-Links & offene Webhook-Schnittstelle (z. B. n8n)', () => {
   it('prüft http(s) beim Speichern des Cloud-Video-Links am Clip', async () => {
     let savedPatch: Record<string, unknown> | null = null;
     setRepo({
@@ -241,5 +242,14 @@ describe('Cloud-Video-Links & offene Webhook-Schnittstelle (n8n / Postiz)', () =
     expect(updates).toEqual([
       { post_id: 'p-1', status: 'veroeffentlicht', published_url: 'https://www.tiktok.com/@zir/video/123' },
     ]);
+  });
+});
+
+describe('Kanal X', () => {
+  it('ist im Studio bekannt und wird aus KI-Antworten erkannt', () => {
+    expect(PLATFORM_LABELS.x).toBe('X');
+    expect(normalizePlatform('X')).toBe('x');
+    expect(normalizePlatform('Twitter')).toBe('x');
+    expect(normalizePlatform('twitter/x')).toBeNull();
   });
 });

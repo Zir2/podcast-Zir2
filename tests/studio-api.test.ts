@@ -41,6 +41,13 @@ let sql: Sql;
 let app: ReturnType<typeof createApp>;
 const sent: { url: string; body: Record<string, unknown> }[] = [];
 let aiResponse: Record<string, unknown> = {};
+let busyModel = '';
+const freeModel = (id: string) => ({ id, name: id, context_length: 1000, pricing: { prompt: '0', completion: '0' } });
+const openRouterModels = [
+  freeModel('test/frei:free'),
+  freeModel('test/ersatz:free'),
+  { id: 'test/bezahlt', pricing: { prompt: '0.000001', completion: '0.000002' } },
+];
 
 const PATRICK = 'patrick@test.invalid';
 const TOBIAS = 'tobias@test.invalid';
@@ -76,7 +83,12 @@ describe.skipIf(!available)('Studio-API', () => {
     const fetchFn = (async (url: string | URL, init?: RequestInit) => {
       const body = JSON.parse(String(init?.body ?? '{}'));
       sent.push({ url: String(url), body });
-      if (String(url).includes('openrouter')) return new Response(JSON.stringify(aiResponse), { status: 200 });
+      if (String(url).endsWith('/models')) return new Response(JSON.stringify({ data: openRouterModels }), { status: 200 });
+      if (String(url).includes('openrouter')) {
+        const model = JSON.parse(String(init?.body)).model as string;
+        if (model === busyModel) return new Response('{}', { status: 429 });
+        return new Response(JSON.stringify(aiResponse), { status: 200 });
+      }
       return new Response('{}', { status: 200 });
     }) as typeof fetch;
     app = createApp({
@@ -195,7 +207,7 @@ describe.skipIf(!available)('Studio-API', () => {
   it('Einstellungen: Zahlen als Zahl, Listen als Liste', async () => {
     const s = await db(PATRICK, {
       op: 'update', table: 'studio_ai_settings', eq: { id: 1 },
-      patch: { model: 'anthropic/claude-sonnet', monthly_limit_usd: 2.5, active_platforms: ['tiktok', 'linkedin'], notify_email: true },
+      patch: { monthly_limit_usd: 2.5, active_platforms: ['tiktok', 'linkedin'], notify_email: true },
     });
     expect(s.json).toMatchObject({ monthly_limit_usd: 2.5, active_platforms: ['tiktok', 'linkedin'] });
   });
@@ -206,14 +218,18 @@ describe.skipIf(!available)('Studio-API', () => {
       row: { kind: 'paket', topic_id: topicId, mode: 'server', system_prompt: 'sys', prompt: 'Bitte Paket' },
     });
     const runId = (run.json as unknown as { id: string }).id;
+    // Nur kostenlose Modelle kommen auf die Liste
+    expect((await call('POST', '/api/admin/studio/ai/models', { as: PATRICK, body: { model_id: 'test/bezahlt' } })).status).toBe(400);
+    expect((await call('POST', '/api/admin/studio/ai/models', { as: PATRICK, body: { model_id: 'test/frei:free', activate: true } })).status).toBe(201);
+    expect((await call('POST', '/api/admin/studio/ai/models', { as: PATRICK, body: { model_id: 'test/ersatz:free' } })).status).toBe(201);
     aiResponse = {
       choices: [{ message: { content: '{"leitfaden":"x","fakten":[]}', annotations: [{ type: 'url_citation', url_citation: { url: 'https://quelle.test', title: 'Q' } }] } }],
       usage: { cost: 1.25, prompt_tokens: 10, completion_tokens: 20 },
     };
     const res = await call('POST', '/api/admin/studio/ai/run', { as: PATRICK, body: { run_id: runId } });
     expect(res.status).toBe(200);
-    const ai = sent.find((s) => s.url.includes('openrouter'))!;
-    expect(ai.body).toMatchObject({ model: 'anthropic/claude-sonnet', messages: [{ role: 'system' }, { role: 'user', content: 'Bitte Paket' }] });
+    const ai = sent.find((s) => s.url.endsWith('/chat/completions'))!;
+    expect(ai.body).toMatchObject({ model: 'test/frei:free', messages: [{ role: 'system' }, { role: 'user', content: 'Bitte Paket' }] });
 
     const [done] = (await db(PATRICK, { op: 'select', table: 'studio_runs', eq: { id: runId } })).json as unknown as Record<string, unknown>[];
     expect(done).toMatchObject({ status: 'fertig', cost_usd: 1.25, citations: [{ url: 'https://quelle.test', title: 'Q' }] });
@@ -223,10 +239,23 @@ describe.skipIf(!available)('Studio-API', () => {
 
     expect((await call('GET', '/api/admin/studio/month-cost', { as: PATRICK })).json).toEqual({ cost_usd: 1.25 });
     const run2 = await db(PATRICK, { op: 'insert', table: 'studio_runs', row: { kind: 'paket', mode: 'server', prompt: 'noch eins' } });
-    await db(PATRICK, { op: 'update', table: 'studio_ai_settings', eq: { id: 1 }, patch: { monthly_limit_usd: 1 } });
-    const limited = await call('POST', '/api/admin/studio/ai/run', { as: PATRICK, body: { run_id: (run2.json as unknown as { id: string }).id } });
+
+    // Ueberlastetes Modell: das naechste der Liste springt ein
+    busyModel = 'test/frei:free';
+    const run2Id = (run2.json as unknown as { id: string }).id;
+    expect((await call('POST', '/api/admin/studio/ai/run', { as: PATRICK, body: { run_id: run2Id } })).status).toBe(200);
+    const [second] = (await db(PATRICK, { op: 'select', table: 'studio_runs', eq: { id: run2Id } })).json as unknown as { model: string }[];
+    expect(second.model).toBe('test/ersatz:free');
+    busyModel = '';
+
+    // Tageslimit zaehlt jeden Aufruf, auch den abgewiesenen
+    const list = (await call('GET', '/api/admin/studio/ai/models', { as: PATRICK })).json;
+    expect(list).toMatchObject({ requestsToday: 3, dailyLimit: 45, apiKeyConfigured: true });
+    await sql`update studio_ai_usage set requests = 45`;
+    const run3 = await db(PATRICK, { op: 'insert', table: 'studio_runs', row: { kind: 'paket', mode: 'server', prompt: 'zu viel' } });
+    const limited = await call('POST', '/api/admin/studio/ai/run', { as: PATRICK, body: { run_id: (run3.json as unknown as { id: string }).id } });
     expect(limited.status).toBe(429);
-    expect(String(limited.json.error)).toContain('Monatslimit');
+    expect(String(limited.json.error)).toContain('Tageslimit');
   });
 
   it('E-Mail-Hinweis geht an das andere Mitglied', async () => {
@@ -299,7 +328,7 @@ describe.skipIf(!available)('Studio-API', () => {
     await call('POST', `/api/admin/studio/files/studio-einwilligungen/${keepGuestId}/1-form.pdf`, { as: PATRICK, body: { content_type: 'application/pdf', data } });
   });
 
-  it('Cloud-Links & Social-Webhook: sperrt ohne Gast-Einwilligung und uebergibt Video-Link an n8n/Postiz', async () => {
+  it('Cloud-Links & Social-Webhook: sperrt ohne Gast-Einwilligung und uebergibt Video-Link an den Webhook', async () => {
     const cfg = await call('GET', '/api/admin/studio/social/config', { as: PATRICK });
     expect(cfg.status).toBe(200);
     expect(cfg.json).toEqual({ configured: true });

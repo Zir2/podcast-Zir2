@@ -231,7 +231,7 @@ export function localPromptText(systemPrompt: string, prompt: string): string {
 export const loadSettings = () => repo.get<AiSettings>('studio_ai_settings', { id: 1 });
 
 export async function saveSettings(
-  patch: Partial<Pick<AiSettings, 'model' | 'monthly_limit_usd' | 'web_search' | 'active_platforms' | 'notify_email' | 'cloud_folder_url'>>,
+  patch: Partial<Pick<AiSettings, 'active_platforms' | 'notify_email' | 'cloud_folder_url'>>,
 ) {
   const clean: Record<string, unknown> = { ...patch };
   if ('cloud_folder_url' in patch) {
@@ -255,8 +255,6 @@ export async function saveTemplate(id: string, patch: Pick<PromptTemplate, 'syst
     ...patch, updated_at: new Date().toISOString(), updated_by_email: email,
   });
 }
-
-export const monthCostUsd = async () => Number(await repo.rpc<number>('studio_month_cost_usd')) || 0;
 
 export const loadPackage = (topicId: string) => repo.get<StudioPackage>('studio_packages', { topic_id: topicId });
 export const loadFacts = (topicId: string) =>
@@ -316,6 +314,14 @@ export async function completeLocalRun(run: StudioRun, resultText: string): Prom
   return repo.update<StudioRun>('studio_runs', { id: run.id }, {
     status: 'fertig', result: resultText, model: 'lokal (Chat)', finished_at: new Date().toISOString(),
   });
+}
+
+/** Lokalen Auftrag verwerfen, samt älteren offenen derselben Art. Es gibt kein Löschen (Kostenprotokoll). */
+export async function discardLocalRun(run: StudioRun): Promise<void> {
+  const open = await repo.list<StudioRun>('studio_runs', { eq: { kind: run.kind, mode: 'lokal', status: 'offen' } });
+  for (const r of open.filter(r => r.topic_id === run.topic_id && r.created_by_email === run.created_by_email)) {
+    await repo.update('studio_runs', { id: r.id }, { status: 'fehler', error: 'Verworfen', finished_at: new Date().toISOString() });
+  }
 }
 
 /**

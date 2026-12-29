@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BarChart3, TrendingUp, Users, Eye, Activity } from 'lucide-react';
+import { Page, PageHeader, Loading, Tabs, EmptyState, Section } from '../studio/ui';
 import {
   getAnalyticsStats,
   getPopularPages,
@@ -55,188 +55,57 @@ export default function AdminAnalyticsPage() {
     });
   };
 
+  const numbers = [
+    { label: 'Besuche', value: stats?.uniqueSessions ?? 0 },
+    { label: 'Seitenaufrufe', value: stats?.totalPageViews ?? 0 },
+    { label: 'Aktionen', value: stats?.totalEvents ?? 0 },
+    { label: 'Seiten je Besuch', value: stats?.uniqueSessions ? (stats.totalPageViews / stats.uniqueSessions).toFixed(1).replace('.', ',') : '0' },
+  ];
+  const ranking = (rows: { name: string; count: number }[]) => rows.length === 0 ? <EmptyState>Noch keine Daten.</EmptyState> : (
+    <ul className="divide-y divide-studio-line">
+      {rows.map(r => (
+        <li key={r.name} className="flex items-center justify-between gap-4 py-2 text-sm">
+          <span className="min-w-0 truncate">{r.name}</span>
+          <span className="font-medium tabular-nums">{r.count}</span>
+        </li>
+      ))}
+    </ul>
+  );
+
   return (
-    <div className="min-h-screen bg-page-bg">
-      <div className="w-full px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-white mb-2">Analytics Dashboard</h1>
-          <p className="text-slate-400">Übersicht über Website-Nutzung und Interaktionen</p>
-        </div>
-
-        <div className="mb-6 flex gap-2">
-          <button
-            onClick={() => setTimeRange(7)}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              timeRange === 7
-                ? 'bg-cyan-500 text-slate-900'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Letzte 7 Tage
-          </button>
-          <button
-            onClick={() => setTimeRange(30)}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              timeRange === 30
-                ? 'bg-cyan-500 text-slate-900'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Letzte 30 Tage
-          </button>
-          <button
-            onClick={() => setTimeRange(90)}
-            className={`px-4 py-2 rounded-lg font-medium transition ${
-              timeRange === 90
-                ? 'bg-cyan-500 text-slate-900'
-                : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-            }`}
-          >
-            Letzte 90 Tage
-          </button>
-        </div>
-
-        {loading ? (
-          <div className="text-center py-12">
-            <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-cyan-400"></div>
-            <p className="text-slate-400 mt-4">Lade Analytics-Daten...</p>
+    <Page>
+      <PageHeader title="Besucher" description="Nutzung der öffentlichen Webseite. Gezählt wird nur mit Cookie-Zustimmung, der Admin-Bereich nicht." />
+      <Tabs label="Zeitraum" active={String(timeRange) as '7' | '30' | '90'} onChange={k => setTimeRange(Number(k) as 7 | 30 | 90)}
+        items={[{ key: '7', label: '7 Tage' }, { key: '30', label: '30 Tage' }, { key: '90', label: '90 Tage' }]} />
+      {loading ? <Loading /> : (
+        <>
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {numbers.map(n => (
+              <div key={n.label} className="rounded-surface border border-studio-line bg-studio-panel p-4 md:p-5">
+                <dt className="text-sm text-studio-muted">{n.label}</dt>
+                <dd className="mt-2 text-3xl font-semibold tabular-nums">{n.value}</dd>
+              </div>
+            ))}
+          </dl>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Section title="Beliebte Seiten">{ranking(popularPages.map(x => ({ name: x.page_path, count: x.view_count })))}</Section>
+            <Section title="Aktionen nach Art">{ranking(eventSummary.map(x => ({ name: x.event_type, count: x.event_count })))}</Section>
           </div>
-        ) : (
-          <>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-slate-400 text-sm font-medium">Sessions</h3>
-                  <Users className="h-5 w-5 text-cyan-400" />
-                </div>
-                <p className="text-3xl font-bold text-white">{stats?.uniqueSessions || 0}</p>
-              </div>
-
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-slate-400 text-sm font-medium">Seitenaufrufe</h3>
-                  <Eye className="h-5 w-5 text-cyan-400" />
-                </div>
-                <p className="text-3xl font-bold text-white">{stats?.totalPageViews || 0}</p>
-              </div>
-
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-slate-400 text-sm font-medium">Events</h3>
-                  <Activity className="h-5 w-5 text-cyan-400" />
-                </div>
-                <p className="text-3xl font-bold text-white">{stats?.totalEvents || 0}</p>
-              </div>
-
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-slate-400 text-sm font-medium">Ø Seiten/Session</h3>
-                  <TrendingUp className="h-5 w-5 text-cyan-400" />
-                </div>
-                <p className="text-3xl font-bold text-white">
-                  {stats?.uniqueSessions
-                    ? (stats.totalPageViews / stats.uniqueSessions).toFixed(1)
-                    : '0'}
-                </p>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <h3 className="text-xl font-semibold text-white mb-4 flex items-center gap-2">
-                  <BarChart3 className="h-5 w-5 text-cyan-400" />
-                  Beliebte Seiten
-                </h3>
-                <div className="space-y-3">
-                  {popularPages.length === 0 ? (
-                    <p className="text-slate-400 text-sm">Keine Daten verfügbar</p>
-                  ) : (
-                    popularPages.map((page, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between py-2 border-b border-white/5"
-                      >
-                        <span className="text-slate-300 text-sm truncate flex-1 mr-4">
-                          {page.page_path}
-                        </span>
-                        <span className="text-cyan-400 font-medium">{page.view_count}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-              <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-                <h3 className="text-xl font-semibold text-white mb-4 flex items-center gap-2">
-                  <Activity className="h-5 w-5 text-cyan-400" />
-                  Event-Zusammenfassung
-                </h3>
-                <div className="space-y-3">
-                  {eventSummary.length === 0 ? (
-                    <p className="text-slate-400 text-sm">Keine Daten verfügbar</p>
-                  ) : (
-                    eventSummary.map((event, index) => (
-                      <div
-                        key={index}
-                        className="flex items-center justify-between py-2 border-b border-white/5"
-                      >
-                        <span className="text-slate-300 text-sm">{event.event_type}</span>
-                        <span className="text-cyan-400 font-medium">{event.event_count}</span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-slate-800 rounded-lg p-6 border border-white/10">
-              <h3 className="text-xl font-semibold text-white mb-4">Letzte Events</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b border-white/10">
-                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">
-                        Event-Typ
-                      </th>
-                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">
-                        Daten
-                      </th>
-                      <th className="text-left py-3 px-4 text-sm font-medium text-slate-400">
-                        Zeitpunkt
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recentEvents.length === 0 ? (
-                      <tr>
-                        <td colSpan={3} className="text-center py-8 text-slate-400">
-                          Keine Events verfügbar
-                        </td>
-                      </tr>
-                    ) : (
-                      recentEvents.map((event) => (
-                        <tr key={event.id} className="border-b border-white/5">
-                          <td className="py-3 px-4 text-sm text-slate-300">
-                            {event.event_type}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-slate-400">
-                            {event.event_data
-                              ? JSON.stringify(event.event_data).substring(0, 50) + '...'
-                              : '-'}
-                          </td>
-                          <td className="py-3 px-4 text-sm text-slate-400">
-                            {formatDate(event.created_at)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          <Section title="Letzte Aktionen">
+            {recentEvents.length === 0 ? <EmptyState>Noch keine Aktionen.</EmptyState> : (
+              <ul className="divide-y divide-studio-line">
+                {recentEvents.map(e => (
+                  <li key={e.id} className="grid gap-1 py-2 text-sm md:grid-cols-[12rem_1fr_auto] md:gap-4">
+                    <span className="font-medium">{e.event_type}</span>
+                    <span className="min-w-0 truncate text-studio-muted">{e.event_data ? JSON.stringify(e.event_data) : '–'}</span>
+                    <span className="tabular-nums text-studio-muted">{formatDate(e.created_at)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Section>
+        </>
+      )}
+    </Page>
   );
 }

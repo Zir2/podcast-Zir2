@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { migrationPart } from './migrationPart';
-import { buildOpenRouterBody, limitError, parseOpenRouterResponse } from '../shared/studioAiCore';
+import { buildOpenRouterBody, parseOpenRouterResponse } from '../shared/studioAiCore';
 import { localPromptText, parsePackageResult, renderTemplate, topicVars } from '../src/studio/ai';
 import { readFileSync } from 'fs';
 
@@ -30,11 +30,6 @@ describe('OpenRouter-Anfrage', () => {
     expect(() => parseOpenRouterResponse({ choices: [{ message: { content: '' } }] })).toThrow('leere Antwort');
   });
 
-  it('stoppt beim Monatslimit', () => {
-    expect(limitError(2, 10)).toBeNull();
-    expect(limitError(10, 10)).toContain('Monatslimit erreicht');
-    expect(limitError(0, 0)).toContain('ausgeschaltet');
-  });
 });
 
 describe('Vorlagen und Paket-Ergebnis', () => {

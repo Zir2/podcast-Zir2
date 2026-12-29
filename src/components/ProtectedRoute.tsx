@@ -22,7 +22,7 @@ export default function ProtectedRoute({ children }: ProtectedRouteProps) {
   }
 
   if (!user) {
-    // Ziel merken: nach dem Anmelden geht es dorthin zurück (z. B. /admin/stella aus Stella).
+    // Ziel merken: nach dem Anmelden geht es dorthin zurück.
     return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   }
 

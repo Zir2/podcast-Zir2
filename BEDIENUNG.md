@@ -9,17 +9,15 @@ mit fünf Schritten. Ein Häkchen zeigt, was erledigt ist, und die Seite öffnet
 
 ## Das Menü (`/admin`)
 
-Am PC links eine Seitenleiste, am Handy unten eine Leiste (Plan, Themen, Kalender, Archiv, „Mehr“).
+Am PC links eine Seitenleiste, am Handy unten eine Leiste (Plan, Themen, Archiv, „Mehr“).
 
-- **Studio:** Redaktionsplan, Themen suchen, Social-Media-Kalender, Alte Folgen durchsuchen, Zahlen & Bericht,
+- **Studio:** Redaktionsplan, Themen suchen, Archiv, Zahlen,
   Gastauftritte, Einstellungen.
-- **Stella:** „Stella öffnen“ (ohne zweites Login) und „Anleitung“. Steht dort „Einrichten …“, ist Stella noch nicht angebunden.
-- **Postiz:** „Postiz öffnen“ und „Anleitung“, sonst „Einrichten …“.
 - **Webseite:** Transkripte, Links, Analytics, Episoden-Sync, Backup, Webseite ansehen.
 
 ## Redaktionsplan (`/admin/studio`)
 
-- **Reiter:** **Themenideen** (oben „Geplante Folgen“ mit Nummer, darunter „Ideen“), **Archiv** (erschienen), **Abgelehnt**.
+- **Reiter:** **Geplant** (mit Folgennummer), **Ideen**, **Archiv** (erschienen), **Abgelehnt**.
 - **Suche** über alle Reiter, auch in den Transkripten erschienener Folgen („Im Transkript: …“).
 - **Farbpunkte (Anfangsbuchstabe):** eure Freigabe. Grün = passt, Gelb = Änderung gewünscht, Rot = nicht dieses Thema.
   Stehen beide auf Grün, gilt ein Vorschlag als „Angenommen“ und bekommt die nächste freie Folgennummer (wenn noch keine
@@ -49,10 +47,10 @@ typische Fragen, Rolle). Daraus entsteht die persönliche Vorbereitung.
 
 Jeder KI-Knopf arbeitet auf eine von zwei Arten, ihr müsst nichts auswählen:
 
-- **OpenRouter eingerichtet:** Der Knopf erledigt alles selbst, mit dem Modell aus den Einstellungen. Kosten werden
-  mitgezählt; beim Monatslimit (Standard 10 USD) ist Schluss.
+- **OpenRouter eingerichtet:** Der Knopf erledigt alles selbst, mit dem aktiven Modell aus den Einstellungen. Es sind nur
+  kostenlose Modelle möglich, höchstens 45 Aufrufe am Tag.
 - **Kopieren und einfügen:** Der Knopf kopiert einen Auftrag. Claude, ChatGPT oder Gemini öffnen, einfügen (Strg+V),
-  die ganze Antwort kopieren, zurück auf der Seite einfügen, „Übernehmen“. Geht immer, auch ohne OpenRouter.
+  die ganze Antwort kopieren, zurück auf der Seite einfügen, „Übernehmen“. Geht immer, auch ohne OpenRouter. Den Auftragstext seht ihr dabei auch auf der Seite (auch mit OpenRouter: „Auftrag anzeigen und selbst ausführen“).
 - **Mit Studio-Connector** (Claude Desktop, Claude Code, Gemini CLI): Statt einzufügen dort sagen „Erledige den offenen
   Studio-Auftrag“, dann hier „Antwort vom Connector holen“ und „Übernehmen“. Einrichtung: `tools/mcp-studio/README.md`.
 
@@ -72,48 +70,9 @@ Im Schritt „Thema“ unter „Gäste“ eintragen. „Formular drucken“, unt
 die Einwilligung auf „Erteilt“. Solange ein Gast nicht eingewilligt hat, sind Clips und Social Media gesperrt. Widerruft
 jemand, auf „Widerrufen“ stellen; das Studio zeigt dann, was ihr von Hand entfernen müsst.
 
-## Anleitungen für Stella und Postiz
-
-Im Admin-Menü steht unter **Stella** und **Postiz** jeweils „Anleitung“ (`/admin/anleitung/stella`,
-`/admin/anleitung/postiz`), in Stella selbst unter „Anleitung“. Im Schritt „Social Media“ und in Stella
-auf „Zu posten“ gibt es die aufklappbare Box **„Kurz erklärt“**. Alle Texte stehen an einer Stelle:
-`shared/anleitungen.ts` – wer einen Ablauf ändert, passt sie dort an.
-
-## Beiträge an Stella übergeben (optional)
-
-Wenn Stella angebunden ist (Anleitung: `deploy/stella.md`), steht in Schritt 5 **„An Stella senden (von Hand posten)“**.
-Je Folge entsteht in Stella eine Kampagne, je Beitrag ein Beitrag, je Clip mit Video-Link ein Medium. Danach führt
-**„In Stella posten“** direkt zur Liste „Zu posten“ dieser Folge: Text kopieren, Video öffnen, Plattform öffnen, posten,
-„Gepostet“ drücken. Erneut senden aktualisiert, legt nichts doppelt an.
-
-## Rückmeldung „gepostet“
-
-Was in Stella als gepostet eingetragen oder in Postiz veröffentlicht wurde, übernimmt das Studio von selbst, sobald
-ihr Schritt 5 der Folge öffnet: Der Beitrag steht dann auf „Veröffentlicht“, mit Link zum Beitrag, wenn Stella bzw.
-Postiz ihn kennt. Von Hand gibt es dafür den Knopf **„Gepostet-Status holen“**. Ein Link, den ihr selbst eingetragen
-habt, wird nie überschrieben, und nichts wird zurückgesetzt. Meldet Postiz einen Fehler beim Veröffentlichen, steht er
-am Beitrag.
-
-## Beiträge an Postiz übergeben (optional)
-
-Wenn Postiz eingerichtet ist (Anleitung: `deploy/postiz.md`), steht in Schritt 5 der Knopf
-**„An Postiz senden (als Entwurf)“**. Er legt jeden noch nicht übergebenen Beitrag als Entwurf im
-passenden Postiz-Kanal an – mit Text, Hashtags und, wenn der Google-Drive-Link es zulässt, dem
-Clip-Video. Eingeplant und veröffentlicht wird danach in Postiz („Postiz öffnen“ im Menü).
-
-- Am Beitrag steht danach „Als Entwurf an Postiz übergeben am …“. Ein zweiter Klick legt ihn nicht
-  doppelt an; dafür gibt es am Beitrag „Erneut senden“.
-- Ist ein Kanal in Postiz nicht verbunden, wird der Beitrag übersprungen und das steht dabei.
-- Kommt das Video nicht mit, steht „Video bitte in Postiz anhängen“. Meist hilft es, die Datei in
-  Google Drive auf **„Jeder mit dem Link“** freizugeben.
-- Welche Kanäle verbunden sind, zeigt **Einstellungen → Postiz**.
-- Ohne Postiz funktioniert alles andere genauso wie vorher. An- und abschalten: die Variablen `POSTIZ_URL` und
-  `POSTIZ_API_KEY` bei der Webseite in Coolify setzen bzw. löschen und neu deployen. Für Stella gilt dasselbe mit
-  `STELLA_URL` und `STELLA_API_KEY`.
-
 ## Zahlen und Monatsbericht
 
-Menü „Zahlen & Bericht“. Einmal im Monat die Gesamt-Statistik aus Spotify for Creators als CSV hochladen.
+Menü „Zahlen“. Einmal im Monat die Gesamt-Statistik aus Spotify for Creators als CSV hochladen.
 Auffällige Ausreißer werden markiert und nicht mitgezählt. „Als Text kopieren“ für Tobias oder die Notizen.
 
 ## Wenn etwas nicht klappt

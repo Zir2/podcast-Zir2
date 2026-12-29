@@ -13,6 +13,89 @@
   }
 }
 
+/* Look des Admin-Bereichs (/admin). Gilt nur unterhalb von .studio (AdminLayout),
+   die oeffentliche Seite kennt diese Farben nicht. Hell, ein Blau (accent) fuer
+   Hauptaktion, aktive Auswahl und Fokus; Pastell nur fuer Kennzahlen und Nummern. */
+@layer components {
+  .studio {
+    --studio-page: 244 246 251;
+    --studio-nav: 255 255 255;
+    --studio-panel: 255 255 255;
+    --studio-field: 238 241 247;
+    --studio-ink: 22 27 46;
+    --studio-muted: 84 92 114;
+    --studio-line: 228 232 241;
+    --studio-accent: 47 98 232;
+    --studio-on-accent: 255 255 255;
+    --studio-ok: 20 108 62;
+    --studio-wait: 122 80 0;
+    --studio-danger: 184 38 48;
+    --studio-tint-blue: 219 231 255;
+    --studio-tint-blue-ink: 22 50 122;
+    --studio-tint-green: 226 245 196;
+    --studio-tint-green-ink: 47 77 11;
+    --studio-tint-pink: 251 224 240;
+    --studio-tint-pink-ink: 115 24 76;
+    --studio-tint-yellow: 255 237 189;
+    --studio-tint-yellow-ink: 94 63 0;
+    --studio-tint-red: 253 226 226;
+    --studio-tint-red-ink: 140 29 36;
+    color-scheme: light;
+    accent-color: rgb(var(--studio-accent));
+    caret-color: rgb(var(--studio-accent));
+    scrollbar-color: rgb(var(--studio-line)) transparent;
+  }
+
+
+  .studio ::selection {
+    background: rgb(var(--studio-accent) / 0.2);
+    color: rgb(var(--studio-ink));
+  }
+
+  .studio :focus-visible {
+    outline: 2px solid rgb(var(--studio-accent));
+    outline-offset: 2px;
+  }
+
+  /* Bewegung: kurz, weich auslaufend, eine Sache pro Schritt */
+  .studio .studio-glide {
+    transition: transform 320ms cubic-bezier(0.22, 0.8, 0.2, 1), width 320ms cubic-bezier(0.22, 0.8, 0.2, 1), height 320ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  }
+
+  .studio .studio-fill {
+    transition: transform 600ms cubic-bezier(0.22, 0.8, 0.2, 1);
+  }
+
+  .studio .studio-rise {
+    animation: studio-rise 420ms cubic-bezier(0.22, 0.8, 0.2, 1) backwards;
+  }
+
+  /* Karten nacheinander */
+  .studio button.studio-rise:nth-child(2) { animation-delay: 50ms; }
+  .studio button.studio-rise:nth-child(3) { animation-delay: 100ms; }
+  .studio button.studio-rise:nth-child(4) { animation-delay: 150ms; }
+
+  .studio .studio-pop {
+    animation: studio-rise 200ms cubic-bezier(0.22, 0.8, 0.2, 1) backwards;
+  }
+
+  @keyframes studio-rise {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .studio .studio-glide,
+    .studio .studio-fill { transition: none; }
+    .studio .studio-rise,
+    .studio .studio-pop { animation: none; }
+  }
+
+  /* Beim Ueberscrollen kein Blau der oeffentlichen Seite zeigen */
+  body:has(.studio) {
+    background: #f4f6fb;
+  }
+}
+
 @layer utilities {
   .reveal-on-scroll {
     @apply opacity-0 translate-y-6 transition-all duration-700 ease-out;
@@ -21,4 +104,9 @@
   .reveal-on-scroll.visible {
     @apply opacity-100 translate-y-0;
   }
+}
+
+/* Textlinks und Text-Knoepfe mindestens 24 px hoch anklickbar */
+.studio :where(a, button)[class*='hover:underline'] {
+  padding-block: 4px;
 }

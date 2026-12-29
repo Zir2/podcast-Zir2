@@ -1,29 +1,24 @@
+import { errorText } from './steps/errorText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Circle, CircleDot, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { loadStudio } from './studioService';
 import { STATUS_LABELS, StudioApproval, StudioMember, StudioTopic, summarizeApprovals } from './types';
-import { AiSettings, loadFacts, loadGuides, loadPackage, loadSettings, monthCostUsd } from './ai';
+import { AiSettings, loadFacts, loadGuides, loadPackage, loadSettings } from './ai';
 import { loadSegments } from './transcript';
 import { loadClips, PackageExtra } from './post';
 import { loadSocialPosts } from './social';
 import { useCurrentMemberId } from './useCurrentMember';
 import TopicEditor from './TopicEditor';
+import { Stepper } from './ui/Stepper';
 import PreparationStep from './steps/PreparationStep';
 import RecordingStep from './steps/RecordingStep';
 import PublishStep from './steps/PublishStep';
 import SocialStep from './steps/SocialStep';
-import { errorText } from './steps/ui';
 import GuestsPanel from './steps/GuestsPanel';
 import { consentBlock, loadGuests, type StudioGuest } from './guests';
-import { firstOpenStep, STEPS, stepStates, type StepFacts, type StepKey, type StepState } from './steps/progress';
-
-const ICON: Record<StepState, JSX.Element> = {
-  fertig: <Check className="h-4 w-4 text-emerald-400" />,
-  angefangen: <CircleDot className="h-4 w-4 text-amber-300" />,
-  offen: <Circle className="h-4 w-4 text-slate-500" />,
-  spaeter: <Circle className="h-4 w-4 text-slate-700" />,
-};
+import { firstOpenStep, STEPS, stepStates, type StepFacts, type StepKey } from './steps/progress';
+import { Page, Loading } from './ui';
 
 export default function EpisodePage() {
   const { topicId = '' } = useParams();
@@ -33,7 +28,6 @@ export default function EpisodePage() {
   const [members, setMembers] = useState<StudioMember[]>([]);
   const [approvals, setApprovals] = useState<StudioApproval[]>([]);
   const [settings, setSettings] = useState<AiSettings | null>(null);
-  const [spent, setSpent] = useState(0);
   const [facts, setFacts] = useState<Omit<StepFacts, 'approval' | 'status'> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -69,10 +63,9 @@ export default function EpisodePage() {
   useEffect(() => {
     (async () => {
       try {
-        const [studio, s, c] = await Promise.all([loadStudio(), loadSettings(), monthCostUsd()]);
+        const [studio, s] = await Promise.all([loadStudio(), loadSettings()]);
         setTopics(studio.topics); setMembers(studio.members); setApprovals(studio.approvals);
-        setSettings(s); setSpent(c);
-        await refreshFacts();
+        setSettings(s);        await refreshFacts();
       } catch (e) {
         setError(errorText(e));
       } finally {
@@ -94,42 +87,25 @@ export default function EpisodePage() {
       setParams({ schritt: firstOpenStep(states) }, { replace: true });
     }
   }, [loading, topic, states, urlStep, setParams]);
-  const refreshSpent = async () => setSpent(await monthCostUsd());
 
   if (loading) {
-    return <div className="min-h-screen bg-page-bg flex items-center justify-center"><Loader2 className="h-10 w-10 animate-spin text-cyan-400" /></div>;
+    return <Page><Loading /></Page>;
   }
 
   return (
-    <div className="min-h-screen bg-page-bg text-white">
-      <main className="w-full px-4 md:px-8 py-8 space-y-6">
-        <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white">
+    <Page>
+        <Link to="/admin/studio" className="inline-flex items-center gap-2 text-sm text-studio-muted hover:text-studio-ink">
           <ArrowLeft className="h-4 w-4" /> Alle Themen
         </Link>
-        {!topic || !states ? <p className="text-rose-200">{error ?? 'Thema nicht gefunden.'}</p> : (<>
+        {!topic || !states ? <p className="text-studio-danger">{error ?? 'Thema nicht gefunden.'}</p> : (<>
           <div>
-            <p className="text-sm text-slate-400">{STATUS_LABELS[topic.status]}</p>
-            <h1 className="text-2xl md:text-3xl font-bold">
-              {topic.episode_number !== null && <span className="text-slate-500 mr-2">#{topic.episode_number}</span>}{topic.title}
+            <p className="text-sm text-studio-muted">{STATUS_LABELS[topic.status]}</p>
+            <h1 className="text-balance text-title font-semibold tracking-tight">
+              {topic.episode_number !== null && <span className="text-studio-muted mr-2">#{topic.episode_number}</span>}{topic.title}
             </h1>
           </div>
 
-          <nav aria-label="Schritte der Folge" className="overflow-x-auto">
-            <ol className="flex min-w-max gap-2" data-testid="stepper">
-              {STEPS.map((s, i) => (
-                <li key={s.key}>
-                  <button onClick={() => go(s.key)} aria-current={step === s.key ? 'step' : undefined}
-                    className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition-colors ${step === s.key ? 'border-cyan-400 bg-cyan-400/10' : 'border-white/10 hover:border-white/25'}`}>
-                    {ICON[states[s.key]]}
-                    <span>
-                      <span className="block text-sm font-medium">{i + 1}. {s.label}</span>
-                      <span className="block text-[11px] text-slate-400">{states[s.key] === 'spaeter' ? 'kommt bald' : s.hint}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-          </nav>
+          <Stepper steps={STEPS} states={states} active={step} onSelect={go} />
 
           {step === 'thema' && (<>
             <TopicEditor topic={topic} members={members} approvals={approvals} currentMemberId={currentMemberId} archive={archive}
@@ -143,7 +119,7 @@ export default function EpisodePage() {
             <GuestsPanel topicId={topic.id} onChanged={setGuests} />
           </>)}
           {step === 'vorbereitung' && (
-            <PreparationStep topic={topic} archive={archive} members={members} currentMemberId={currentMemberId} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} />
+            <PreparationStep topic={topic} archive={archive} members={members} currentMemberId={currentMemberId} settings={settings} onChanged={refreshFacts} />
           )}
           {step === 'aufnahme' && (
             <RecordingStep
@@ -157,22 +133,19 @@ export default function EpisodePage() {
           {/* Gäste mit Einwilligungsformular auch bei der Aufnahme, damit man sie dort findet */}
           {step === 'aufnahme' && <GuestsPanel topicId={topic.id} onChanged={setGuests} />}
           {step === 'veroeffentlichen' && (
-            <PublishStep topic={topic} settings={settings} spent={spent} onSpentChanged={refreshSpent} onChanged={refreshFacts} consentReason={block.reason} />
+            <PublishStep topic={topic} settings={settings} onChanged={refreshFacts} consentReason={block.reason} />
           )}
           {step === 'social' && (
             <SocialStep
               topic={topic}
               archive={archive}
               settings={settings}
-              spent={spent}
-              onSpentChanged={refreshSpent}
               onChanged={refreshFacts}
               onTopicUpdated={t => setTopics(l => l.map(x => (x.id === t.id ? t : x)))}
               consentReason={block.reason}
             />
           )}
         </>)}
-      </main>
-    </div>
+      </Page>
   );
 }

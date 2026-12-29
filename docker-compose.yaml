@@ -32,6 +32,8 @@ services:
       # Lokaler Admin admin@zir.test / zukunft (siehe server/devAdmin.ts).
       # Greift nur mit lokaler Datenbank - in Coolify nie setzen.
       DEV_ADMIN: "1"
+      # Studio-KI: aus der .env im Projektordner, leer = nur kopieren und einfuegen
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
     ports:
       # Port belegt? WEB_PORT=8081 docker compose up --build
       - "${WEB_PORT:-8080}:3000"
