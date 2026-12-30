@@ -5,6 +5,7 @@ import { EpisodeDetail } from '../types';
 import { getEpisodeByNumber } from '../lib/episodesService';
 import { SITE_URL, episodeDescription, episodeTitle } from '../../shared/seo';
 import { coverUrl } from '../lib/covers';
+import ShareButton from '../components/ShareButton';
 import AudioPlayer from '../components/AudioPlayer';
 import PlatformLinks from '../components/PlatformLinks';
 import HeroBackground from '../components/HeroBackground';
@@ -180,6 +181,7 @@ export default function EpisodeDetailPage() {
                 <Calendar className="marke-zeichen h-4 w-4 text-cyan-300" />
                 {episode.publishedDate}
               </span>
+              <ShareButton episode={episode.episode} title={episode.title} className="!rounded-full" />
             </div>
           </div>
 
