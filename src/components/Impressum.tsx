@@ -33,8 +33,8 @@ const Impressum: React.FC<ImpressumProps> = ({ isOpen, onClose }) => {
         <p>Telefon: 0176-61370317</p>
         <p>
           E-Mail:{" "}
-          <a href="mailto:zukunft-ist-relativ@gmail.com">
-            zukunft-ist-relativ@gmail.com
+          <a href="mailto:info@zirmail.de">
+            info@zirmail.de
           </a>
         </p>
 
