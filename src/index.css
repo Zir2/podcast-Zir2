@@ -79,6 +79,33 @@
   }
 
 
+  /* Dunkel: dieselben Namen, andere Werte (Schalter im Menue, AdminLayout) */
+  .studio[data-theme='dark'] {
+    --studio-page: 14 17 25;
+    --studio-nav: 19 23 33;
+    --studio-panel: 25 30 42;
+    --studio-field: 36 42 58;
+    --studio-ink: 232 235 244;
+    --studio-muted: 163 171 191;
+    --studio-line: 48 55 74;
+    --studio-accent: 128 166 255;
+    --studio-on-accent: 12 18 34;
+    --studio-ok: 112 212 154;
+    --studio-wait: 236 190 96;
+    --studio-danger: 255 133 140;
+    --studio-tint-blue: 32 48 86;
+    --studio-tint-blue-ink: 196 214 255;
+    --studio-tint-green: 36 58 36;
+    --studio-tint-green-ink: 200 236 160;
+    --studio-tint-pink: 66 34 60;
+    --studio-tint-pink-ink: 250 202 232;
+    --studio-tint-yellow: 68 52 22;
+    --studio-tint-yellow-ink: 255 222 150;
+    --studio-tint-red: 72 32 38;
+    --studio-tint-red-ink: 255 196 198;
+    color-scheme: dark;
+  }
+
   .studio ::selection {
     background: rgb(var(--studio-accent) / 0.2);
     color: rgb(var(--studio-ink));
@@ -125,6 +152,11 @@
   /* Beim Ueberscrollen kein Blau der oeffentlichen Seite zeigen */
   body:has(.studio) {
     background: #f4f6fb;
+  }
+
+  body:has(.studio[data-theme='dark']) {
+    background: #0e1119;
+    color-scheme: dark;
   }
 }
 

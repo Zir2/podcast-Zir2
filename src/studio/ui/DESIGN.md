@@ -7,7 +7,7 @@ Ausnahme: das Einwilligungsformular (Druckansicht).
 
 | Was | Werte |
 |---|---|
-| Farben | `studio-*` (Variablen unter `.studio` in `src/index.css`), keine Hex-Werte in Komponenten |
+| Farben | `studio-*` (Variablen unter `.studio` in `src/index.css`), keine Hex-Werte in Komponenten; hell und dunkel (`.studio[data-theme='dark']`), neue Variable immer in beiden |
 | Pastell | `studio-tint-{blue,green,pink,yellow,red}` mit `-ink` für die Schrift darauf |
 | Rundung | `rounded-control` 10 px, `rounded-surface` 16 px, `rounded-full` für Pillen. Einzige Abweichung: Einträge in `Tabs` |
 | Schrift | `text-title` Seitentitel, `text-lg font-semibold` Abschnitt, `text-sm` Text, `text-xs` Nebenangaben |

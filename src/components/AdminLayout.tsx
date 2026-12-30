@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Mic2,
+  Moon,
   PieChart,
   RefreshCw,
   Settings,
@@ -131,6 +132,10 @@ export default function AdminLayout() {
   const { pathname } = useLocation();
   const [moreOpen, setMoreOpen] = useState(false);
 
+  // Die Wahl bleibt in diesem Browser gespeichert
+  const [dark, setDark] = useState(() => localStorage.getItem('studio-theme') === 'dark');
+  useEffect(() => localStorage.setItem('studio-theme', dark ? 'dark' : 'light'), [dark]);
+
   // „Mehr“ schließt sich bei jedem Seitenwechsel
   useEffect(() => setMoreOpen(false), [pathname]);
 
@@ -152,17 +157,22 @@ export default function AdminLayout() {
   const footer = (
     <div className="border-t border-studio-line px-3 py-3">
       {user?.email && <p className="truncate px-3 pb-1 text-xs text-studio-muted" title={user.email}>{user.email}</p>}
+      <button type="button" role="switch" aria-checked={dark} onClick={() => setDark(!dark)} className={rowClass(false)}>
+        <Moon className="h-4 w-4" aria-hidden /> Dunkles Design
+        <span aria-hidden className={`ml-auto flex h-5 w-9 shrink-0 items-center rounded-full border p-0.5 transition-colors ${dark ? 'border-studio-accent bg-studio-accent' : 'border-studio-line bg-studio-field'}`}>
+          <span className={`h-3.5 w-3.5 rounded-full transition-transform ${dark ? 'translate-x-4 bg-studio-on-accent' : 'bg-studio-muted'}`} />
+        </span>
+      </button>
       <button type="button" onClick={handleSignOut} className={rowClass(false)}>
         <LogOut className="h-4 w-4" /> Abmelden
       </button>
     </div>
   );
 
-  // Übergang: die Webseiten-Seiten sind noch dunkel
   const moreActive = !PRIMARY.some(i => isActive(i, pathname));
 
   return (
-    <div className="studio min-h-screen bg-studio-page text-studio-ink">
+    <div data-theme={dark ? 'dark' : 'light'} className="studio min-h-screen bg-studio-page text-studio-ink">
       {/* Ab Tablet: feste Leiste links */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-studio-line bg-studio-nav md:flex">
         <div className="flex h-14 shrink-0 items-center px-6">{brand}</div>
