@@ -19,6 +19,7 @@ import {
   viewOf,
 } from './types';
 import { confirmDialog } from './ui/confirm';
+import { iconButtonClass } from './ui/styles';
 
 type Tab = 'geplant' | 'ideen' | 'archiv' | 'abgelehnt';
 
@@ -261,7 +262,14 @@ export default function StudioPage() {
           )}
           {showApprovals && <span className="hidden w-28 shrink-0 lg:block">{renderApprovals(t)}</span>}
         </Link>
-        {menu.length > 0 ? <MoreMenu label={`Aktionen für „${t.title}“`} items={menu} /> : showApprovals && <span className="w-11 shrink-0 md:w-10" />}
+        {/* Ideen: Löschen direkt sichtbar, beim Aussortieren braucht man es ständig */}
+        {tabOf(t) === 'ideen' ? (
+          <span className="flex w-11 shrink-0 justify-center md:w-10">
+            <button type="button" className={iconButtonClass(true)} aria-label={`„${t.title}“ löschen`} title="Löschen" onClick={() => removeTopic(t)}>
+              <Trash2 className="h-4 w-4" aria-hidden />
+            </button>
+          </span>
+        ) : menu.length > 0 ? <MoreMenu label={`Aktionen für „${t.title}“`} items={menu} /> : showApprovals && <span className="w-11 shrink-0 md:w-10" />}
       </li>
     );
   };
