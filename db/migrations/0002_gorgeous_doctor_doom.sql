@@ -1,0 +1,1 @@
+ALTER TABLE "studio_ai_models" ADD COLUMN "paid" boolean DEFAULT false NOT NULL;

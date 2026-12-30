@@ -38,3 +38,22 @@ export function toFreeModels(data: OpenRouterModel[]): FreeModel[] {
     .map((m) => ({ id: m.id, name: m.name ?? m.id, contextTokens: m.context_length ?? null }))
     .sort((a, b) => (b.contextTokens ?? 0) - (a.contextTokens ?? 0));
 }
+
+export interface PaidModel extends FreeModel {
+  /** USD je Million Token (Eingabe bzw. Antwort). */
+  inputPerMillion: number;
+  outputPerMillion: number;
+}
+
+/** Kostenpflichtige Textmodelle mit festem Preis. Ohne Preisangabe (z. B. Weiterleitungen) fehlen sie. */
+export function toPaidModels(data: OpenRouterModel[]): PaidModel[] {
+  return data
+    .flatMap((m) => {
+      const input = Number(m.pricing?.prompt ?? NaN);
+      const output = Number(m.pricing?.completion ?? NaN);
+      if (!isTextModel(m) || isFree(m) || !(input >= 0) || !(output >= 0)) return [];
+      const perMillion = (price: number) => Math.round(price * 1e8) / 100;
+      return [{ id: m.id, name: m.name ?? m.id, contextTokens: m.context_length ?? null, inputPerMillion: perMillion(input), outputPerMillion: perMillion(output) }];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

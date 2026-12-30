@@ -1,25 +1,42 @@
 import type { Hono } from 'hono';
-import { toFreeModels, type FreeModel, type OpenRouterModel } from '../../shared/openRouterModels.ts';
+import { toFreeModels, toPaidModels, type FreeModel, type OpenRouterModel, type PaidModel } from '../../shared/openRouterModels.ts';
 import { and, asc, desc, eq, sql } from 'drizzle-orm';
 import type { Db } from '../db.ts';
 import { studio_ai_models, studio_ai_settings, studio_ai_usage } from '../schema.ts';
 import { fail, readBody, type AppEnv } from '../http.ts';
 
-// KI-Modelle wie in ownlevel: Schluessel nur als Umgebungsvariable, Liste der
-// kostenlosen Modelle live von OpenRouter, ein aktives Modell, Tageslimit.
+// KI-Modelle wie in ownlevel: Schluessel nur als Umgebungsvariable, Modelle live
+// von OpenRouter, ein aktives Modell, Tageslimit. Kostenpflichtige nur nach
+// ausdruecklicher Zustimmung und bis zum Monatslimit.
 
 export const DAILY_REQUEST_LIMIT = 45;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** Alle Textmodelle, die OpenRouter gerade kostenlos anbietet. Nicht gecacht, Preise aendern sich. */
-export async function fetchFreeModels(fetchFn: typeof fetch, apiKey: string): Promise<FreeModel[]> {
+/** Alle Textmodelle von OpenRouter, getrennt nach Preis. Nicht gecacht, Preise aendern sich. */
+export async function fetchModels(fetchFn: typeof fetch, apiKey: string): Promise<{ free: FreeModel[]; paid: PaidModel[] }> {
   const res = await fetchFn('https://openrouter.ai/api/v1/models', {
     signal: AbortSignal.timeout(20_000),
     headers: { Authorization: `Bearer ${apiKey}` },
   });
   if (!res.ok) throw new Error(`OpenRouter /models: HTTP ${res.status}`);
   const body = (await res.json()) as { data?: OpenRouterModel[] };
-  return toFreeModels(body.data ?? []);
+  return { free: toFreeModels(body.data ?? []), paid: toPaidModels(body.data ?? []) };
+}
+
+/** KI-Kosten im laufenden Monat und die Grenze aus den Einstellungen, in USD. */
+export async function monthBudget(db: Db): Promise<{ cost: number; limit: number }> {
+  const [{ cost }] = await db.execute<{ cost: string }>(sql`select studio_month_cost_usd()::text as cost`);
+  const [settings] = await db
+    .select({ limit: studio_ai_settings.monthly_limit_usd })
+    .from(studio_ai_settings)
+    .where(eq(studio_ai_settings.id, 1));
+  return { cost: Number(cost), limit: Number(settings?.limit ?? 0) };
+}
+
+/** Modelle, bei denen die Kosten bestaetigt wurden. */
+export async function acceptedPaidModels(db: Db): Promise<Set<string>> {
+  const rows = await db.select({ id: studio_ai_models.model_id }).from(studio_ai_models).where(eq(studio_ai_models.paid, true));
+  return new Set(rows.map((r) => r.id));
 }
 
 const today = sql`(now() at time zone 'utc')::date`;
@@ -56,11 +73,11 @@ export function registerAiModelRoutes(
   env: Record<string, string | undefined>,
   fetchFn: typeof fetch
 ) {
-  const freeModels = async () => {
+  const offeredModels = async () => {
     const apiKey = env.OPENROUTER_API_KEY;
     if (!apiKey) fail(400, 'Ohne OpenRouter-Schlüssel geht das nicht: OPENROUTER_API_KEY fehlt auf dem Server.');
     try {
-      return await fetchFreeModels(fetchFn, apiKey);
+      return await fetchModels(fetchFn, apiKey);
     } catch (error) {
       console.error('[studio/ai] OpenRouter nicht erreichbar:', error);
       fail(502, 'OpenRouter antwortet gerade nicht. Bitte später noch einmal versuchen.');
@@ -84,9 +101,9 @@ export function registerAiModelRoutes(
   };
 
   api.get('/ai/models', async (c) => {
-    const { id, model_id, label, context_tokens } = studio_ai_models;
+    const { id, model_id, label, context_tokens, paid } = studio_ai_models;
     const models = await db
-      .select({ id, model_id, label, context_tokens, is_active: isActive })
+      .select({ id, model_id, label, context_tokens, paid, is_active: isActive })
       .from(studio_ai_models)
       .innerJoin(studio_ai_settings, eq(studio_ai_settings.id, 1))
       .orderBy(desc(isActive), asc(label));
@@ -96,21 +113,38 @@ export function registerAiModelRoutes(
       apiKeyConfigured: Boolean(env.OPENROUTER_API_KEY),
       requestsToday: await requestsToday(db),
       dailyLimit: DAILY_REQUEST_LIMIT,
+      month: await monthBudget(db),
     });
   });
 
-  api.get('/ai/models/available', async (c) => c.json({ models: await freeModels() }));
+  api.get('/ai/models/available', async (c) => {
+    const { free, paid } = await offeredModels();
+    return c.json({ models: free, paid });
+  });
+
+  api.post('/ai/models/limit', async (c) => {
+    const limit = (await readBody(c)).monthly_limit_usd;
+    if (typeof limit !== 'number' || !(limit >= 0 && limit <= 1000)) fail(400, 'Das Monatslimit muss zwischen 0 und 1000 USD liegen.');
+    await db
+      .update(studio_ai_settings)
+      .set({ monthly_limit_usd: limit, updated_at: sql`now()`, updated_by_email: c.get('admin').email })
+      .where(eq(studio_ai_settings.id, 1));
+    return c.json({ ok: true });
+  });
 
   api.post('/ai/models', async (c) => {
     const body = await readBody(c);
     const modelId = typeof body.model_id === 'string' ? body.model_id.trim() : '';
     if (!modelId || modelId.length > 200) fail(400, 'Die Modell-Kennung fehlt.');
-    const found = (await freeModels()).find((m) => m.id === modelId);
-    if (!found) fail(400, `„${modelId}“ steht bei OpenRouter nicht als kostenloses Textmodell.`);
+    const { free, paid } = await offeredModels();
+    const freeFound = free.find((m) => m.id === modelId);
+    const found = freeFound ?? paid.find((m) => m.id === modelId);
+    if (!found) fail(400, `„${modelId}“ steht bei OpenRouter nicht als Textmodell.`);
+    if (!freeFound && body.accept_cost !== true) fail(400, `„${found.name}“ kostet Geld. Bitte die Kosten ausdrücklich bestätigen.`);
     const email = c.get('admin').email;
     const [row] = await db
       .insert(studio_ai_models)
-      .values({ model_id: modelId, label: found.name, context_tokens: found.contextTokens, added_by_email: email })
+      .values({ model_id: modelId, label: found.name, context_tokens: found.contextTokens, paid: !freeFound, added_by_email: email })
       .onConflictDoNothing({ target: studio_ai_models.model_id })
       .returning({ id: studio_ai_models.id });
     if (!row) fail(409, 'Das Modell steht schon auf der Liste.');

@@ -261,6 +261,40 @@ describe.skipIf(!available)('Studio-API', () => {
     expect(String(limited.json.error)).toContain('Tageslimit');
   });
 
+  it('Kostenpflichtiges Modell: nur mit Zustimmung, nie als Ausweiche, bis zum Monatslimit', async () => {
+    await sql`delete from studio_ai_usage`;
+    const add = (body: Record<string, unknown>) => call('POST', '/api/admin/studio/ai/models', { as: PATRICK, body });
+    expect((await add({ model_id: 'test/bezahlt' })).status).toBe(400);
+    expect((await add({ model_id: 'test/bezahlt', accept_cost: true })).status).toBe(201);
+    const list = (await call('GET', '/api/admin/studio/ai/models', { as: PATRICK })).json as unknown as { models: { id: string; model_id: string; paid: boolean }[] };
+    const paid = list.models.find((m) => m.model_id === 'test/bezahlt')!;
+    expect(paid.paid).toBe(true);
+
+    const start = async () => {
+      const run = await db(PATRICK, { op: 'insert', table: 'studio_runs', row: { kind: 'paket', mode: 'server', prompt: 'x' } });
+      sent.length = 0;
+      return call('POST', '/api/admin/studio/ai/run', { as: PATRICK, body: { run_id: (run.json as unknown as { id: string }).id } });
+    };
+    const used = () => sent.filter((s) => s.url.endsWith('/chat/completions')).map((s) => s.body.model);
+
+    // Ist das kostenlose aktive Modell ueberlastet, springt das bezahlte nicht ein
+    busyModel = 'test/frei:free';
+    expect((await start()).status).toBe(200);
+    expect(used()).toEqual(['test/frei:free', 'test/ersatz:free']);
+    busyModel = '';
+
+    // Aktiv gewaehlt wird es genutzt
+    await call('POST', '/api/admin/studio/ai/models/limit', { as: PATRICK, body: { monthly_limit_usd: 100 } });
+    expect((await call('POST', `/api/admin/studio/ai/models/${paid.id}/activate`, { as: PATRICK, body: {} })).status).toBe(200);
+    expect((await start()).status).toBe(200);
+    expect(used()).toEqual(['test/bezahlt']);
+
+    // Limit erreicht: kein bezahlter Aufruf mehr, ein kostenloses uebernimmt
+    expect((await call('POST', '/api/admin/studio/ai/models/limit', { as: PATRICK, body: { monthly_limit_usd: 0 } })).status).toBe(200);
+    expect((await start()).status).toBe(200);
+    expect(used()).not.toContain('test/bezahlt');
+  });
+
   it('E-Mail-Hinweis geht an das andere Mitglied', async () => {
     await db(PATRICK, { op: 'upsert', table: 'studio_approvals', onConflict: 'topic_id,member_id', row: { topic_id: topicId, color: 'rot', comment: 'zu speziell' } });
     sent.length = 0;

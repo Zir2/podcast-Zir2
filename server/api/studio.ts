@@ -16,7 +16,7 @@ import {
   type WebhookPostInput,
   type WebhookSocialStatus,
 } from '../../shared/studioSocialWebhook.ts';
-import { countRequest, DAILY_REQUEST_LIMIT, fetchFreeModels, modelCandidates, registerAiModelRoutes, requestsToday } from './studioAiModels.ts';
+import { acceptedPaidModels, countRequest, DAILY_REQUEST_LIMIT, fetchModels, modelCandidates, monthBudget, registerAiModelRoutes, requestsToday } from './studioAiModels.ts';
 
 // ---------------------------------------------------------------------------
 // Studio-API unter /api/admin/studio
@@ -396,9 +396,20 @@ export function studioApi(db: Db, options: StudioOptions = {}) {
 
     try {
       // Preis unmittelbar vor dem Aufruf pruefen: Modelle werden ohne Vorwarnung kostenpflichtig.
-      const free = new Set((await fetchFreeModels(fetchFn, apiKey)).map((m) => m.id));
-      let problem = 'Kein Modell auf der Liste ist bei OpenRouter noch kostenlos. Bitte in den Einstellungen ein anderes wählen.';
-      for (const model of candidates.filter((m) => free.has(m))) {
+      const offered = await fetchModels(fetchFn, apiKey);
+      const free = new Set(offered.free.map((m) => m.id));
+      const accepted = await acceptedPaidModels(db);
+      // Bezahlt wird nur fuer das aktive Modell, nie fuer eine Ausweiche
+      const usable = candidates.filter((m, i) => free.has(m) || (i === 0 && accepted.has(m) && offered.paid.some((p) => p.id === m)));
+      let problem = 'Kein Modell auf der Liste ist gerade nutzbar. Bitte in den Einstellungen ein anderes wählen.';
+      for (const model of usable) {
+        if (!free.has(model)) {
+          const { cost, limit } = await monthBudget(db);
+          if (cost >= limit) {
+            problem = `Monatslimit für kostenpflichtige KI erreicht (${cost.toFixed(2)} von ${limit.toFixed(2)} USD). Limit unter Einstellungen > KI anheben oder ein kostenloses Modell wählen.`;
+            continue;
+          }
+        }
         if ((await requestsToday(db)) >= DAILY_REQUEST_LIMIT) throw new Error(limitMsg);
         await countRequest(db);
         const res = await fetchFn('https://openrouter.ai/api/v1/chat/completions', {

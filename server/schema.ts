@@ -576,6 +576,8 @@ export const studio_ai_models = pgTable("studio_ai_models", {
 	model_id: text().notNull(),
 	label: text().notNull(),
 	context_tokens: integer(),
+	// true: beim Hinzufuegen ausdruecklich als kostenpflichtig bestaetigt
+	paid: boolean().default(false).notNull(),
 	added_by_email: text(),
 	created_at: timestamptz().default(sql`now()`).notNull(),
 }, (table) => [
