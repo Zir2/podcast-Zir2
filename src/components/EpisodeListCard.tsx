@@ -2,6 +2,7 @@ import { Play, Clock } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { PodcastEpisode } from '../types';
 import { coverUrl } from '../lib/covers';
+import ShareButton from './ShareButton';
 
 export default function EpisodeListCard({ episode }: { episode: PodcastEpisode }) {
   // Herkunft (z. B. "vom Admin-Dashboard") an die Folgenseite weitergeben
@@ -61,6 +62,11 @@ export default function EpisodeListCard({ episode }: { episode: PodcastEpisode }
           <p className="text-sm text-slate-300/80 line-clamp-2 leading-relaxed">
             {episode.description}
           </p>
+
+          {/* z-10: liegt ueber dem Link, der die ganze Karte abdeckt */}
+          <div className="mt-3 flex justify-end">
+            <ShareButton episode={episode.episode} title={episode.title} className="relative z-10" />
+          </div>
         </div>
       </div>
     </div>

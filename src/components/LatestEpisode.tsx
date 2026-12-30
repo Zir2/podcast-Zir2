@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Clock, Calendar, ArrowRight, Loader2, FileText, ChevronDown } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import AudioPlayer from './AudioPlayer';
+import ShareButton from './ShareButton';
 import { getLatestEpisode } from '../lib/episodesService';
 import { PodcastEpisode } from '../types';
 
@@ -85,7 +86,7 @@ export default function LatestEpisode() {
                 Veröffentlicht: {episode.publishedDate}
               </div>
             </div>
-            <div className="mt-6">
+            <div className="mt-6 flex flex-wrap items-center gap-3">
               <Link
                 to={`/episode/${episode.episode}`}
                 className="group inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-cyan-500/10 text-cyan-300 font-medium hover:bg-cyan-500/20 border border-cyan-500/20 hover:border-cyan-500/40 transition-all duration-300"
@@ -94,6 +95,7 @@ export default function LatestEpisode() {
                 {episode.hasTranscript ? 'Zum Transkript' : 'Zur Folge'}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </Link>
+              <ShareButton episode={episode.episode} title={episode.title} className="py-2.5" />
             </div>
           </div>
         </div>
